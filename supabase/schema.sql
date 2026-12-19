@@ -2469,4 +2469,18 @@ values
   ('SPD-PLAT-0365', 'platinum', 'annual', 'PLATINUM Tahunan (365 Hari)', 365, 'seed-1d')
 on conflict (code) do nothing;
 
+-- ----------------------------------------------------------------------------
+-- 22. HAK AKSES TABEL PUBLIC (WAJIB UNTUK SUPABASE HARDENED / NEW PUBLISHABLE KEY)
+-- Seluruh tabel di bawah sudah dilindungi kebijakan RLS ketat per auth.uid() & is_root_admin().
+-- Skema `private` dan `private.signing_keys` tetap tertutup total untuk anon & authenticated.
+-- ----------------------------------------------------------------------------
+grant usage on schema public to anon, authenticated;
 
+grant select, update on table public.profiles to authenticated;
+grant select on table public.user_devices to authenticated;
+grant select on table public.ifp_sessions to authenticated;
+grant select, insert, update, delete on table public.cloud_question_packs to authenticated;
+grant select, insert, update, delete on table public.cloud_question_items to authenticated;
+grant select on table public.app_remote_config to anon, authenticated;
+grant insert, update on table public.app_remote_config to authenticated;
+grant select, insert, update, delete on table public.license_codes to authenticated;

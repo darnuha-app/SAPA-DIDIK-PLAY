@@ -1,6 +1,7 @@
-import React, {useEffect, useMemo, useRef, useState} from 'react';
+import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {
   BookMarked,
+  ChevronRight,
   Cloud,
   CloudOff,
   CopyPlus,
@@ -12,10 +13,12 @@ import {
   Mic,
   MonitorPlay,
   RefreshCw,
+  Search,
   Sparkles,
   Trash2,
   Upload,
 } from 'lucide-react';
+import type {InspectorState} from '../../../shell/InspectorPanel';
 import {SharedLibraryPanel} from '../../cloud/SharedLibraryPanel';
 import {
   queuePackDeleteForCloudSync,
@@ -32,6 +35,7 @@ import {
   getMediaBlobsByPack,
 } from '../../storage/indexedDb';
 import {
+  PHASE_LABELS,
   QUESTION_TYPES,
   QUESTION_TYPE_LABELS,
   type EducationPhase,
@@ -58,6 +62,7 @@ interface BankSoalManagerProps {
   onEnterTeachingMode: (initialPackId?: string) => void;
   customBlockBTemplate?: string;
   requestedView?: {view: WorkspaceView; nonce: number} | null;
+  onInspect?: (inspector: InspectorState | null, openPanel?: boolean) => void;
 }
 
 type WorkspaceView = 'list' | 'library' | 'ai_builder';
@@ -73,6 +78,34 @@ const PHASE_FILTERS: Array<EducationPhase | 'ALL'> = [
   'F',
 ];
 
+function getSourceMeta(pack: QuestionPackRecord): {
+  label: string;
+  toneClass: string;
+} {
+  if (pack.source === 'bundled') {
+    return {label: 'Bawaan', toneClass: 'text-[#1B4FD8]'};
+  }
+  if (pack.source === 'library_cached') {
+    return {
+      label:
+        pack.visibility === 'official'
+          ? 'Perpustakaan · Resmi'
+          : 'Perpustakaan · Kurasi',
+      toneClass: 'text-[#0F766E]',
+    };
+  }
+  if (pack.syncStatus === 'synced') {
+    return {label: 'Kustom · Tersinkron', toneClass: 'text-[#0F766E]'};
+  }
+  if (pack.syncStatus === 'syncing') {
+    return {label: 'Kustom · Menyinkron', toneClass: 'text-[#1B4FD8]'};
+  }
+  if (pack.syncStatus === 'error') {
+    return {label: 'Kustom · Tertunda', toneClass: 'text-[#B91C1C]'};
+  }
+  return {label: 'Kustom · Antrean Sync', toneClass: 'text-[#B45309]'};
+}
+
 export const BankSoalManager: React.FC<BankSoalManagerProps> = ({
   packs,
   isOnline,
@@ -83,6 +116,7 @@ export const BankSoalManager: React.FC<BankSoalManagerProps> = ({
   onEnterTeachingMode,
   customBlockBTemplate,
   requestedView,
+  onInspect,
 }) => {
   const [workspaceView, setWorkspaceView] = useState<WorkspaceView>('list');
   const [aiSubStep, setAiSubStep] = useState<AiSubStep>('prompt');
@@ -95,10 +129,14 @@ export const BankSoalManager: React.FC<BankSoalManagerProps> = ({
     }
   }, [requestedView]);
 
-  // Bank Soal filters: Fase + Mapel + Tipe Soal
+  // Filters: Search + Fase + Mapel + Tipe Soal
+  const [searchQuery, setSearchQuery] = useState('');
   const [phaseFilter, setPhaseFilter] = useState<EducationPhase | 'ALL'>('ALL');
   const [subjectFilter, setSubjectFilter] = useState<string>('ALL');
   const [typeFilter, setTypeFilter] = useState<QuestionType | 'ALL'>('ALL');
+
+  // Selected pack for Column 3 Inspector
+  const [selectedPackId, setSelectedPackId] = useState<string | null>(null);
 
   // Editor modal, .sdp import input, & inline delete guard
   const [editorOpen, setEditorOpen] = useState(false);
@@ -120,6 +158,7 @@ export const BankSoalManager: React.FC<BankSoalManagerProps> = ({
   }, [packs]);
 
   const filteredPacks = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
     return packs.filter((pack) => {
       if (phaseFilter !== 'ALL' && pack.phase !== phaseFilter) return false;
       if (subjectFilter !== 'ALL' && pack.subject.trim() !== subjectFilter) {
@@ -131,58 +170,80 @@ export const BankSoalManager: React.FC<BankSoalManagerProps> = ({
       ) {
         return false;
       }
+      if (q) {
+        const hay = `${pack.title} ${pack.subject} ${pack.level} ${pack.authorLabel ?? ''} ${pack.voiceLabel ?? ''}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
       return true;
     });
-  }, [packs, phaseFilter, subjectFilter, typeFilter]);
+  }, [packs, phaseFilter, subjectFilter, typeFilter, searchQuery]);
 
-  const handleDuplicate = async (pack: QuestionPackRecord) => {
-    setActionNotice(null);
-    try {
-      const cloned = await duplicatePackAsCustom(pack.id);
-      await queuePackForCloudSync(cloned);
-      await onPacksMutated();
-      setActionNotice({
-        type: 'info',
-        text: `Paket "${cloned.title}" berhasil diduplikasi sebagai paket kustom dan masuk antrean sinkronisasi.`,
-      });
-    } catch (err) {
-      setActionNotice({
-        type: 'error',
-        text: err instanceof Error ? err.message : 'Gagal menduplikasi paket.',
-      });
-    }
-  };
+  const selectedPack = useMemo(
+    () => packs.find((p) => p.id === selectedPackId) ?? null,
+    [packs, selectedPackId],
+  );
 
-  const handleDeleteCustom = async (pack: QuestionPackRecord) => {
-    setActionNotice(null);
-    try {
-      const blobs = await getMediaBlobsByPack(pack.id).catch(() => []);
-      const remotePaths = blobs
-        .map((b) => b.storagePath)
-        .filter((p): p is string => Boolean(p));
-
-      await deleteCustomPackCascade(pack.id);
-      if (pack.source === 'user_custom') {
-        await queuePackDeleteForCloudSync(pack, remotePaths);
+  const handleDuplicate = useCallback(
+    async (pack: QuestionPackRecord) => {
+      setActionNotice(null);
+      try {
+        const cloned = await duplicatePackAsCustom(pack.id);
+        await queuePackForCloudSync(cloned);
+        await onPacksMutated();
+        setSelectedPackId(cloned.id);
+        setActionNotice({
+          type: 'info',
+          text: `Paket "${cloned.title}" berhasil diduplikasi sebagai paket kustom dan masuk antrean sinkronisasi.`,
+        });
+      } catch (err) {
+        setActionNotice({
+          type: 'error',
+          text:
+            err instanceof Error ? err.message : 'Gagal menduplikasi paket.',
+        });
       }
-      setConfirmDeleteId(null);
-      await onPacksMutated();
-      setActionNotice({
-        type: 'info',
-        text:
-          pack.source === 'library_cached'
-            ? `Cache offline paket Perpustakaan Bersama "${pack.title}" dihapus dari perangkat ini.`
-            : `Paket kustom "${pack.title}" beserta seluruh audio lokal terkait telah dihapus${isOnline ? ' dan dijadwalkan hapus di cloud.' : ' (penghapusan cloud menunggu sinyal).'}`,
-      });
-    } catch (err) {
-      setActionNotice({
-        type: 'error',
-        text: err instanceof Error ? err.message : 'Paket tidak dapat dihapus.',
-      });
-    }
-  };
+    },
+    [onPacksMutated],
+  );
 
-  const handleExportSdp = async (pack: QuestionPackRecord) => {
+  const handleDeleteCustom = useCallback(
+    async (pack: QuestionPackRecord) => {
+      setActionNotice(null);
+      try {
+        const blobs = await getMediaBlobsByPack(pack.id).catch(() => []);
+        const remotePaths = blobs
+          .map((b) => b.storagePath)
+          .filter((p): p is string => Boolean(p));
+
+        await deleteCustomPackCascade(pack.id);
+        if (pack.source === 'user_custom') {
+          await queuePackDeleteForCloudSync(pack, remotePaths);
+        }
+        setConfirmDeleteId(null);
+        if (selectedPackId === pack.id) {
+          setSelectedPackId(null);
+          onInspect?.(null, false);
+        }
+        await onPacksMutated();
+        setActionNotice({
+          type: 'info',
+          text:
+            pack.source === 'library_cached'
+              ? `Cache offline paket Perpustakaan Bersama "${pack.title}" dihapus dari perangkat ini.`
+              : `Paket kustom "${pack.title}" beserta seluruh audio lokal terkait telah dihapus${isOnline ? ' dan dijadwalkan hapus di cloud.' : ' (penghapusan cloud menunggu sinyal).'}`,
+        });
+      } catch (err) {
+        setActionNotice({
+          type: 'error',
+          text:
+            err instanceof Error ? err.message : 'Paket tidak dapat dihapus.',
+        });
+      }
+    },
+    [isOnline, onInspect, onPacksMutated, selectedPackId],
+  );
+
+  const handleExportSdp = useCallback(async (pack: QuestionPackRecord) => {
     setArchiveBusy(true);
     setActionNotice(null);
     try {
@@ -202,7 +263,7 @@ export const BankSoalManager: React.FC<BankSoalManagerProps> = ({
     } finally {
       setArchiveBusy(false);
     }
-  };
+  }, []);
 
   const handleImportSdpChange = async (
     event: React.ChangeEvent<HTMLInputElement>,
@@ -224,6 +285,7 @@ export const BankSoalManager: React.FC<BankSoalManagerProps> = ({
     await queuePackForCloudSync(res.pack);
     await onPacksMutated();
     setWorkspaceView('list');
+    setSelectedPackId(res.pack.id);
     setActionNotice({type: 'info', text: res.message});
   };
 
@@ -232,90 +294,284 @@ export const BankSoalManager: React.FC<BankSoalManagerProps> = ({
     setEditorOpen(true);
   };
 
-  const handleOpenPackEditor = (packId: string) => {
+  const handleOpenPackEditor = useCallback((packId: string) => {
     setEditingPackId(packId);
     setEditorOpen(true);
-  };
+  }, []);
 
   const handleEditorSaved = async (savedPack: QuestionPackRecord) => {
     await queuePackForCloudSync(savedPack);
     await onPacksMutated();
+    setSelectedPackId(savedPack.id);
     setActionNotice({
       type: 'info',
       text: `Paket "${savedPack.title}" tersimpan di Bank Soal lokal${isOnline ? ' & masuk antrean sinkron cloud.' : ' (akan tersinkron otomatis saat sinyal kembali).'}`,
     });
   };
 
+  const buildPackInspector = useCallback(
+    (pack: QuestionPackRecord): InspectorState => {
+      const isBundled = pack.source === 'bundled';
+      const isLibraryCached = pack.source === 'library_cached';
+      const isReadOnlyPack = isBundled || isLibraryCached;
+      const confirmingDelete = confirmDeleteId === pack.id;
+      const sourceMeta = getSourceMeta(pack);
+
+      return {
+        title: pack.title,
+        subtitle: `${pack.level} · Fase ${pack.phase} · ${pack.subject}`,
+        content: (
+          <div className="space-y-4" data-testid={`pack-inspector-${pack.id}`}>
+            {/* Primary Classroom Action */}
+            <button
+              type="button"
+              data-testid={`inspector-teach-pack-${pack.id}`}
+              onClick={() => onEnterTeachingMode(pack.id)}
+              className="sdp-pressable flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-[#1B4FD8] px-4 text-sm font-extrabold text-white hover:bg-[#163FB0]"
+            >
+              <MonitorPlay className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span>Tampilkan di Layar Kelas</span>
+            </button>
+
+            {/* Clean Metadata Grid */}
+            <dl className="divide-y divide-[#EFECE6] rounded-xl border border-[#DFDCD4] bg-[#F9F8F5] text-xs">
+              <div className="flex items-center justify-between gap-3 px-3.5 py-2.5">
+                <dt className="font-medium text-[#5F6A7B]">Jumlah Soal</dt>
+                <dd className="font-bold text-[#151B26] tabular-nums">
+                  {pack.itemCount} butir
+                </dd>
+              </div>
+              <div className="flex items-center justify-between gap-3 px-3.5 py-2.5">
+                <dt className="font-medium text-[#5F6A7B]">Jenjang &amp; Fase</dt>
+                <dd className="text-right font-bold text-[#151B26]">
+                  {pack.level} · {PHASE_LABELS[pack.phase]}
+                </dd>
+              </div>
+              <div className="flex items-center justify-between gap-3 px-3.5 py-2.5">
+                <dt className="font-medium text-[#5F6A7B]">Mata Pelajaran</dt>
+                <dd className="text-right font-bold text-[#151B26]">
+                  {pack.subject}
+                </dd>
+              </div>
+              <div className="flex items-center justify-between gap-3 px-3.5 py-2.5">
+                <dt className="font-medium text-[#5F6A7B]">Status Paket</dt>
+                <dd className={`text-right font-bold ${sourceMeta.toneClass}`}>
+                  {sourceMeta.label}
+                </dd>
+              </div>
+              {(pack.voiceLabel || pack.authorLabel) && (
+                <div className="flex items-center justify-between gap-3 px-3.5 py-2.5">
+                  <dt className="font-medium text-[#5F6A7B]">Suara / Penulis</dt>
+                  <dd className="flex min-w-0 items-center justify-end gap-1 font-bold text-[#1B4FD8]">
+                    <Mic className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    <span className="truncate">
+                      {pack.voiceLabel || pack.authorLabel}
+                    </span>
+                  </dd>
+                </div>
+              )}
+            </dl>
+
+            {/* Supported Question Types */}
+            <div>
+              <p className="text-xs font-bold text-[#3D4756]">
+                Tipe Soal Tersedia
+              </p>
+              <p className="mt-1 text-xs leading-relaxed text-[#5F6A7B]">
+                {pack.supportedTypes
+                  .map((t) => QUESTION_TYPE_LABELS[t])
+                  .join(' · ')}
+              </p>
+            </div>
+
+            {/* Pack Management Actions */}
+            <div className="space-y-2 border-t border-[#EFECE6] pt-4">
+              <p className="text-xs font-bold text-[#3D4756]">Aksi Paket</p>
+
+              <button
+                type="button"
+                data-testid={`open-pack-editor-${pack.id}`}
+                onClick={() => handleOpenPackEditor(pack.id)}
+                className="sdp-pressable flex min-h-[42px] w-full items-center justify-center gap-2 rounded-xl border border-[#DFDCD4] bg-white px-3.5 text-xs font-bold text-[#151B26] hover:bg-[#F9F8F5]"
+              >
+                {isReadOnlyPack ? (
+                  <>
+                    <Eye className="h-4 w-4 text-[#1B4FD8]" aria-hidden="true" />
+                    <span>Lihat Isi &amp; Pratinjau Soal</span>
+                  </>
+                ) : (
+                  <>
+                    <Edit3
+                      className="h-4 w-4 text-[#1B4FD8]"
+                      aria-hidden="true"
+                    />
+                    <span>Edit Butir Soal &amp; Audio</span>
+                  </>
+                )}
+              </button>
+
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  data-testid={`duplicate-pack-${pack.id}`}
+                  onClick={() => void handleDuplicate(pack)}
+                  className="sdp-pressable inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl border border-[#DFDCD4] bg-white px-3 text-xs font-bold text-[#1B4FD8] hover:bg-[#EEF3FF]"
+                >
+                  <CopyPlus className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  <span>{isLibraryCached ? 'Salin Saya' : 'Duplikasi'}</span>
+                </button>
+
+                <button
+                  type="button"
+                  data-testid={`export-pack-${pack.id}`}
+                  disabled={archiveBusy}
+                  onClick={() => void handleExportSdp(pack)}
+                  className="sdp-pressable inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl border border-[#DFDCD4] bg-white px-3 text-xs font-bold text-[#0F766E] hover:bg-[#ECFAF8] disabled:opacity-60"
+                >
+                  <Download className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  <span>Ekspor .sdp</span>
+                </button>
+              </div>
+
+              {!isBundled && !confirmingDelete && (
+                <button
+                  type="button"
+                  data-testid={`delete-pack-${pack.id}`}
+                  onClick={() => setConfirmDeleteId(pack.id)}
+                  className="sdp-pressable flex min-h-[42px] w-full items-center justify-center gap-1.5 rounded-xl border border-[#FECACA] bg-white px-3 text-xs font-bold text-[#B91C1C] hover:bg-[#FEF2F2]"
+                >
+                  <Trash2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  <span>
+                    {isLibraryCached
+                      ? 'Hapus Cache Offline'
+                      : 'Hapus Paket Kustom'}
+                  </span>
+                </button>
+              )}
+
+              {!isBundled && confirmingDelete && (
+                <div className="space-y-2.5 rounded-xl border border-[#FECACA] bg-[#FEF2F2] p-3 text-xs">
+                  <p className="font-bold text-[#991B1B]">
+                    {isLibraryCached
+                      ? 'Hapus cache offline paket ini dari perangkat?'
+                      : 'Yakin hapus paket ini beserta rekaman audionya?'}
+                  </p>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setConfirmDeleteId(null)}
+                      className="min-h-[38px] flex-1 rounded-lg border border-[#DFDCD4] bg-white px-3 font-bold text-[#334155]"
+                    >
+                      Batal
+                    </button>
+                    <button
+                      type="button"
+                      data-testid={`confirm-delete-pack-${pack.id}`}
+                      onClick={() => void handleDeleteCustom(pack)}
+                      className="min-h-[38px] flex-1 rounded-lg bg-[#B91C1C] px-3 font-bold text-white"
+                    >
+                      Ya, Hapus
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+        ),
+      };
+    },
+    [
+      archiveBusy,
+      confirmDeleteId,
+      handleDeleteCustom,
+      handleDuplicate,
+      handleExportSdp,
+      handleOpenPackEditor,
+      onEnterTeachingMode,
+    ],
+  );
+
+  // Sync inspector content whenever selectedPack or confirmDeleteId changes (without force-reopening if user closed)
+  useEffect(() => {
+    if (!onInspect) return;
+    if (workspaceView !== 'list' || !selectedPack) {
+      return;
+    }
+    onInspect(buildPackInspector(selectedPack), false);
+  }, [workspaceView, selectedPack, buildPackInspector, onInspect]);
+
+  const handleSelectPackRow = (pack: QuestionPackRecord) => {
+    setSelectedPackId(pack.id);
+    setConfirmDeleteId(null);
+    onInspect?.(buildPackInspector(pack), true);
+  };
+
   return (
     <section
       id="bank-soal-section"
-      className="scroll-mt-20 space-y-5"
+      className="scroll-mt-20 space-y-4"
       data-testid="bank-soal-manager"
     >
-      {/* Section Header + Primary Workspace Mode Switch */}
-      <div className="flex flex-col justify-between gap-4 xl:flex-row xl:items-center">
-        <div className="min-w-0">
-          <h2 className="font-display text-xl font-extrabold text-[#151B26] sm:text-2xl">
-            Bank Soal &amp; Perpustakaan Bersama
-          </h2>
-          <p className="mt-0.5 text-sm text-[#5F6A7B]">
-            Kelola paket soal Anda, jelajahi Perpustakaan Bersama, atau buat
-            soal cepat pakai AI—siap dipakai tanpa internet.
-          </p>
+      {/* Compact Workspace Toolbar: View Switcher + Direct Pack Actions */}
+      <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-[#DFDCD4] bg-white p-3 sm:p-3.5">
+        <div
+          role="tablist"
+          aria-label="Mode ruang kerja Bank Soal"
+          className="inline-flex max-w-full flex-nowrap items-center overflow-x-auto rounded-xl bg-[#EFECE6] p-1"
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={workspaceView === 'list'}
+            data-testid="tab-bank-soal-list"
+            onClick={() => setWorkspaceView('list')}
+            className={`sdp-pressable min-h-[36px] shrink-0 rounded-lg px-2.5 py-1.5 text-xs font-bold whitespace-nowrap ${
+              workspaceView === 'list'
+                ? 'bg-white text-[#151B26] shadow-xs'
+                : 'text-[#5F6A7B] hover:text-[#151B26]'
+            }`}
+          >
+            Daftar Paket ({packs.length})
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={workspaceView === 'library'}
+            data-testid="tab-perpustakaan-bersama"
+            onClick={() => {
+              setWorkspaceView('library');
+              onInspect?.(null, false);
+            }}
+            className={`sdp-pressable inline-flex min-h-[36px] shrink-0 items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-bold whitespace-nowrap ${
+              workspaceView === 'library'
+                ? 'bg-white text-[#0F766E] shadow-xs'
+                : 'text-[#5F6A7B] hover:text-[#151B26]'
+            }`}
+          >
+            <BookMarked className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            <span>Perpustakaan Bersama</span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={workspaceView === 'ai_builder'}
+            data-testid="tab-buat-soal-ai"
+            onClick={() => {
+              setWorkspaceView('ai_builder');
+              onInspect?.(null, false);
+            }}
+            className={`sdp-pressable inline-flex min-h-[36px] shrink-0 items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-bold whitespace-nowrap ${
+              workspaceView === 'ai_builder'
+                ? 'bg-white text-[#1B4FD8] shadow-xs'
+                : 'text-[#5F6A7B] hover:text-[#151B26]'
+            }`}
+          >
+            <Sparkles className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            <span>Buat Soal via AI</span>
+          </button>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 xl:flex-nowrap xl:shrink-0">
-          <div
-            role="tablist"
-            aria-label="Mode ruang kerja Bank Soal"
-            className="inline-flex max-w-full flex-wrap rounded-xl bg-[#EFECE6] p-1"
-          >
-            <button
-              type="button"
-              role="tab"
-              aria-selected={workspaceView === 'list'}
-              data-testid="tab-bank-soal-list"
-              onClick={() => setWorkspaceView('list')}
-              className={`sdp-pressable min-h-[44px] rounded-lg px-3.5 py-2 text-xs font-bold whitespace-nowrap ${
-                workspaceView === 'list'
-                  ? 'bg-white text-[#151B26] shadow-xs'
-                  : 'text-[#5F6A7B] hover:text-[#151B26]'
-              }`}
-            >
-              Daftar Paket ({packs.length})
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={workspaceView === 'library'}
-              data-testid="tab-perpustakaan-bersama"
-              onClick={() => setWorkspaceView('library')}
-              className={`sdp-pressable inline-flex min-h-[44px] items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-bold whitespace-nowrap ${
-                workspaceView === 'library'
-                  ? 'bg-white text-[#0F766E] shadow-xs'
-                  : 'text-[#5F6A7B] hover:text-[#151B26]'
-              }`}
-            >
-              <BookMarked className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-              <span>Perpustakaan Bersama</span>
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={workspaceView === 'ai_builder'}
-              data-testid="tab-buat-soal-ai"
-              onClick={() => setWorkspaceView('ai_builder')}
-              className={`sdp-pressable inline-flex min-h-[44px] items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-bold whitespace-nowrap ${
-                workspaceView === 'ai_builder'
-                  ? 'bg-white text-[#1B4FD8] shadow-xs'
-                  : 'text-[#5F6A7B] hover:text-[#151B26]'
-              }`}
-            >
-              <Sparkles className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-              <span>Buat Soal via AI</span>
-            </button>
-          </div>
-
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
           <input
             ref={sdpImportInputRef}
             type="file"
@@ -330,9 +586,9 @@ export const BankSoalManager: React.FC<BankSoalManagerProps> = ({
             data-testid="import-sdp-pack-btn"
             disabled={archiveBusy}
             onClick={() => sdpImportInputRef.current?.click()}
-            className="sdp-pressable inline-flex min-h-[48px] items-center gap-2 rounded-xl border border-[#DFDCD4] bg-white px-3.5 py-2 text-xs font-bold text-[#151B26] hover:bg-[#F9F8F5] disabled:opacity-60 whitespace-nowrap"
+            className="sdp-pressable inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-[#DFDCD4] bg-[#F9F8F5] px-3 py-1.5 text-xs font-bold text-[#151B26] hover:bg-[#EFECE6] disabled:opacity-60 whitespace-nowrap"
           >
-            <Upload className="h-4 w-4 text-[#0F766E]" aria-hidden="true" />
+            <Upload className="h-3.5 w-3.5 text-[#0F766E]" aria-hidden="true" />
             <span>Impor .sdp/.zip</span>
           </button>
 
@@ -340,20 +596,20 @@ export const BankSoalManager: React.FC<BankSoalManagerProps> = ({
             type="button"
             data-testid="create-manual-pack-btn"
             onClick={handleOpenNewManual}
-            className="sdp-pressable inline-flex min-h-[48px] items-center gap-2 rounded-xl border border-[#DFDCD4] bg-white px-3.5 py-2 text-xs font-bold text-[#151B26] hover:bg-[#F9F8F5] whitespace-nowrap"
+            className="sdp-pressable inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-[#1B4FD8] px-3.5 py-1.5 text-xs font-bold text-white hover:bg-[#163FB0] whitespace-nowrap"
           >
-            <FolderPlus className="h-4 w-4 text-[#1B4FD8]" aria-hidden="true" />
-            <span>Buat Manual</span>
+            <FolderPlus className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Buat Paket Baru</span>
           </button>
         </div>
       </div>
 
-      {/* Auto-Sync Status Bar + Friendly Transparent Curation Notice (Tahap 1C-3) */}
-      <div className="grid grid-cols-1 gap-3 lg:grid-cols-12">
+      {/* Compact Sync Strip + Curation Notice */}
+      <div className="grid grid-cols-1 gap-2.5 lg:grid-cols-12">
         {syncStatusBanner && (
           <div
             data-testid="cloud-sync-status-bar"
-            className={`flex flex-wrap items-center justify-between gap-3 rounded-2xl border px-4 py-3 text-xs lg:col-span-6 ${
+            className={`flex flex-wrap items-center justify-between gap-2.5 rounded-xl border px-3.5 py-2.5 text-xs lg:col-span-6 ${
               syncStatusBanner.phase === 'synced'
                 ? 'border-[#A7F3D0] bg-[#ECFDF5] text-[#065F46]'
                 : syncStatusBanner.phase === 'syncing'
@@ -363,25 +619,25 @@ export const BankSoalManager: React.FC<BankSoalManagerProps> = ({
                     : 'border-[#FDE68A] bg-[#FFFBEB] text-[#92400E]'
             }`}
           >
-            <div className="flex items-start gap-2.5">
+            <div className="flex min-w-0 items-center gap-2">
               {syncStatusBanner.phase === 'waiting_signal' ? (
-                <CloudOff
-                  className="mt-0.5 h-4 w-4 shrink-0"
-                  aria-hidden="true"
-                />
+                <CloudOff className="h-4 w-4 shrink-0" aria-hidden="true" />
               ) : syncStatusBanner.phase === 'syncing' ? (
                 <RefreshCw
-                  className="mt-0.5 h-4 w-4 shrink-0 animate-spin"
+                  className="h-4 w-4 shrink-0 animate-spin"
                   aria-hidden="true"
                 />
               ) : (
-                <Cloud className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                <Cloud className="h-4 w-4 shrink-0" aria-hidden="true" />
               )}
-              <div>
-                <p className="font-extrabold" data-testid="cloud-sync-status-label">
-                  Status Sinkronisasi: {syncStatusBanner.label}
+              <div className="min-w-0">
+                <p
+                  className="truncate font-bold"
+                  data-testid="cloud-sync-status-label"
+                >
+                  {syncStatusBanner.label}
                 </p>
-                <p className="mt-0.5 font-medium opacity-90">
+                <p className="truncate text-[11px] opacity-90">
                   {syncStatusBanner.detail}
                 </p>
               </div>
@@ -392,7 +648,7 @@ export const BankSoalManager: React.FC<BankSoalManagerProps> = ({
                 data-testid="manual-cloud-sync-btn"
                 disabled={syncStatusBanner.phase === 'syncing'}
                 onClick={() => void onTriggerManualSync()}
-                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-current/25 bg-white/80 px-3 text-xs font-bold transition-colors hover:bg-white disabled:opacity-60"
+                className="inline-flex min-h-[34px] shrink-0 items-center gap-1.5 rounded-lg border border-current/25 bg-white/85 px-2.5 text-xs font-bold hover:bg-white disabled:opacity-60"
               >
                 <RefreshCw
                   className={`h-3.5 w-3.5 ${syncStatusBanner.phase === 'syncing' ? 'animate-spin' : ''}`}
@@ -406,21 +662,17 @@ export const BankSoalManager: React.FC<BankSoalManagerProps> = ({
 
         <div
           data-testid="curation-transparency-notice"
-          className={`flex items-start gap-2.5 rounded-2xl border border-[#CBD5E1] bg-white px-4 py-3 text-xs text-[#334155] ${
+          className={`flex items-center gap-2 rounded-xl border border-[#DFDCD4] bg-white px-3.5 py-2.5 text-xs text-[#3D4756] ${
             syncStatusBanner ? 'lg:col-span-6' : 'lg:col-span-12'
           }`}
         >
-          <Info
-            className="mt-0.5 h-4 w-4 shrink-0 text-[#1D4ED8]"
-            aria-hidden="true"
-          />
-          <p className="leading-relaxed">
-            <strong className="font-bold text-[#0B1324]">
-              Transparansi Kurasi:
+          <Info className="h-4 w-4 shrink-0 text-[#1B4FD8]" aria-hidden="true" />
+          <p className="leading-snug">
+            <strong className="font-bold text-[#151B26]">
+              Kurasi Bersama:
             </strong>{' '}
-            Paket soal dan rekaman suara yang tersinkron ke cloud dapat dikurasi
-            oleh Tim SapaDidik untuk membantu guru lain yang membutuhkan di{' '}
-            <em>Perpustakaan Bersama</em>.
+            Paket yang tersinkron ke cloud dapat dikurasi untuk membantu guru
+            lain di <em>Perpustakaan Bersama</em>.
           </p>
         </div>
       </div>
@@ -429,7 +681,7 @@ export const BankSoalManager: React.FC<BankSoalManagerProps> = ({
         <div
           role="status"
           data-testid="bank-soal-action-notice"
-          className={`flex items-center justify-between gap-3 rounded-xl border px-4 py-3 text-xs font-bold ${
+          className={`flex items-center justify-between gap-3 rounded-xl border px-3.5 py-2.5 text-xs font-bold ${
             actionNotice.type === 'error'
               ? 'border-[#FECACA] bg-[#FEF2F2] text-[#991B1B]'
               : 'border-[#BFDBFE] bg-[#EFF6FF] text-[#1E3A8A]'
@@ -446,41 +698,58 @@ export const BankSoalManager: React.FC<BankSoalManagerProps> = ({
         </div>
       )}
 
-      {/* VIEW 1: Daftar Paket Soal + Multi-Filter */}
+      {/* VIEW 1: Compact High-Density Data Table for Question Packs */}
       {workspaceView === 'list' && (
-        <div className="space-y-4">
-          {/* Filter Bar: Fase + Mapel + Tipe Soal */}
-          <div className="flex flex-col gap-3 rounded-2xl border border-[#DFDCD4] bg-white p-4 lg:flex-row lg:items-center lg:justify-between">
-            <div
-              role="group"
-              aria-label="Filter fase paket soal"
-              className="flex flex-wrap items-center gap-1 rounded-xl bg-[#EFECE6] p-1"
-            >
-              {PHASE_FILTERS.map((phase) => {
-                const active = phaseFilter === phase;
-                return (
-                  <button
-                    key={phase}
-                    type="button"
-                    onClick={() => setPhaseFilter(phase)}
-                    className={`sdp-pressable min-h-[40px] rounded-lg px-3 py-1.5 text-xs font-bold whitespace-nowrap ${
-                      active
-                        ? 'bg-white text-[#151B26] shadow-xs'
-                        : 'text-[#5F6A7B] hover:text-[#151B26]'
-                    }`}
-                  >
-                    {phase === 'ALL' ? 'Semua' : `Fase ${phase}`}
-                  </button>
-                );
-              })}
+        <div className="overflow-hidden rounded-2xl border border-[#DFDCD4] bg-white">
+          {/* Inline Filter Toolbar */}
+          <div className="flex flex-col gap-2.5 border-b border-[#EFECE6] bg-[#F9F8F5] p-3 lg:flex-row lg:items-center lg:justify-between">
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="relative w-full sm:w-56">
+                <Search
+                  className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#5F6A7B]"
+                  aria-hidden="true"
+                />
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Cari judul atau mapel..."
+                  aria-label="Cari paket soal"
+                  className="min-h-[38px] w-full rounded-lg border border-[#DFDCD4] bg-white pl-8 pr-3 text-xs font-medium text-[#151B26] focus:border-[#1B4FD8] focus:outline-none"
+                />
+              </div>
+
+              <div
+                role="group"
+                aria-label="Filter fase paket soal"
+                className="flex flex-wrap items-center gap-0.5 rounded-lg border border-[#DFDCD4] bg-white p-0.5"
+              >
+                {PHASE_FILTERS.map((phase) => {
+                  const active = phaseFilter === phase;
+                  return (
+                    <button
+                      key={phase}
+                      type="button"
+                      onClick={() => setPhaseFilter(phase)}
+                      className={`min-h-[32px] rounded-md px-2 text-[11px] font-bold whitespace-nowrap transition-colors ${
+                        active
+                          ? 'bg-[#1B4FD8] text-white'
+                          : 'text-[#5F6A7B] hover:text-[#151B26]'
+                      }`}
+                    >
+                      {phase === 'ALL' ? 'Semua' : `F.${phase}`}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2.5">
+            <div className="flex flex-wrap items-center gap-2">
               <select
                 aria-label="Filter mata pelajaran"
                 value={subjectFilter}
                 onChange={(e) => setSubjectFilter(e.target.value)}
-                className="min-h-[44px] max-w-full rounded-xl border border-[#DFDCD4] bg-[#F9F8F5] px-3 text-xs font-bold text-[#151B26]"
+                className="min-h-[38px] max-w-full rounded-lg border border-[#DFDCD4] bg-white px-2.5 text-xs font-semibold text-[#151B26]"
               >
                 <option value="ALL">Semua Mapel</option>
                 {uniqueSubjects.map((subj) => (
@@ -496,9 +765,9 @@ export const BankSoalManager: React.FC<BankSoalManagerProps> = ({
                 onChange={(e) =>
                   setTypeFilter(e.target.value as QuestionType | 'ALL')
                 }
-                className="min-h-[44px] max-w-full rounded-xl border border-[#DFDCD4] bg-[#F9F8F5] px-3 text-xs font-bold text-[#151B26]"
+                className="min-h-[38px] max-w-full rounded-lg border border-[#DFDCD4] bg-white px-2.5 text-xs font-semibold text-[#151B26]"
               >
-                <option value="ALL">Semua 6 Tipe Soal</option>
+                <option value="ALL">Semua Tipe Soal</option>
                 {QUESTION_TYPES.map((type) => (
                   <option key={type} value={type}>
                     {QUESTION_TYPE_LABELS[type]}
@@ -509,215 +778,181 @@ export const BankSoalManager: React.FC<BankSoalManagerProps> = ({
           </div>
 
           {filteredPacks.length === 0 ? (
-            <div className="rounded-3xl border border-[#DFDCD4] bg-white p-8 text-center sm:p-10">
-              <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-[#EEF3FF] text-[#1B4FD8]">
-                <FolderPlus className="h-6 w-6" aria-hidden="true" />
-              </div>
-              <p className="font-display mt-3 text-lg font-extrabold text-[#151B26]">
+            <div className="p-8 text-center">
+              <p className="font-display text-base font-extrabold text-[#151B26]">
                 Belum ada paket soal yang cocok dengan filter ini
               </p>
-              <p className="mx-auto mt-1 max-w-md text-sm text-[#5F6A7B]">
-                Atur ulang filter di atas atau buat paket soal baru dalam 2
-                langkah mudah menggunakan panduan Prompt Builder AI.
+              <p className="mx-auto mt-1 max-w-md text-xs text-[#5F6A7B]">
+                Atur ulang filter di atas atau buat paket soal baru menggunakan
+                panduan Prompt Builder AI.
               </p>
-              <div className="mt-5 flex flex-wrap justify-center gap-3">
+              <div className="mt-4 flex flex-wrap justify-center gap-2.5">
                 <button
                   type="button"
                   onClick={() => {
+                    setSearchQuery('');
                     setPhaseFilter('ALL');
                     setSubjectFilter('ALL');
                     setTypeFilter('ALL');
                   }}
-                  className="sdp-pressable min-h-[48px] rounded-xl border border-[#DFDCD4] bg-[#F9F8F5] px-5 py-2 text-sm font-bold text-[#151B26] hover:bg-[#EFECE6]"
+                  className="sdp-pressable min-h-[40px] rounded-xl border border-[#DFDCD4] bg-[#F9F8F5] px-4 text-xs font-bold text-[#151B26] hover:bg-[#EFECE6]"
                 >
                   Reset Filter
                 </button>
                 <button
                   type="button"
                   onClick={() => setWorkspaceView('ai_builder')}
-                  className="sdp-pressable inline-flex min-h-[48px] items-center gap-2 rounded-xl bg-[#1B4FD8] px-5 py-2 text-sm font-bold text-white hover:bg-[#163FB0]"
+                  className="sdp-pressable inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-[#1B4FD8] px-4 text-xs font-bold text-white hover:bg-[#163FB0]"
                 >
-                  <Sparkles className="h-4 w-4" aria-hidden="true" />
+                  <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>Buat Soal via AI</span>
                 </button>
               </div>
             </div>
           ) : (
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
-              {filteredPacks.map((pack) => {
-                const isBundled = pack.source === 'bundled';
-                const isLibraryCached = pack.source === 'library_cached';
-                const isReadOnlyPack = isBundled || isLibraryCached;
-                const confirmingDelete = confirmDeleteId === pack.id;
-
-                const sourceLabel = isBundled
-                  ? 'Bawaan (Terlindungi)'
-                  : isLibraryCached
-                    ? pack.visibility === 'official'
-                      ? 'Perpustakaan · Resmi'
-                      : 'Perpustakaan · Kurasi'
-                    : pack.syncStatus === 'synced'
-                      ? 'Kustom · Tersinkron'
-                      : pack.syncStatus === 'syncing'
-                        ? 'Kustom · Menyinkron'
-                        : pack.syncStatus === 'error'
-                          ? 'Kustom · Tertunda'
-                          : 'Kustom · Antrean Sync';
-
-                return (
-                  <article
-                    key={pack.id}
-                    data-testid={`pack-card-${pack.id}`}
-                    className="flex min-w-0 flex-col justify-between rounded-2xl border border-[#DFDCD4] bg-white p-5 transition-colors hover:border-[#C9C4B8]"
-                  >
-                    <div className="min-w-0">
-                      <p className="truncate text-xs font-semibold text-[#5F6A7B]">
-                        {pack.level} · Fase {pack.phase}
-                        {pack.kelas ? ` (Kls ${pack.kelas})` : ''} ·{' '}
-                        {pack.subject} ·{' '}
-                        <span
-                          className={
-                            isBundled
-                              ? 'text-[#1B4FD8]'
-                              : isLibraryCached
-                                ? 'text-[#0F766E]'
-                                : 'text-[#0F766E]'
-                          }
+            <>
+              {/* Desktop Compact High-Density Table (sm+) */}
+              <div className="hidden overflow-x-auto sm:block">
+                <table className="w-full border-collapse text-left text-xs">
+                  <thead>
+                    <tr className="border-b border-[#EFECE6] bg-[#F9F8F5] text-[11px] font-bold text-[#5F6A7B]">
+                      <th className="px-4 py-2.5">Judul Paket &amp; Mapel</th>
+                      <th className="px-3 py-2.5 whitespace-nowrap">Fase</th>
+                      <th className="px-3 py-2.5 text-right whitespace-nowrap">
+                        Soal
+                      </th>
+                      <th className="px-3 py-2.5 whitespace-nowrap">Status</th>
+                      <th className="px-4 py-2.5 text-right whitespace-nowrap">
+                        Aksi Cepat
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#EFECE6]">
+                    {filteredPacks.map((pack) => {
+                      const isSelected = selectedPackId === pack.id;
+                      const sourceMeta = getSourceMeta(pack);
+                      return (
+                        <tr
+                          key={pack.id}
+                          data-testid={`pack-card-${pack.id}`}
+                          onClick={() => handleSelectPackRow(pack)}
+                          className={`cursor-pointer transition-colors ${
+                            isSelected
+                              ? 'bg-[#EEF3FF]/75'
+                              : 'hover:bg-[#F9F8F5]'
+                          }`}
                         >
-                          {sourceLabel}
-                        </span>
-                      </p>
+                          <td className="max-w-[340px] px-4 py-2.5">
+                            <p className="truncate font-bold text-[#151B26]">
+                              {pack.title}
+                            </p>
+                            <p className="mt-0.5 truncate text-[11px] text-[#5F6A7B]">
+                              {pack.subject}
+                              {pack.voiceLabel ? ` · ${pack.voiceLabel}` : ''}
+                            </p>
+                          </td>
+                          <td className="px-3 py-2.5 font-semibold text-[#3D4756] whitespace-nowrap">
+                            {pack.level} · {pack.phase}
+                          </td>
+                          <td className="px-3 py-2.5 text-right font-mono-data font-bold text-[#151B26] tabular-nums whitespace-nowrap">
+                            {pack.itemCount}
+                          </td>
+                          <td className="px-3 py-2.5 whitespace-nowrap">
+                            <span
+                              className={`font-semibold ${sourceMeta.toneClass}`}
+                            >
+                              {sourceMeta.label}
+                            </span>
+                          </td>
+                          <td className="px-4 py-2.5 text-right whitespace-nowrap">
+                            <div className="inline-flex items-center justify-end gap-1.5">
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  onEnterTeachingMode(pack.id);
+                                }}
+                                className="sdp-pressable inline-flex min-h-[32px] items-center gap-1 rounded-lg border border-[#C7D7FE] bg-[#EEF3FF] px-2.5 text-[11px] font-bold text-[#1B4FD8] hover:bg-[#1B4FD8] hover:text-white"
+                              >
+                                <MonitorPlay
+                                  className="h-3.5 w-3.5"
+                                  aria-hidden="true"
+                                />
+                                <span>Tampilkan</span>
+                              </button>
+                              <button
+                                type="button"
+                                aria-label={`Detail paket ${pack.title}`}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  handleSelectPackRow(pack);
+                                }}
+                                className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[#DFDCD4] bg-white text-[#5F6A7B] hover:bg-[#EFECE6] hover:text-[#151B26]"
+                              >
+                                <ChevronRight
+                                  className="h-4 w-4"
+                                  aria-hidden="true"
+                                />
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
 
-                      <h3 className="font-display mt-1.5 line-clamp-2 break-words text-base font-extrabold leading-snug text-[#151B26]">
-                        {pack.title}
-                      </h3>
-
-                      {(pack.voiceLabel || pack.authorLabel) && (
-                        <p className="mt-2 flex min-w-0 items-center gap-1.5 text-xs font-semibold text-[#1B4FD8]">
-                          <Mic className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                          <span className="truncate">
-                            {pack.voiceLabel || pack.authorLabel}
-                          </span>
+              {/* Mobile Compact List Rows (< sm, tap opens Bottom Sheet Inspector) */}
+              <div className="divide-y divide-[#EFECE6] sm:hidden">
+                {filteredPacks.map((pack) => {
+                  const isSelected = selectedPackId === pack.id;
+                  const sourceMeta = getSourceMeta(pack);
+                  return (
+                    <button
+                      key={pack.id}
+                      type="button"
+                      data-testid={`pack-card-mobile-${pack.id}`}
+                      onClick={() => handleSelectPackRow(pack)}
+                      className={`flex w-full items-center justify-between gap-3 px-4 py-3 text-left transition-colors ${
+                        isSelected ? 'bg-[#EEF3FF]/75' : 'hover:bg-[#F9F8F5]'
+                      }`}
+                    >
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-sm font-bold text-[#151B26]">
+                          {pack.title}
                         </p>
-                      )}
-
-                      <p className="mt-2 line-clamp-2 text-xs leading-relaxed text-[#5F6A7B]">
-                        Tipe soal:{' '}
-                        {pack.supportedTypes
-                          .map((t) => QUESTION_TYPE_LABELS[t])
-                          .join(' / ')}
-                      </p>
-                    </div>
-
-                    <div className="mt-5 space-y-3 border-t border-[#EFECE6] pt-4">
-                      <div className="flex items-center justify-between gap-2 text-xs font-semibold text-[#3D4756] tabular-nums">
-                        <span className="truncate">
-                          {pack.itemCount} butir soal
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => onEnterTeachingMode(pack.id)}
-                          className="sdp-pressable inline-flex min-h-[38px] shrink-0 items-center gap-1 rounded-lg px-2.5 text-xs font-bold text-[#1B4FD8] hover:bg-[#EEF3FF] whitespace-nowrap"
+                        <p className="mt-0.5 truncate text-xs text-[#5F6A7B] tabular-nums">
+                          {pack.level} · Fase {pack.phase} · {pack.subject} ·{' '}
+                          {pack.itemCount} soal
+                        </p>
+                        <p
+                          className={`mt-0.5 text-[11px] font-semibold ${sourceMeta.toneClass}`}
                         >
-                          <MonitorPlay className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                          <span>Tampilkan di Kelas</span>
-                        </button>
+                          {sourceMeta.label}
+                        </p>
                       </div>
+                      <ChevronRight
+                        className="h-4 w-4 shrink-0 text-[#5F6A7B]"
+                        aria-hidden="true"
+                      />
+                    </button>
+                  );
+                })}
+              </div>
 
-                      <div className="flex flex-wrap items-center gap-2">
-                        <button
-                          type="button"
-                          data-testid={`open-pack-editor-${pack.id}`}
-                          onClick={() => handleOpenPackEditor(pack.id)}
-                          className="sdp-pressable inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-xl border border-[#DFDCD4] bg-[#F9F8F5] px-3 text-xs font-bold text-[#151B26] hover:bg-[#EFECE6]"
-                        >
-                          {isReadOnlyPack ? (
-                            <>
-                              <Eye className="h-3.5 w-3.5" aria-hidden="true" />
-                              <span>Lihat</span>
-                            </>
-                          ) : (
-                            <>
-                              <Edit3
-                                className="h-3.5 w-3.5"
-                                aria-hidden="true"
-                              />
-                              <span>Edit</span>
-                            </>
-                          )}
-                        </button>
-
-                        <button
-                          type="button"
-                          data-testid={`duplicate-pack-${pack.id}`}
-                          onClick={() => void handleDuplicate(pack)}
-                          className="inline-flex min-h-[40px] flex-1 items-center justify-center gap-1.5 rounded-xl border border-[#CBD5E1] bg-white px-3 text-xs font-bold text-[#1D4ED8] hover:bg-[#EFF6FF]"
-                        >
-                          <CopyPlus className="h-3.5 w-3.5" aria-hidden="true" />
-                          <span>{isLibraryCached ? 'Salin Saya' : 'Duplikasi'}</span>
-                        </button>
-
-                        <button
-                          type="button"
-                          data-testid={`export-pack-${pack.id}`}
-                          disabled={archiveBusy}
-                          onClick={() => void handleExportSdp(pack)}
-                          title="Ekspor paket & audio lokal ke file .sdp"
-                          className="inline-flex min-h-[40px] items-center justify-center gap-1 rounded-xl border border-[#CBD5E1] bg-white px-3 text-xs font-bold text-[#047857] hover:bg-[#ECFDF5] disabled:opacity-60"
-                        >
-                          <Download className="h-3.5 w-3.5" aria-hidden="true" />
-                          <span>.sdp</span>
-                        </button>
-
-                        {!isBundled && !confirmingDelete && (
-                          <button
-                            type="button"
-                            data-testid={`delete-pack-${pack.id}`}
-                            onClick={() => setConfirmDeleteId(pack.id)}
-                            aria-label={`Hapus paket ${pack.title}`}
-                            className="inline-flex min-h-[40px] items-center justify-center rounded-xl border border-[#FECACA] bg-white px-3 text-xs font-bold text-[#B91C1C] hover:bg-[#FEF2F2]"
-                          >
-                            <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                          </button>
-                        )}
-                      </div>
-
-                      {!isBundled && confirmingDelete && (
-                        <div className="flex items-center justify-between gap-2 rounded-xl border border-[#FECACA] bg-[#FEF2F2] p-2.5 text-xs">
-                          <span className="font-bold text-[#991B1B]">
-                            {isLibraryCached
-                              ? 'Hapus cache offline?'
-                              : 'Hapus paket ini?'}
-                          </span>
-                          <div className="flex items-center gap-1.5">
-                            <button
-                              type="button"
-                              onClick={() => setConfirmDeleteId(null)}
-                              className="min-h-[34px] rounded-lg bg-white px-2.5 font-bold text-[#334155]"
-                            >
-                              Batal
-                            </button>
-                            <button
-                              type="button"
-                              data-testid={`confirm-delete-pack-${pack.id}`}
-                              onClick={() => void handleDeleteCustom(pack)}
-                              className="min-h-[34px] rounded-lg bg-[#B91C1C] px-2.5 font-bold text-white"
-                            >
-                              Ya, Hapus
-                            </button>
-                          </div>
-                        </div>
-                      )}
-                    </div>
-                  </article>
-                );
-              })}
-            </div>
+              <div className="flex items-center justify-between border-t border-[#EFECE6] bg-[#F9F8F5] px-4 py-2 text-[11px] font-medium text-[#5F6A7B]">
+                <span className="tabular-nums">
+                  Menampilkan {filteredPacks.length} dari {packs.length} paket
+                </span>
+                <span>Klik baris untuk membuka panel detail &amp; aksi</span>
+              </div>
+            </>
           )}
         </div>
       )}
 
-      {/* VIEW 2: Perpustakaan Bersama (Paket Resmi & Kurasi Suara/Qari) */}
+      {/* VIEW 2: Perpustakaan Bersama */}
       {workspaceView === 'library' && (
         <SharedLibraryPanel
           isOnline={isOnline}
@@ -734,15 +969,15 @@ export const BankSoalManager: React.FC<BankSoalManagerProps> = ({
         />
       )}
 
-      {/* VIEW 3: Buat Soal via AI (Panduan 2 Langkah Ramah Guru) */}
+      {/* VIEW 3: Buat Soal via AI */}
       {workspaceView === 'ai_builder' && (
-        <div className="space-y-5">
+        <div className="space-y-4">
           <div className="grid grid-cols-1 gap-2 rounded-2xl border border-[#DFDCD4] bg-white p-2 sm:grid-cols-2">
             <button
               type="button"
               data-testid="ai-step-prompt-btn"
               onClick={() => setAiSubStep('prompt')}
-              className={`sdp-pressable flex min-h-[56px] items-center gap-3 rounded-xl px-4 py-2.5 text-left ${
+              className={`sdp-pressable flex min-h-[52px] items-center gap-3 rounded-xl px-4 py-2 text-left ${
                 aiSubStep === 'prompt'
                   ? 'bg-[#1B4FD8] text-white'
                   : 'bg-[#F9F8F5] text-[#3D4756] hover:bg-[#EFECE6]'
@@ -774,7 +1009,7 @@ export const BankSoalManager: React.FC<BankSoalManagerProps> = ({
               type="button"
               data-testid="ai-step-import-btn"
               onClick={() => setAiSubStep('import')}
-              className={`sdp-pressable flex min-h-[56px] items-center gap-3 rounded-xl px-4 py-2.5 text-left ${
+              className={`sdp-pressable flex min-h-[52px] items-center gap-3 rounded-xl px-4 py-2 text-left ${
                 aiSubStep === 'import'
                   ? 'bg-[#1B4FD8] text-white'
                   : 'bg-[#F9F8F5] text-[#3D4756] hover:bg-[#EFECE6]'

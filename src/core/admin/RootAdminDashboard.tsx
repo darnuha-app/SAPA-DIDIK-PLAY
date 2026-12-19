@@ -6,6 +6,7 @@ import {
   Palette,
   ShieldCheck,
 } from 'lucide-react';
+import type {InspectorState} from '../../shell/InspectorPanel';
 import {isSupabaseConfigured} from '../auth/supabaseClient';
 import type {AppRemoteConfig} from '../config/remoteConfig';
 import {AdminTabCatalogPromo} from './AdminTabCatalogPromo';
@@ -13,7 +14,11 @@ import {AdminTabContentCuration} from './AdminTabContentCuration';
 import {AdminTabCoreBranding} from './AdminTabCoreBranding';
 import {AdminTabDailyCS} from './AdminTabDailyCS';
 
-export type AdminSubTab = 'daily_cs' | 'curation' | 'catalog_promo' | 'core_branding';
+export type AdminSubTab =
+  | 'daily_cs'
+  | 'curation'
+  | 'catalog_promo'
+  | 'core_branding';
 
 interface RootAdminDashboardProps {
   isRootAdmin: boolean;
@@ -22,6 +27,9 @@ interface RootAdminDashboardProps {
   onSaveRemoteConfig: (
     nextConfig: AppRemoteConfig,
   ) => Promise<{ok: boolean; error?: string; savedToServer?: boolean}>;
+  activeSubTab?: AdminSubTab;
+  onChangeSubTab?: (tab: AdminSubTab) => void;
+  onInspect?: (inspector: InspectorState | null, openPanel?: boolean) => void;
 }
 
 const ADMIN_TABS: Array<{
@@ -32,11 +40,11 @@ const ADMIN_TABS: Array<{
   {id: 'daily_cs', label: 'Harian & CS', icon: KeyRound},
   {id: 'curation', label: 'Konten & Kurasi', icon: BookOpenCheck},
   {id: 'catalog_promo', label: 'Katalog Game & Promo', icon: Gamepad2},
-  {id: 'core_branding', label: 'Pengaturan Inti & Branding', icon: Palette},
+  {id: 'core_branding', label: 'Inti & Branding', icon: Palette},
 ];
 
 /**
- * Self-Service Root Admin Dashboard (4 Focused Tabs).
+ * Self-Service Root Admin Dashboard (Pure Single-Tab Viewport inside 3-Column Shell).
  * Strictly gated by role === 'root_admin' in Teacher Prep Mode and NEVER rendered on IFP screens.
  */
 export const RootAdminDashboard: React.FC<RootAdminDashboardProps> = ({
@@ -44,8 +52,21 @@ export const RootAdminDashboard: React.FC<RootAdminDashboardProps> = ({
   isOnline,
   remoteConfig,
   onSaveRemoteConfig,
+  activeSubTab,
+  onChangeSubTab,
+  onInspect,
 }) => {
-  const [activeTab, setActiveTab] = useState<AdminSubTab>('daily_cs');
+  const [internalTab, setInternalTab] = useState<AdminSubTab>('daily_cs');
+  const currentTab = activeSubTab ?? internalTab;
+
+  const handleSelectTab = (tab: AdminSubTab) => {
+    if (onChangeSubTab) {
+      onChangeSubTab(tab);
+    } else {
+      setInternalTab(tab);
+      onInspect?.(null, false);
+    }
+  };
 
   // Defense-in-depth UI gate (server RPCs independently enforce is_root_admin())
   if (!isRootAdmin) {
@@ -53,38 +74,34 @@ export const RootAdminDashboard: React.FC<RootAdminDashboardProps> = ({
   }
 
   return (
-    <div className="space-y-6" data-testid="root-admin-dashboard">
-      {/* Admin Header + 4-Tab Bar */}
-      <section className="rounded-3xl border border-[#DFDCD4] bg-white p-5 shadow-xs md:p-6">
-        <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-center">
+    <div className="space-y-4" data-testid="root-admin-dashboard">
+      {/* Compact Admin Context Header + Pure Single-Row Sub-Tab Bar (especially helpful on Mobile/Tablet) */}
+      <section className="flex flex-col justify-between gap-3 rounded-2xl border border-[#DFDCD4] bg-white px-4 py-3.5 lg:flex-row lg:items-center">
+        <div className="flex min-w-0 items-center gap-2.5">
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#ECFAF8] text-[#0F766E]">
+            <ShieldCheck className="h-5 w-5" aria-hidden="true" />
+          </div>
           <div className="min-w-0">
-            <p className="flex flex-wrap items-center gap-1.5 text-xs font-bold text-[#0F766E]">
-              <ShieldCheck className="h-4 w-4 shrink-0" aria-hidden="true" />
-              <span>
-                Root Admin Terverifikasi ·{' '}
-                {isSupabaseConfigured
-                  ? 'Terhubung Supabase RPC'
-                  : 'Mode Preview Lokal (Jalankan schema.sql untuk Live)'}
-              </span>
-            </p>
-            <h1 className="font-display mt-1.5 text-2xl font-extrabold tracking-tight text-[#151B26]">
+            <h2 className="font-display truncate text-sm font-extrabold text-[#151B26] sm:text-base">
               Panel Kontrol Root Admin
-            </h1>
-            <p className="mt-1 text-sm text-[#475569]">
-              Kelola lisensi multi-tier, layanan CS guru, kurasi Perpustakaan
-              Bersama, katalog game, dan branding aplikasi secara mandiri.
+            </h2>
+            <p className="truncate text-[11px] font-medium text-[#5F6A7B]">
+              {isSupabaseConfigured
+                ? 'Terhubung Supabase RPC · Kelola lisensi, kurasi, katalog & branding'
+                : 'Mode Preview Lokal · Jalankan schema.sql untuk mode live'}
             </p>
           </div>
         </div>
 
+        {/* Single-Row Pure Tab Switcher (strictly 1 tab active in Column 2) */}
         <div
           role="tablist"
           aria-label="Tab Dashboard Root Admin"
-          className="mt-5 grid grid-cols-2 gap-1.5 rounded-2xl border border-[#DFDCD4] bg-[#EFECE6] p-1.5 lg:grid-cols-4"
+          className="flex max-w-full items-center gap-1 overflow-x-auto rounded-xl bg-[#EFECE6] p-1"
         >
           {ADMIN_TABS.map((tab) => {
             const Icon = tab.icon;
-            const active = activeTab === tab.id;
+            const active = currentTab === tab.id;
             return (
               <button
                 key={tab.id}
@@ -92,37 +109,42 @@ export const RootAdminDashboard: React.FC<RootAdminDashboardProps> = ({
                 role="tab"
                 aria-selected={active}
                 data-testid={`admin-tab-btn-${tab.id}`}
-                onClick={() => setActiveTab(tab.id)}
-                className={`sdp-pressable inline-flex min-h-[46px] items-center justify-center gap-1.5 rounded-xl px-2.5 py-2 text-center text-xs font-extrabold leading-tight transition-colors sm:gap-2 sm:px-3 ${
+                onClick={() => handleSelectTab(tab.id)}
+                className={`sdp-pressable inline-flex min-h-[36px] shrink-0 items-center gap-1.5 rounded-lg px-2.5 text-xs font-bold transition-colors whitespace-nowrap ${
                   active
                     ? 'bg-white text-[#1B4FD8] shadow-xs'
                     : 'text-[#475569] hover:text-[#151B26]'
                 }`}
               >
-                <Icon className="h-4 w-4 shrink-0" aria-hidden={true} />
-                <span className="min-w-0 break-words">{tab.label}</span>
+                <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden={true} />
+                <span>{tab.label}</span>
               </button>
             );
           })}
         </div>
       </section>
 
-      {activeTab === 'daily_cs' && <AdminTabDailyCS isOnline={isOnline} />}
-      {activeTab === 'curation' && (
-        <AdminTabContentCuration isOnline={isOnline} />
+      {/* Strictly ONE tab content rendered in Column 2 at a time */}
+      {currentTab === 'daily_cs' && (
+        <AdminTabDailyCS isOnline={isOnline} onInspect={onInspect} />
       )}
-      {activeTab === 'catalog_promo' && (
+      {currentTab === 'curation' && (
+        <AdminTabContentCuration isOnline={isOnline} onInspect={onInspect} />
+      )}
+      {currentTab === 'catalog_promo' && (
         <AdminTabCatalogPromo
           remoteConfig={remoteConfig}
           isOnline={isOnline}
           onSaveRemoteConfig={onSaveRemoteConfig}
+          onInspect={onInspect}
         />
       )}
-      {activeTab === 'core_branding' && (
+      {currentTab === 'core_branding' && (
         <AdminTabCoreBranding
           remoteConfig={remoteConfig}
           isOnline={isOnline}
           onSaveRemoteConfig={onSaveRemoteConfig}
+          onInspect={onInspect}
         />
       )}
     </div>
