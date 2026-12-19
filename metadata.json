@@ -1,0 +1,6 @@
+{
+  "name": "SapaDidik Play",
+  "description": "Ekosistem EdTech PWA offline-first untuk pembelajaran interaktif kelas dengan layar sentuh IFP dan mode persiapan guru.",
+  "requestFramePermissions": ["camera"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

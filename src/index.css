@@ -1,0 +1,308 @@
+@import "tailwindcss";
+
+:root {
+  /* Teacher Prep Warm Off-White Palette (Eye-friendly for long prep on HP/Laptop) */
+  --sdp-canvas: #F7F6F2;
+  --sdp-surface: #FFFFFF;
+  --sdp-surface-subtle: #EFECE6;
+  --sdp-surface-muted: #F9F8F5;
+  --sdp-border: #DFDCD4;
+  --sdp-border-strong: #C9C4B8;
+
+  /* IFP Classroom Anti-Glare Surface Palette (65-86" Smartboards under bright lights) */
+  --sdp-ifp-canvas: #F2F4F7;
+  --sdp-ifp-navy: #0F1B2D;
+  --sdp-ifp-border: #D2DAE4;
+
+  /* Authoritative Ink Scale (WCAG AAA on light surfaces) */
+  --sdp-ink: #151B26;
+  --sdp-ink-secondary: #3D4756;
+  --sdp-ink-muted: #5F6A7B;
+
+  /* Measured 10% Accent & Semantic Tokens */
+  --sdp-accent: #1B4FD8;
+  --sdp-accent-hover: #163FB0;
+  --sdp-accent-tint: #EEF3FF;
+  --sdp-safe: #0F766E;
+  --sdp-safe-tint: #ECFAF8;
+  --sdp-warn: #B45309;
+  --sdp-warn-tint: #FEF7E6;
+  --sdp-danger: #B91C1C;
+  --sdp-danger-tint: #FEF2F2;
+  --sdp-platinum: #6D28D9;
+}
+
+@layer base {
+  html,
+  body {
+    font-family: 'Plus Jakarta Sans', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+    background-color: var(--sdp-canvas);
+    color: var(--sdp-ink);
+    overflow-x: clip;
+  }
+
+  h1,
+  h2,
+  h3,
+  .font-display {
+    font-family: 'Bricolage Grotesque', 'Plus Jakarta Sans', system-ui, sans-serif;
+    letter-spacing: -0.02em;
+  }
+
+  code,
+  pre,
+  .font-mono-data {
+    font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+/* IFP Teaching Mode strict viewport lock (prevents accidental student scroll & pinch-zoom) */
+html.ifp-viewport-locked,
+body.ifp-viewport-locked {
+  overflow: hidden;
+  overscroll-behavior: none;
+  height: 100dvh;
+  width: 100vw;
+  position: fixed;
+  inset: 0;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* KaTeX optical harmony with Plus Jakarta Sans & Bricolage Grotesque */
+.katex {
+  font-size: 1.07em !important;
+  line-height: 1.35;
+}
+
+.katex-display {
+  margin: 0.55em 0 !important;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 0.25rem 0;
+}
+
+/* Lightweight 60fps tactile micro-interactions (compositor-only transform & opacity) */
+.sdp-pressable {
+  transition:
+    transform 140ms cubic-bezier(0.16, 1, 0.3, 1),
+    background-color 150ms ease,
+    border-color 150ms ease,
+    color 150ms ease;
+  will-change: transform;
+}
+
+.sdp-pressable:active:not(:disabled) {
+  transform: scale(0.975);
+}
+
+/* Lightweight 3-bar audio wave for AudioSpeakerButton (60fps scaleY only) */
+@keyframes sdp-eq-bar {
+  0%,
+  100% {
+    transform: scaleY(0.32);
+  }
+  50% {
+    transform: scaleY(1);
+  }
+}
+
+.sdp-eq-bar {
+  display: inline-block;
+  width: 3px;
+  height: 14px;
+  border-radius: 999px;
+  background-color: currentColor;
+  transform-origin: bottom center;
+  animation: sdp-eq-bar 680ms cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+.sdp-eq-bar-2 {
+  animation-delay: 160ms;
+}
+
+.sdp-eq-bar-3 {
+  animation-delay: 320ms;
+}
+
+/* Clean low-overhead skeleton pulse */
+@keyframes sdp-skeleton-fade {
+  0%,
+  100% {
+    opacity: 0.45;
+  }
+  50% {
+    opacity: 0.85;
+  }
+}
+
+.sdp-skeleton {
+  background-color: var(--sdp-surface-subtle);
+  animation: sdp-skeleton-fade 1.4s ease-in-out infinite;
+}
+
+/* Tug-of-War Tahap 2B: Lightweight 60fps compositor-only 5-state animations */
+@keyframes tow-idle-breathe {
+  0%,
+  100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-1.8px);
+  }
+}
+
+@keyframes tow-pull-strong {
+  0% {
+    transform: translateX(0px) rotate(0deg);
+  }
+  35% {
+    transform: translateX(-5px) rotate(-6deg);
+  }
+  75% {
+    transform: translateX(-3px) rotate(-4deg);
+  }
+  100% {
+    transform: translateX(0px) rotate(0deg);
+  }
+}
+
+@keyframes tow-pulled-forward {
+  0% {
+    transform: translateX(0px) rotate(0deg);
+  }
+  35% {
+    transform: translateX(4px) rotate(5deg);
+  }
+  100% {
+    transform: translateX(0px) rotate(0deg);
+  }
+}
+
+@keyframes tow-stumble-mild {
+  0% {
+    transform: rotate(0deg);
+  }
+  25% {
+    transform: rotate(6deg);
+  }
+  55% {
+    transform: rotate(-4deg);
+  }
+  80% {
+    transform: rotate(2deg);
+  }
+  100% {
+    transform: rotate(0deg);
+  }
+}
+
+@keyframes tow-victory-cheer {
+  0%,
+  100% {
+    transform: translateY(0px);
+  }
+  45% {
+    transform: translateY(-9px);
+  }
+}
+
+@keyframes tow-clap-left {
+  0%,
+  100% {
+    transform: translateX(0px);
+  }
+  50% {
+    transform: translateX(2.5px);
+  }
+}
+
+@keyframes tow-clap-right {
+  0%,
+  100% {
+    transform: translateX(0px);
+  }
+  50% {
+    transform: translateX(-2.5px);
+  }
+}
+
+@keyframes tow-dust-puff {
+  0% {
+    opacity: 0.9;
+    transform: translate(0px, 0px) scale(0.7);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-14px, -7px) scale(1.25);
+  }
+}
+
+.tow-anim-idle {
+  animation: tow-idle-breathe 2.4s ease-in-out infinite;
+}
+
+.tow-anim-pull-strong {
+  animation: tow-pull-strong 660ms cubic-bezier(0.22, 1, 0.36, 1) 1;
+}
+
+.tow-anim-pulled-forward {
+  animation: tow-pulled-forward 660ms cubic-bezier(0.22, 1, 0.36, 1) 1;
+}
+
+.tow-anim-stumble {
+  animation: tow-stumble-mild 540ms ease-in-out 1;
+}
+
+.tow-anim-cheer {
+  animation: tow-victory-cheer 620ms ease-in-out infinite;
+}
+
+.tow-anim-clap-body {
+  animation: tow-idle-breathe 1.3s ease-in-out infinite;
+}
+
+.tow-anim-clap-left {
+  animation: tow-clap-left 480ms ease-in-out infinite;
+}
+
+.tow-anim-clap-right {
+  animation: tow-clap-right 480ms ease-in-out infinite;
+}
+
+.tow-anim-dust {
+  animation: tow-dust-puff 640ms ease-out 1 forwards;
+}
+
+/* Freeze every SVG/CSS animation cleanly in place when Paused */
+.tow-paused *,
+.tow-paused *::before,
+.tow-paused *::after {
+  animation-play-state: paused !important;
+  transition: none !important;
+}
+
+/* Honor in-app "Kurangi Animasi" toggle immediately */
+.tow-reduced-motion *,
+.tow-reduced-motion *::before,
+.tow-reduced-motion *::after {
+  animation: none !important;
+  transition-duration: 80ms !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

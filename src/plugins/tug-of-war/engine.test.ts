@@ -1,0 +1,288 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import type {QuestionItemRecord} from '../../core/storage/schema';
+import {
+  TUG_GAME_ID,
+  advanceAfterFeedback,
+  buildSessionScorePayload,
+  computeRopeNormalizedRatio,
+  continueAfterPackExhausted,
+  createInitialTugState,
+  extractPlayableQuestions,
+  finishEarlyWithCurrentResult,
+  sanitizeTeamName,
+  skipOrAdvanceQuestion,
+  submitTugAnswer,
+  togglePauseTug,
+  type TugQuestion,
+} from './engine';
+
+function makeSampleQuestions(count: number): TugQuestion[] {
+  return Array.from({length: count}, (_, i) => ({
+    id: `q-${i + 1}`,
+    tipe: i % 2 === 0 ? 'pilihan_ganda' : 'boolean',
+    pertanyaan: `Soal contoh nomor ${i + 1}: $2 + ${i} = ?$`,
+    options:
+      i % 2 === 0
+        ? [
+            {letter: 'A', label: String(2 + i), value: String(2 + i)},
+            {letter: 'B', label: String(3 + i), value: String(3 + i)},
+            {letter: 'C', label: String(4 + i), value: String(4 + i)},
+          ]
+        : [
+            {letter: 'A', label: 'Benar', value: 'Benar'},
+            {letter: 'B', label: 'Salah', value: 'Salah'},
+          ],
+    correctValue: i % 2 === 0 ? String(2 + i) : 'Benar',
+    visualType: 'none',
+    visualContent: '',
+    audioType: 'none',
+    audioContent: '',
+    enableTts: false,
+    pembahasan: '',
+  }));
+}
+
+test('extractPlayableQuestions supports only pilihan_ganda & boolean from Universal Schema records', () => {
+  const records: QuestionItemRecord[] = [
+    {
+      id: 'pg-1',
+      packId: 'p1',
+      questionType: 'pilihan_ganda',
+      order: 1,
+      prompt: 'Berapa $3 + 4$?',
+      payload: {opsi: ['6', '7', '8'], kunci: '7'},
+      mediaRefs: [],
+      updatedAt: 1000,
+    },
+    {
+      id: 'pair-1',
+      packId: 'p1',
+      questionType: 'pair',
+      order: 2,
+      prompt: 'Pasangkan benda',
+      payload: {pasangan: [{kiri: 'A', kanan: 'B'}]},
+      mediaRefs: [],
+      updatedAt: 1000,
+    },
+    {
+      id: 'bool-1',
+      packId: 'p1',
+      questionType: 'boolean',
+      order: 3,
+      prompt: '$\\frac{1}{2} > \\frac{1}{4}$',
+      payload: {label_benar: 'Benar', label_salah: 'Salah', kunci: 'Benar'},
+      mediaRefs: [],
+      updatedAt: 1000,
+    },
+  ];
+
+  const extracted = extractPlayableQuestions(records, 'mudah');
+  assert.equal(extracted.length, 2);
+  assert.equal(extracted[0].tipe, 'pilihan_ganda');
+  assert.equal(extracted[0].correctValue, '7');
+  assert.equal(extracted[0].options.length, 3);
+  assert.equal(extracted[1].tipe, 'boolean');
+  assert.equal(extracted[1].options.length, 2);
+  assert.equal(extracted[1].correctValue, 'Benar');
+});
+
+test('wrong answer NEVER moves rope and NEVER gives points to opponent, and turn still alternates', () => {
+  const questions = makeSampleQuestions(6);
+  let state = createInitialTugState({targetSteps: 5}, questions, 1000);
+
+  assert.equal(state.position, 0);
+  assert.equal(state.activeTeam, 'left');
+
+  // Left team answers WRONG
+  const res1 = submitTugAnswer(state, 'WRONG_VALUE', 2000);
+  assert.equal(res1.accepted, true);
+  assert.equal(res1.isCorrect, false);
+  assert.equal(res1.reachedTarget, false);
+  assert.equal(res1.nextState.position, 0, 'Position must stay unchanged on wrong answer');
+  assert.equal(res1.nextState.stats.incorrectCount, 1);
+  assert.equal(res1.nextState.stats.rightCorrect, 0, 'Opponent must NOT receive points');
+  assert.equal(res1.nextState.phase, 'feedback_lock');
+  assert.equal(res1.nextState.questionLocked, true);
+
+  // Advance after 2s feedback lock -> turn strictly switches to Right Team
+  state = advanceAfterFeedback(res1.nextState);
+  assert.equal(state.phase, 'playing');
+  assert.equal(state.activeTeam, 'right');
+  assert.equal(state.position, 0);
+  assert.equal(state.currentQuestionIndex, 1);
+});
+
+test('rapid-tap / duplicate answer during feedback_lock or pause is strictly rejected', () => {
+  const questions = makeSampleQuestions(4);
+  const initial = createInitialTugState({targetSteps: 3}, questions, 1000);
+
+  // First tap accepted (correct -> position -1)
+  const first = submitTugAnswer(initial, questions[0].correctValue, 2000);
+  assert.equal(first.accepted, true);
+  assert.equal(first.nextState.position, -1);
+
+  // Second rapid tap on the same locked question must be ignored
+  const duplicate = submitTugAnswer(first.nextState, questions[0].correctValue, 2050);
+  assert.equal(duplicate.accepted, false);
+  assert.equal(duplicate.nextState.position, -1);
+  assert.equal(duplicate.nextState.stats.correctCount, 1);
+
+  // Tap while paused must also be ignored
+  const nextTurn = advanceAfterFeedback(first.nextState);
+  const paused = togglePauseTug(nextTurn, 3000);
+  assert.equal(paused.phase, 'paused');
+  const tapWhilePaused = submitTugAnswer(paused, questions[1].correctValue, 3500);
+  assert.equal(tapWhilePaused.accepted, false);
+  assert.equal(tapWhilePaused.nextState.position, -1);
+});
+
+test('win conditions trigger accurately at targetSteps T = 3, 5, and 7 on both sides', () => {
+  for (const target of [3, 5, 7] as const) {
+    // Test Left Team reaching -T (Left answers correct, Right answers wrong on alternate turns)
+    const questions = makeSampleQuestions(target * 2 + 2);
+    let state = createInitialTugState({targetSteps: target}, questions, 1000);
+
+    for (let step = 0; step < target; step++) {
+      // Left turn -> correct
+      const qLeft = state.questions[state.currentQuestionIndex];
+      const leftRes = submitTugAnswer(state, qLeft.correctValue, 2000 + step * 3000);
+      state = leftRes.nextState;
+      assert.equal(state.position, -(step + 1));
+      assert.equal(
+        computeRopeNormalizedRatio(state.position, target),
+        -(step + 1) / target,
+      );
+
+      if (step + 1 === target) {
+        assert.equal(leftRes.reachedTarget, true);
+        assert.equal(state.phase, 'finished');
+        assert.equal(state.winner, 'left');
+      } else {
+        assert.equal(leftRes.reachedTarget, false);
+        state = advanceAfterFeedback(state);
+        // Right turn -> wrong (keeps position unchanged)
+        const rightRes = submitTugAnswer(state, 'SALAH_X', 3000 + step * 3000);
+        assert.equal(rightRes.nextState.position, -(step + 1));
+        state = advanceAfterFeedback(rightRes.nextState);
+      }
+    }
+  }
+
+  // Test Right Team winning at +3
+  const questionsR = makeSampleQuestions(10);
+  let stateR = createInitialTugState({targetSteps: 3}, questionsR, 1000);
+  for (let step = 0; step < 3; step++) {
+    // Left wrong
+    stateR = advanceAfterFeedback(submitTugAnswer(stateR, 'NOPE', 2000).nextState);
+    // Right correct
+    const qRight = stateR.questions[stateR.currentQuestionIndex];
+    const rRes = submitTugAnswer(stateR, qRight.correctValue, 3000);
+    stateR = rRes.nextState;
+    if (step < 2) {
+      stateR = advanceAfterFeedback(stateR);
+    } else {
+      assert.equal(rRes.reachedTarget, true);
+      assert.equal(stateR.position, 3);
+      assert.equal(stateR.winner, 'right');
+      assert.equal(stateR.phase, 'finished');
+    }
+  }
+});
+
+test('pack exhaustion before reaching target NEVER loops silently and supports all 3 teacher actions', () => {
+  const twoQuestions = makeSampleQuestions(2);
+  let state = createInitialTugState({targetSteps: 5}, twoQuestions, 1000);
+
+  // Q1 (Left correct -> -1)
+  state = advanceAfterFeedback(
+    submitTugAnswer(state, twoQuestions[0].correctValue, 2000).nextState,
+  );
+  // Q2 (Right wrong -> still -1), advance hits end of pack!
+  const afterQ2 = submitTugAnswer(state, 'WRONG', 4000).nextState;
+  const exhausted = advanceAfterFeedback(afterQ2);
+
+  assert.equal(exhausted.phase, 'pack_exhausted');
+  assert.equal(exhausted.position, -1);
+
+  // Option A: End with current results -> Left wins (position -1)
+  const ended = continueAfterPackExhausted(exhausted, 'end_now', 6000);
+  assert.equal(ended.phase, 'finished');
+  assert.equal(ended.winner, 'left');
+
+  // Option B: Repeat order -> preserves position & stats, resets index to 0
+  const repeated = continueAfterPackExhausted(exhausted, 'repeat_order', 6000);
+  assert.equal(repeated.phase, 'playing');
+  assert.equal(repeated.currentQuestionIndex, 0);
+  assert.equal(repeated.position, -1);
+  assert.equal(repeated.questions[0].id, 'q-1');
+
+  // Option C: Shuffle & continue -> preserves position, resets index to 0
+  const shuffled = continueAfterPackExhausted(
+    exhausted,
+    'shuffle_continue',
+    6000,
+    () => 0,
+  );
+  assert.equal(shuffled.phase, 'playing');
+  assert.equal(shuffled.currentQuestionIndex, 0);
+  assert.equal(shuffled.position, -1);
+  assert.equal(shuffled.questions.length, 2);
+});
+
+test('skip, team name sanitization (1..16 chars), early finish draw, and session_scores payload', () => {
+  assert.equal(sanitizeTeamName('   ', 'Tim Merah'), 'Tim Merah');
+  assert.equal(
+    sanitizeTeamName('Tim Harimau Nusantara Juara 1', 'Tim Merah').length,
+    16,
+  );
+
+  const questions = makeSampleQuestions(3);
+  let state = createInitialTugState(
+    {
+      teamSize: 7,
+      leftTeamName: 'Tim Harimau Kelas 4A',
+      rightTeamName: 'Tim Elang',
+      targetSteps: 5,
+    },
+    questions,
+    10_000,
+  );
+
+  // Teacher skips Q1 -> timeoutCount increments and turn alternates
+  state = skipOrAdvanceQuestion(state);
+  assert.equal(state.stats.timeoutCount, 1);
+  assert.equal(state.activeTeam, 'right');
+
+  // Early finish at position 0 -> draw
+  const finished = finishEarlyWithCurrentResult(state, 45_000);
+  assert.equal(finished.phase, 'finished');
+  assert.equal(finished.winner, 'draw');
+
+  const payload = buildSessionScorePayload(
+    finished,
+    {
+      id: 'bundled-sd-fase-b-pecahan-siklus',
+      level: 'SD',
+      kelas: '3-4',
+      phase: 'B',
+      subject: 'Matematika & IPAS',
+    },
+    45_000,
+  );
+
+  assert.equal(payload.game_id, TUG_GAME_ID);
+  assert.equal(payload.package_id, 'bundled-sd-fase-b-pecahan-siklus');
+  assert.equal(payload.phase, 'B');
+  assert.equal(payload.grade, 'SD Kelas 3-4');
+  assert.equal(payload.subject, 'Matematika & IPAS');
+  assert.equal(payload.team_names[0].length, 16);
+  assert.equal(payload.team_names[1], 'Tim Elang');
+  assert.equal(payload.team_size, 7);
+  assert.equal(payload.target_steps, 5);
+  assert.equal(payload.turn_mode, 'alternating');
+  assert.equal(payload.timeout_count, 1);
+  assert.equal(payload.final_position, 0);
+  assert.equal(payload.winner, 'draw');
+  assert.equal(payload.duration, 35);
+});

@@ -1,0 +1,1598 @@
+import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
+import {
+  ArrowRight,
+  BookOpen,
+  CheckCircle2,
+  Clock,
+  Flag,
+  Hand,
+  Pause,
+  Play,
+  Plus,
+  RefreshCw,
+  Shuffle,
+  SkipForward,
+  Sparkles,
+  Users,
+  X,
+} from 'lucide-react';
+import {GameResultPodium} from '../../core/games/GameResultPodium';
+import {gameMotion} from '../../core/games/motionPreference';
+import {gameSfx} from '../../core/games/sfxSynth';
+import {AudioSpeakerButton} from '../../core/media/AudioSpeakerButton';
+import {MathTextRenderer} from '../../core/media/MathTextRenderer';
+import {VisualMediaRenderer} from '../../core/media/VisualMediaRenderer';
+import {hybridAudioPlayer} from '../../core/media/audioEngine';
+import type {GameStagePluginProps} from '../../core/registry/types';
+import {
+  getQuestionItemsByPack,
+  saveSessionScore,
+} from '../../core/storage/indexedDb';
+import type {QuestionItemRecord} from '../../core/storage/schema';
+import {
+  deriveArenaAnimationState,
+  getVictoryCelebrationDurationMs,
+} from './animationState';
+import {
+  CORRECT_ADVANCE_DELAY_MS,
+  DEFAULT_LOBBY_TUG_CONFIG,
+  EXTEND_TIMER_STEP_MS,
+  TIMEOUT_ADVANCE_DELAY_MS,
+  WRONG_LOCK_DURATION_MS,
+  advanceAfterFeedback,
+  advanceFromExplanation,
+  advanceTeamSpotlight,
+  buildSessionScorePayload,
+  continueAfterPackExhausted,
+  createInitialTugState,
+  extendTugTimer,
+  extractPlayableQuestions,
+  finishEarlyWithCurrentResult,
+  getRecommendedTimerForPhase,
+  selectTeacherTurnTeam,
+  selectTeamSpotlight,
+  skipOrAdvanceQuestion,
+  submitTugAnswer,
+  tickTugTimer,
+  togglePauseTug,
+  toggleShowExplanation,
+  type TeamSide,
+  type TugConfig,
+  type TugGameState,
+} from './engine';
+import {LeftTeamCrest, RightTeamCrest} from './TeamCrests';
+import {TugOfWarArena} from './TugOfWarArena';
+import {TugOfWarLobby} from './TugOfWarLobby';
+
+/** Chunky 3D tactile answer button palette (color + letter badge, never hue-only) */
+const OPTION_STYLES = [
+  {
+    base: 'border-[#DC2626] border-b-[#991B1B] bg-[#FEF2F2] text-[#151B26] hover:bg-[#FEE2E2]',
+    badge: 'bg-[#DC2626] text-white',
+  },
+  {
+    base: 'border-[#1D4ED8] border-b-[#1E3A8A] bg-[#EFF6FF] text-[#151B26] hover:bg-[#DBEAFE]',
+    badge: 'bg-[#1D4ED8] text-white',
+  },
+  {
+    base: 'border-[#D97706] border-b-[#92400E] bg-[#FFFBEB] text-[#151B26] hover:bg-[#FEF3C7]',
+    badge: 'bg-[#D97706] text-white',
+  },
+  {
+    base: 'border-[#059669] border-b-[#065F46] bg-[#ECFDF5] text-[#151B26] hover:bg-[#D1FAE5]',
+    badge: 'bg-[#059669] text-white',
+  },
+];
+
+const TURN_MODE_LABELS: Record<TugConfig['turnMode'], string> = {
+  alternating: 'Mode Bergantian',
+  buzz: 'Mode Rebutan',
+  teacher_select: 'Mode Guru Memilih',
+};
+
+export const TugOfWarGame: React.FC<GameStagePluginProps> = ({
+  activePack,
+  childTouchZone,
+  isOnline,
+  onDataMutated,
+  companionSpeakerActive = false,
+  onCompanionAudioDispatch,
+  onExitToHub,
+}) => {
+  const [rawRecords, setRawRecords] = useState<QuestionItemRecord[]>([]);
+  const [loadingQuestions, setLoadingQuestions] = useState(true);
+  const [config, setConfig] = useState<TugConfig>(() => ({
+    ...DEFAULT_LOBBY_TUG_CONFIG,
+    timerSeconds: getRecommendedTimerForPhase(activePack?.phase),
+  }));
+  const [gameState, setGameState] = useState<TugGameState | null>(null);
+  const [sfxMuted, setSfxMuted] = useState<boolean>(() => gameSfx.isMuted());
+  const [reducedMotion, setReducedMotion] = useState<boolean>(() =>
+    gameMotion.isReduced(),
+  );
+  const [questionAudioMuted, setQuestionAudioMuted] = useState(false);
+  const [confirmEndOpen, setConfirmEndOpen] = useState(false);
+  const [spotlightPopoverOpen, setSpotlightPopoverOpen] = useState(false);
+  const [savedLocally, setSavedLocally] = useState(false);
+
+  // Victory celebration beat (1.5-2.5s) before revealing GameResultPodium, with full Pause/Resume safety
+  const [celebratingVictory, setCelebratingVictory] = useState(false);
+  const [victoryPaused, setVictoryPaused] = useState(false);
+
+  const savedSessionRef = useRef<boolean>(false);
+
+  // Pausable countdown refs for feedback_lock (Pulling/Stumble/Timeout) and Victory celebration
+  const lockTimerRef = useRef<number | null>(null);
+  const lockStartedAtRef = useRef<number>(0);
+  const lockRemainingMsRef = useRef<number | null>(null);
+
+  const victoryTimerRef = useRef<number | null>(null);
+  const victoryStartedAtRef = useRef<number>(0);
+  const victoryRemainingMsRef = useRef<number | null>(null);
+
+  const reducedMotionRef = useRef<boolean>(reducedMotion);
+  reducedMotionRef.current = reducedMotion;
+
+  useEffect(() => {
+    const unsubSfx = gameSfx.subscribeMute(setSfxMuted);
+    const unsubMotion = gameMotion.subscribe(setReducedMotion);
+    return () => {
+      unsubSfx();
+      unsubMotion();
+    };
+  }, []);
+
+  const clearAllTimers = useCallback(() => {
+    if (lockTimerRef.current !== null) {
+      window.clearTimeout(lockTimerRef.current);
+      lockTimerRef.current = null;
+    }
+    if (victoryTimerRef.current !== null) {
+      window.clearTimeout(victoryTimerRef.current);
+      victoryTimerRef.current = null;
+    }
+    lockRemainingMsRef.current = null;
+    victoryRemainingMsRef.current = null;
+  }, []);
+
+  const activePackId = activePack?.id ?? null;
+  const activePackPhase = activePack?.phase ?? null;
+
+  // Load questions for the selected pack strictly from IndexedDB (Universal Question Schema)
+  // Keyed on primitive activePackId so background pack refreshes never reset mid-match state
+  useEffect(() => {
+    let active = true;
+    clearAllTimers();
+    setLoadingQuestions(true);
+    setGameState(null);
+    setCelebratingVictory(false);
+    setVictoryPaused(false);
+    setConfirmEndOpen(false);
+    setSpotlightPopoverOpen(false);
+    savedSessionRef.current = false;
+    setSavedLocally(false);
+
+    // Apply Blueprint 4.0 phase-aware timer recommendation (Fase A = Nonaktif, Fase B-F = 15s)
+    setConfig((prev) => ({
+      ...prev,
+      timerSeconds: getRecommendedTimerForPhase(activePackPhase),
+    }));
+
+    if (!activePackId) {
+      setRawRecords([]);
+      setLoadingQuestions(false);
+      return;
+    }
+
+    void getQuestionItemsByPack(activePackId)
+      .then((items) => {
+        if (active) {
+          setRawRecords(items);
+        }
+      })
+      .catch(() => {
+        if (active) {
+          setRawRecords([]);
+        }
+      })
+      .finally(() => {
+        if (active) {
+          setLoadingQuestions(false);
+        }
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [activePackId, activePackPhase, clearAllTimers]);
+
+  const playableQuestions = useMemo(
+    () => extractPlayableQuestions(rawRecords, config.difficulty),
+    [rawRecords, config.difficulty],
+  );
+
+  // Mirror state to document.body.dataset.state for predictable testability
+  useEffect(() => {
+    const phase = gameState?.phase ?? 'lobby';
+    const mapped =
+      phase === 'lobby'
+        ? 'title'
+        : phase === 'paused' || (celebratingVictory && victoryPaused)
+          ? 'paused'
+          : phase === 'finished' && !celebratingVictory
+            ? 'gameover'
+            : 'playing';
+    document.body.dataset.state = mapped;
+    return () => {
+      delete document.body.dataset.state;
+    };
+  }, [gameState?.phase, celebratingVictory, victoryPaused]);
+
+  // Clear pending timers & audio on unmount
+  useEffect(() => {
+    return () => {
+      clearAllTimers();
+      hybridAudioPlayer.stop();
+    };
+  }, [clearAllTimers]);
+
+  // Deterministic Question Timer loop (ONLY runs during active unlocked `playing` phase)
+  const shouldTickQuestionTimer =
+    Boolean(gameState) &&
+    gameState?.phase === 'playing' &&
+    !gameState.questionLocked &&
+    (gameState?.config.timerSeconds ?? 0) > 0 &&
+    !celebratingVictory &&
+    !confirmEndOpen;
+
+  useEffect(() => {
+    if (!shouldTickQuestionTimer) {
+      return;
+    }
+
+    let lastTickMs = performance.now();
+    const intervalId = window.setInterval(() => {
+      const now = performance.now();
+      const deltaMs = Math.max(0, now - lastTickMs);
+      lastTickMs = now;
+
+      setGameState((prev) => {
+        if (!prev || prev.phase !== 'playing' || prev.questionLocked) {
+          return prev;
+        }
+        const next = tickTugTimer(prev, deltaMs);
+        if (next !== prev && next.lastOutcome?.isTimeout) {
+          hybridAudioPlayer.stop();
+          gameSfx.playWrong();
+        }
+        return next;
+      });
+    }, 100);
+
+    return () => {
+      window.clearInterval(intervalId);
+    };
+  }, [shouldTickQuestionTimer]);
+
+  // Pausable auto-advance timer for feedback_lock (Pulling ~1.1s / Stumble 2.0s / Timeout 1.5s)
+  useEffect(() => {
+    if (lockTimerRef.current !== null) {
+      window.clearTimeout(lockTimerRef.current);
+      lockTimerRef.current = null;
+    }
+
+    if (
+      gameState?.phase === 'paused' &&
+      gameState.phaseBeforePause === 'feedback_lock'
+    ) {
+      if (lockStartedAtRef.current > 0 && lockRemainingMsRef.current !== null) {
+        const elapsed = Date.now() - lockStartedAtRef.current;
+        lockRemainingMsRef.current = Math.max(
+          120,
+          lockRemainingMsRef.current - elapsed,
+        );
+        lockStartedAtRef.current = 0;
+      }
+      return;
+    }
+
+    if (gameState?.phase !== 'feedback_lock') {
+      lockRemainingMsRef.current = null;
+      lockStartedAtRef.current = 0;
+      return;
+    }
+
+    const defaultDelay = gameState.lastOutcome?.isCorrect
+      ? CORRECT_ADVANCE_DELAY_MS
+      : gameState.lastOutcome?.isTimeout
+        ? TIMEOUT_ADVANCE_DELAY_MS
+        : WRONG_LOCK_DURATION_MS;
+    const delayMs =
+      lockRemainingMsRef.current !== null
+        ? lockRemainingMsRef.current
+        : defaultDelay;
+
+    lockRemainingMsRef.current = delayMs;
+    lockStartedAtRef.current = Date.now();
+
+    lockTimerRef.current = window.setTimeout(() => {
+      lockTimerRef.current = null;
+      lockRemainingMsRef.current = null;
+      lockStartedAtRef.current = 0;
+      setGameState((prev) => (prev ? advanceAfterFeedback(prev) : prev));
+    }, delayMs);
+
+    return () => {
+      if (lockTimerRef.current !== null) {
+        window.clearTimeout(lockTimerRef.current);
+        lockTimerRef.current = null;
+      }
+    };
+  }, [gameState?.phase, gameState?.phaseBeforePause, gameState?.lastOutcome]);
+
+  // Pausable Victory celebration timer (1.5-2.5s beat before showing GameResultPodium)
+  useEffect(() => {
+    if (victoryTimerRef.current !== null) {
+      window.clearTimeout(victoryTimerRef.current);
+      victoryTimerRef.current = null;
+    }
+
+    if (!celebratingVictory) {
+      victoryRemainingMsRef.current = null;
+      victoryStartedAtRef.current = 0;
+      return;
+    }
+
+    if (victoryPaused) {
+      if (
+        victoryStartedAtRef.current > 0 &&
+        victoryRemainingMsRef.current !== null
+      ) {
+        const elapsed = Date.now() - victoryStartedAtRef.current;
+        victoryRemainingMsRef.current = Math.max(
+          200,
+          victoryRemainingMsRef.current - elapsed,
+        );
+        victoryStartedAtRef.current = 0;
+      }
+      return;
+    }
+
+    const delayMs =
+      victoryRemainingMsRef.current !== null
+        ? victoryRemainingMsRef.current
+        : getVictoryCelebrationDurationMs(reducedMotionRef.current);
+
+    victoryRemainingMsRef.current = delayMs;
+    victoryStartedAtRef.current = Date.now();
+
+    victoryTimerRef.current = window.setTimeout(() => {
+      victoryTimerRef.current = null;
+      victoryRemainingMsRef.current = null;
+      victoryStartedAtRef.current = 0;
+      setCelebratingVictory(false);
+      setVictoryPaused(false);
+    }, delayMs);
+
+    return () => {
+      if (victoryTimerRef.current !== null) {
+        window.clearTimeout(victoryTimerRef.current);
+        victoryTimerRef.current = null;
+      }
+    };
+  }, [celebratingVictory, victoryPaused]);
+
+  // Persist session_scores offline to IndexedDB & play fanfare once when round finishes
+  useEffect(() => {
+    if (!gameState || gameState.phase !== 'finished' || !activePack) {
+      return;
+    }
+    if (savedSessionRef.current) {
+      return;
+    }
+    savedSessionRef.current = true;
+    hybridAudioPlayer.stop();
+    gameSfx.playPodiumFanfare();
+
+    const payload = buildSessionScorePayload(gameState, activePack, Date.now());
+    void saveSessionScore(payload)
+      .then(async () => {
+        setSavedLocally(true);
+        await onDataMutated();
+      })
+      .catch(() => {
+        setSavedLocally(false);
+      });
+  }, [gameState, activePack, onDataMutated]);
+
+  const handleToggleSfxMute = useCallback(() => {
+    gameSfx.toggleMuted();
+  }, []);
+
+  const handleToggleReducedMotion = useCallback(() => {
+    gameMotion.toggleReduced();
+  }, []);
+
+  const handleStartGame = useCallback(() => {
+    if (playableQuestions.length === 0) return;
+    clearAllTimers();
+    hybridAudioPlayer.stop();
+    gameSfx.playClick();
+    savedSessionRef.current = false;
+    setSavedLocally(false);
+    setConfirmEndOpen(false);
+    setSpotlightPopoverOpen(false);
+    setCelebratingVictory(false);
+    setVictoryPaused(false);
+    setGameState(createInitialTugState(config, playableQuestions, Date.now()));
+  }, [config, playableQuestions, clearAllTimers]);
+
+  const handleSelectAnswer = useCallback(
+    (optionValue: string, answeringTeam?: TeamSide) => {
+      setSpotlightPopoverOpen(false);
+      setGameState((prev) => {
+        if (!prev || prev.phase !== 'playing' || prev.questionLocked) {
+          return prev;
+        }
+        hybridAudioPlayer.stop();
+        const res = submitTugAnswer(prev, optionValue, Date.now(), answeringTeam);
+        if (!res.accepted) {
+          return prev;
+        }
+        if (res.isCorrect) {
+          gameSfx.playCorrect();
+          gameSfx.playPullStep();
+          if (res.reachedTarget) {
+            victoryRemainingMsRef.current = getVictoryCelebrationDurationMs(
+              reducedMotionRef.current,
+            );
+            setVictoryPaused(false);
+            setCelebratingVictory(true);
+          }
+        } else {
+          gameSfx.playWrong();
+        }
+        return res.nextState;
+      });
+    },
+    [],
+  );
+
+  const handleTeacherPickTeam = useCallback((side: TeamSide) => {
+    gameSfx.playClick();
+    setSpotlightPopoverOpen(false);
+    setGameState((prev) => (prev ? selectTeacherTurnTeam(prev, side) : prev));
+  }, []);
+
+  const handleAdvanceFromExplanation = useCallback(() => {
+    hybridAudioPlayer.stop();
+    gameSfx.playClick();
+    setGameState((prev) => (prev ? advanceFromExplanation(prev) : prev));
+  }, []);
+
+  const handleExtendTimer = useCallback(() => {
+    gameSfx.playClick();
+    setGameState((prev) =>
+      prev ? extendTugTimer(prev, EXTEND_TIMER_STEP_MS) : prev,
+    );
+  }, []);
+
+  const handleSkipSpotlight = useCallback((side: TeamSide) => {
+    gameSfx.playClick();
+    setGameState((prev) => (prev ? advanceTeamSpotlight(prev, side) : prev));
+  }, []);
+
+  const handlePickSpotlight = useCallback((side: TeamSide, slot: number) => {
+    gameSfx.playClick();
+    setGameState((prev) =>
+      prev ? selectTeamSpotlight(prev, side, slot) : prev,
+    );
+  }, []);
+
+  const handleToggleMidMatchExplanation = useCallback(() => {
+    gameSfx.playClick();
+    setGameState((prev) => (prev ? toggleShowExplanation(prev) : prev));
+  }, []);
+
+  const handleTogglePause = useCallback(() => {
+    hybridAudioPlayer.stop();
+    gameSfx.playClick();
+    setConfirmEndOpen(false);
+    setSpotlightPopoverOpen(false);
+
+    if (celebratingVictory) {
+      setVictoryPaused((prev) => !prev);
+      return;
+    }
+    setGameState((prev) => (prev ? togglePauseTug(prev, Date.now()) : prev));
+  }, [celebratingVictory]);
+
+  const handleSkipOrNext = useCallback(() => {
+    hybridAudioPlayer.stop();
+    gameSfx.playClick();
+    setConfirmEndOpen(false);
+    setSpotlightPopoverOpen(false);
+
+    if (celebratingVictory) {
+      clearAllTimers();
+      setCelebratingVictory(false);
+      setVictoryPaused(false);
+      return;
+    }
+
+    lockRemainingMsRef.current = null;
+    setGameState((prev) => (prev ? skipOrAdvanceQuestion(prev) : prev));
+  }, [celebratingVictory, clearAllTimers]);
+
+  const handleConfirmEndNow = useCallback(() => {
+    clearAllTimers();
+    hybridAudioPlayer.stop();
+    setConfirmEndOpen(false);
+    setSpotlightPopoverOpen(false);
+    setCelebratingVictory(false);
+    setVictoryPaused(false);
+    setGameState((prev) =>
+      prev ? finishEarlyWithCurrentResult(prev, Date.now()) : prev,
+    );
+  }, [clearAllTimers]);
+
+  const handleExhaustedChoice = useCallback(
+    (choice: 'end_now' | 'repeat_order' | 'shuffle_continue') => {
+      gameSfx.playClick();
+      setSpotlightPopoverOpen(false);
+      if (choice === 'end_now') {
+        clearAllTimers();
+        setCelebratingVictory(false);
+        setVictoryPaused(false);
+      }
+      setGameState((prev) =>
+        prev ? continueAfterPackExhausted(prev, choice, Date.now()) : prev,
+      );
+    },
+    [clearAllTimers],
+  );
+
+  // 1. LOBBY VIEW
+  if (!gameState) {
+    return (
+      <TugOfWarLobby
+        activePack={activePack}
+        playableCount={playableQuestions.length}
+        loadingQuestions={loadingQuestions}
+        config={config}
+        onChangeConfig={setConfig}
+        sfxMuted={sfxMuted}
+        onToggleSfxMute={handleToggleSfxMute}
+        reducedMotion={reducedMotion}
+        onToggleReducedMotion={handleToggleReducedMotion}
+        childTouchZone={childTouchZone}
+        onStartGame={handleStartGame}
+        onExitToHub={onExitToHub}
+      />
+    );
+  }
+
+  // 2. RESULT PODIUM VIEW (revealed cleanly AFTER Victory celebration beat finishes)
+  if (gameState.phase === 'finished' && !celebratingVictory) {
+    const winner = gameState.winner ?? 'draw';
+    const winnerHeading =
+      winner === 'left'
+        ? `${gameState.config.leftTeamName} Menang!`
+        : winner === 'right'
+          ? `${gameState.config.rightTeamName} Menang!`
+          : 'Hasil Seri — Kedua Tim Sama Kuat!';
+
+    const winnerSubtext =
+      winner === 'draw'
+        ? 'Kerja sama dan semangat belajar seluruh siswa hari ini luar biasa!'
+        : 'Selamat untuk tim pemenang, dan tepuk tangan hangat untuk kerja keras kedua regu!';
+
+    const finalPosLabel =
+      gameState.position === 0
+        ? '0 (Tengah)'
+        : gameState.position < 0
+          ? `${gameState.position} (${gameState.config.leftTeamName})`
+          : `+${gameState.position} (${gameState.config.rightTeamName})`;
+
+    return (
+      <GameResultPodium
+        gameTitle="Tarik Tambang Edukasi"
+        packTitle={activePack?.title ?? 'Paket Soal'}
+        winner={winner}
+        winnerHeading={winnerHeading}
+        winnerSubtext={winnerSubtext}
+        leftTeam={{
+          name: gameState.config.leftTeamName,
+          scoreLabel: `${gameState.stats.leftCorrect} benar`,
+          accentHex: '#DC2626',
+          badgeIcon: <LeftTeamCrest className="h-7 w-7" />,
+        }}
+        rightTeam={{
+          name: gameState.config.rightTeamName,
+          scoreLabel: `${gameState.stats.rightCorrect} benar`,
+          accentHex: '#1D4ED8',
+          badgeIcon: <RightTeamCrest className="h-7 w-7" />,
+        }}
+        correctCount={gameState.stats.correctCount}
+        incorrectCount={gameState.stats.incorrectCount}
+        timeoutCount={gameState.stats.timeoutCount}
+        finalPositionLabel={finalPosLabel}
+        durationSeconds={Math.max(1, Math.round(gameState.elapsedMs / 1000))}
+        savedLocally={savedLocally}
+        childTouchZone={childTouchZone}
+        onPlayAgain={handleStartGame}
+        onChangePack={onExitToHub}
+        onBackToLobby={() => {
+          clearAllTimers();
+          hybridAudioPlayer.stop();
+          setCelebratingVictory(false);
+          setVictoryPaused(false);
+          setGameState(null);
+        }}
+      />
+    );
+  }
+
+  const currentQuestion = gameState.questions[gameState.currentQuestionIndex];
+  const isBuzzMode = gameState.config.turnMode === 'buzz';
+  const isAwaitingTeacherPick =
+    gameState.phase === 'awaiting_teacher_pick' && !celebratingVictory;
+  const isExplanationVisible =
+    gameState.phase === 'review_explanation' && !celebratingVictory;
+  const isPausedOverlayVisible =
+    gameState.phase === 'paused' || (celebratingVictory && victoryPaused);
+  const isLocked =
+    celebratingVictory ||
+    gameState.phase !== 'playing' ||
+    gameState.questionLocked ||
+    confirmEndOpen;
+  const hasVisual =
+    Boolean(currentQuestion) &&
+    currentQuestion.visualType !== 'none' &&
+    currentQuestion.visualContent.trim().length > 0;
+
+  const activeTeamName =
+    gameState.activeTeam === 'left'
+      ? gameState.config.leftTeamName
+      : gameState.config.rightTeamName;
+  const activePlayerNumber =
+    gameState.activePlayerByTeam[gameState.activeTeam];
+
+  const arenaState = deriveArenaAnimationState(gameState, {
+    celebratingVictory,
+    victoryPaused,
+  });
+  const actingTeam = gameState.lastOutcome?.team ?? gameState.activeTeam;
+  const winnerName =
+    gameState.winner === 'left'
+      ? gameState.config.leftTeamName
+      : gameState.winner === 'right'
+        ? gameState.config.rightTeamName
+        : null;
+  const celebrationBannerText = celebratingVictory
+    ? winnerName
+      ? `Hore! ${winnerName} Menang! Tepuk tangan sportif untuk kedua tim...`
+      : 'Pertandingan selesai! Menyiapkan Podium...'
+    : null;
+
+  const canExtendTimer =
+    gameState.config.timerSeconds > 0 &&
+    !celebratingVictory &&
+    (gameState.phase === 'playing' ||
+      gameState.phase === 'paused' ||
+      gameState.phase === 'awaiting_teacher_pick');
+
+  const correctOptionMatch = currentQuestion?.options.find(
+    (opt) => opt.value.trim() === currentQuestion.correctValue.trim(),
+  );
+  const correctDisplayLabel =
+    correctOptionMatch?.label ?? currentQuestion?.correctValue ?? '';
+  const hasPembahasan = Boolean(
+    currentQuestion && currentQuestion.pembahasan.trim().length > 0,
+  );
+
+  const playerSlotNumbers = Array.from(
+    {length: gameState.config.teamSize},
+    (_, idx) => idx + 1,
+  );
+
+  // 3. ACTIVE GAMEPLAY STAGE (HUD + Timer + School Field Arena + Child-Zone Question/Dual Panels + Teacher Controls)
+  return (
+    <div
+      data-testid="tug-active-stage"
+      className="relative flex min-h-0 flex-1 flex-col gap-2 sm:gap-2.5"
+    >
+      {/* Top Tug-Meter HUD + Circular Countdown Timer + Indonesian School Sports Field Arena */}
+      <TugOfWarArena
+        leftTeamName={gameState.config.leftTeamName}
+        rightTeamName={gameState.config.rightTeamName}
+        teamSize={gameState.config.teamSize}
+        targetSteps={gameState.config.targetSteps}
+        position={gameState.position}
+        activeTeam={gameState.activeTeam}
+        actingTeam={actingTeam}
+        arenaState={arenaState}
+        winnerSide={celebratingVictory ? gameState.winner : null}
+        leftCorrect={gameState.stats.leftCorrect}
+        rightCorrect={gameState.stats.rightCorrect}
+        sfxMuted={sfxMuted}
+        onToggleSfxMute={handleToggleSfxMute}
+        reducedMotion={reducedMotion}
+        turnMode={gameState.config.turnMode}
+        awaitingTeacherPick={isAwaitingTeacherPick}
+        leftHighlightedPlayer={gameState.activePlayerByTeam.left}
+        rightHighlightedPlayer={gameState.activePlayerByTeam.right}
+        timerSeconds={gameState.config.timerSeconds}
+        timerRemainingMs={gameState.timerRemainingMs}
+        compactField={isBuzzMode}
+        celebrationBannerText={celebrationBannerText}
+      />
+
+      {/* Middle-Bottom Child Touch Zone: Question Card + Single/Dual Answer Panels or Teacher Team Picker */}
+      <section
+        data-testid="tug-question-area"
+        className={`flex min-h-0 flex-1 flex-col justify-between gap-2 rounded-3xl border-2 bg-white px-4 py-2.5 sm:px-5 sm:py-3 2xl:gap-4 2xl:p-5 ${
+          isBuzzMode
+            ? 'border-[#5EEAD4]'
+            : isAwaitingTeacherPick
+              ? 'border-[#93C5FD]'
+              : gameState.activeTeam === 'left'
+                ? 'border-[#FCA5A5]'
+                : 'border-[#93C5FD]'
+        }`}
+      >
+        {currentQuestion && (
+          <>
+            {/* Question Header + Prompt + Hybrid Audio Speaker */}
+            <div className="flex min-h-0 flex-1 flex-col justify-center gap-1.5">
+              {gameState.phase === 'feedback_lock' && gameState.lastOutcome ? (
+                <div
+                  role="status"
+                  data-testid="tug-feedback-banner"
+                  className={`flex items-center gap-2 rounded-xl border-2 px-3.5 py-1 text-xs font-extrabold sm:text-sm ${
+                    gameState.lastOutcome.isCorrect
+                      ? 'border-[#86EFAC] bg-[#ECFDF5] text-[#065F46]'
+                      : 'border-[#FDE68A] bg-[#FEF7E6] text-[#92400E]'
+                  }`}
+                >
+                  {gameState.lastOutcome.isCorrect ? (
+                    <CheckCircle2
+                      className="h-4 w-4 shrink-0"
+                      aria-hidden="true"
+                    />
+                  ) : (
+                    <Sparkles
+                      className="h-4 w-4 shrink-0"
+                      aria-hidden="true"
+                    />
+                  )}
+                  <span className="truncate">
+                    {gameState.lastOutcome.feedbackText}
+                  </span>
+                </div>
+              ) : (
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-bold text-[#5F6A7B]">
+                  <span className="tabular-nums">
+                    Soal {gameState.currentQuestionIndex + 1} dari{' '}
+                    {gameState.questions.length} ·{' '}
+                    {currentQuestion.tipe === 'boolean'
+                      ? 'Benar / Salah'
+                      : 'Pilihan Ganda'}
+                  </span>
+
+                  <span
+                    className={
+                      isBuzzMode
+                        ? 'text-[#0F766E]'
+                        : isAwaitingTeacherPick
+                          ? 'text-[#1B4FD8]'
+                          : gameState.activeTeam === 'left'
+                            ? 'text-[#B91C1C]'
+                            : 'text-[#1D4ED8]'
+                    }
+                  >
+                    {isBuzzMode
+                      ? `Rebutan: ${gameState.config.leftTeamName} (#${gameState.activePlayerByTeam.left}) vs ${gameState.config.rightTeamName} (#${gameState.activePlayerByTeam.right})`
+                      : isAwaitingTeacherPick
+                        ? 'Menunggu guru memilih regu penjawab'
+                        : `Giliran: ${activeTeamName} · Peserta #${activePlayerNumber}`}
+                  </span>
+                </div>
+              )}
+
+              <div className="flex flex-col items-start justify-between gap-2.5 sm:flex-row sm:items-center">
+                <div className="flex min-w-0 flex-1 items-center gap-3">
+                  {hasVisual && (
+                    <VisualMediaRenderer
+                      visualType={currentQuestion.visualType}
+                      visualContent={currentQuestion.visualContent}
+                      isOnline={isOnline}
+                      size="sm"
+                    />
+                  )}
+
+                  <div
+                    data-testid="tug-question-prompt"
+                    className={`font-display min-w-0 flex-1 font-extrabold leading-snug text-[#151B26] ${
+                      isBuzzMode
+                        ? 'text-base sm:text-lg 2xl:text-2xl'
+                        : 'text-lg sm:text-xl 2xl:text-3xl'
+                    }`}
+                  >
+                    <MathTextRenderer text={currentQuestion.pertanyaan} />
+                  </div>
+                </div>
+
+                {/* Core Hybrid Audio Button (>= 64x64 px in IFP mode) */}
+                <div className="shrink-0">
+                  <AudioSpeakerButton
+                    questionId={currentQuestion.id}
+                    audioType={
+                      currentQuestion.audioType === 'none'
+                        ? 'tts'
+                        : currentQuestion.audioType
+                    }
+                    audioContent={currentQuestion.audioContent}
+                    enableTts={true}
+                    textToSpeak={currentQuestion.pertanyaan}
+                    lang={activePack?.bahasa || 'id-ID'}
+                    isOnline={isOnline}
+                    muted={questionAudioMuted}
+                    onToggleMute={() => setQuestionAudioMuted((prev) => !prev)}
+                    ifpSize={!isBuzzMode}
+                    companionModeActive={companionSpeakerActive}
+                    onCompanionDispatch={onCompanionAudioDispatch}
+                    label="Bacakan Soal"
+                  />
+                </div>
+              </div>
+            </div>
+
+            {/* INTERACTION ZONE: (A) Mode Guru Memilih Picker | (B) Mode Rebutan Dual Panels | (C) Standard Single Grid */}
+            {isAwaitingTeacherPick ? (
+              <div
+                data-testid="tug-teacher-pick-zone"
+                className="flex shrink-0 flex-col gap-2.5 rounded-2xl border-2 border-[#BFDBFE] bg-[#F8FAFC] p-3.5 sm:p-4"
+              >
+                <div className="flex items-center justify-center gap-2 text-center text-xs font-extrabold text-[#1E3A8A] sm:text-sm">
+                  <Hand className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span>
+                    Pilih regu yang akan menjawab soal ini (opsi jawaban &amp;
+                    timer aktif setelah dipilih):
+                  </span>
+                </div>
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <button
+                    type="button"
+                    data-testid="tug-pick-left-btn"
+                    onClick={() => handleTeacherPickTeam('left')}
+                    className="sdp-pressable flex min-h-[72px] items-center justify-center gap-3 rounded-2xl border-2 border-[#DC2626] border-b-[5px] border-b-[#991B1B] bg-[#FEF2F2] px-5 text-left text-[#991B1B] hover:bg-[#FEE2E2]"
+                  >
+                    <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-white ring-1 ring-[#FECACA]">
+                      <LeftTeamCrest className="h-9 w-9" />
+                    </span>
+                    <span className="min-w-0">
+                      <span className="block truncate font-display text-base font-extrabold sm:text-lg">
+                        Pilih {gameState.config.leftTeamName}
+                      </span>
+                      <span className="block text-xs font-bold text-[#B91C1C] tabular-nums">
+                        Sorotan Peserta #{gameState.activePlayerByTeam.left}
+                      </span>
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    data-testid="tug-pick-right-btn"
+                    onClick={() => handleTeacherPickTeam('right')}
+                    className="sdp-pressable flex min-h-[72px] items-center justify-center gap-3 rounded-2xl border-2 border-[#1D4ED8] border-b-[5px] border-b-[#1E3A8A] bg-[#EFF6FF] px-5 text-left text-[#1E3A8A] hover:bg-[#DBEAFE]"
+                  >
+                    <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-white ring-1 ring-[#BFDBFE]">
+                      <RightTeamCrest className="h-9 w-9" />
+                    </span>
+                    <span className="min-w-0">
+                      <span className="block truncate font-display text-base font-extrabold sm:text-lg">
+                        Pilih {gameState.config.rightTeamName}
+                      </span>
+                      <span className="block text-xs font-bold text-[#1D4ED8] tabular-nums">
+                        Sorotan Peserta #{gameState.activePlayerByTeam.right}
+                      </span>
+                    </span>
+                  </button>
+                </div>
+              </div>
+            ) : isBuzzMode ? (
+              /* MODE REBUTAN: Dual Side-by-Side Team Panels with Safe Physical Center Divider & >= 64x64 px Buttons */
+              <div
+                data-testid="tug-buzz-dual-panels"
+                className="grid shrink-0 grid-cols-1 items-stretch gap-2 md:grid-cols-[1fr_24px_1fr] md:gap-2"
+              >
+                {/* LEFT RED TEAM PANEL */}
+                <div
+                  data-testid="tug-buzz-panel-left"
+                  className="flex flex-col gap-1.5 rounded-2xl border-2 border-[#FCA5A5] bg-[#FEF2F2]/75 p-2 sm:p-2.5"
+                >
+                  <div className="flex items-center justify-between gap-2 px-1">
+                    <div className="flex min-w-0 items-center gap-1.5">
+                      <LeftTeamCrest className="h-5 w-5 shrink-0" />
+                      <span className="font-display truncate text-xs font-extrabold text-[#991B1B] sm:text-sm">
+                        {gameState.config.leftTeamName}
+                      </span>
+                    </div>
+                    <span className="shrink-0 rounded-lg bg-white px-2 py-0.5 text-[11px] font-extrabold text-[#B91C1C] ring-1 ring-[#FECACA] tabular-nums">
+                      Peserta #{gameState.activePlayerByTeam.left}
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-1.5 sm:gap-2">
+                    {currentQuestion.options.map((opt, idx) => {
+                      const isThisTeamSelected =
+                        gameState.lastOutcome?.team === 'left' &&
+                        gameState.lastOutcome.selectedValue === opt.value;
+                      const isCorrectHighlight =
+                        (gameState.phase === 'feedback_lock' || celebratingVictory) &&
+                        gameState.lastOutcome?.isCorrect &&
+                        isThisTeamSelected;
+                      const isWrongSelected =
+                        gameState.phase === 'feedback_lock' &&
+                        gameState.lastOutcome &&
+                        !gameState.lastOutcome.isCorrect &&
+                        isThisTeamSelected;
+
+                      return (
+                        <button
+                          key={`buzz-left-${currentQuestion.id}-${opt.letter}-${idx}`}
+                          type="button"
+                          data-testid={`tug-buzz-left-${opt.letter}`}
+                          data-option-value={opt.value}
+                          disabled={isLocked}
+                          onClick={() => handleSelectAnswer(opt.value, 'left')}
+                          className={`flex min-h-[64px] min-w-[64px] w-full items-center gap-2 rounded-xl border-2 border-b-[4px] px-2.5 py-1.5 text-left transition-transform active:translate-y-[2px] active:border-b-[2px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#DC2626] 2xl:min-h-[76px] 2xl:px-3.5 ${
+                            isCorrectHighlight
+                              ? 'border-[#15803D] border-b-[#14532D] bg-[#DCFCE7] text-[#14532D]'
+                              : isWrongSelected
+                                ? 'border-[#D97706] border-b-[#92400E] bg-[#FEF3C7] text-[#78350F]'
+                                : isLocked
+                                  ? 'cursor-not-allowed border-[#CBD5E1] border-b-[#94A3B8] bg-white/80 text-[#64748B] opacity-75'
+                                  : 'border-[#DC2626] border-b-[#991B1B] bg-white text-[#151B26] hover:bg-[#FEE2E2]'
+                          }`}
+                        >
+                          <span
+                            className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg font-display text-sm font-extrabold 2xl:h-11 2xl:w-11 2xl:text-base ${
+                              isCorrectHighlight
+                                ? 'bg-[#15803D] text-white'
+                                : isWrongSelected
+                                  ? 'bg-[#D97706] text-white'
+                                  : 'bg-[#DC2626] text-white'
+                            }`}
+                          >
+                            {opt.letter}
+                          </span>
+                          <span className="font-display min-w-0 flex-1 break-words text-sm font-extrabold leading-tight sm:text-base 2xl:text-lg">
+                            <MathTextRenderer text={opt.label} />
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* SAFE PHYSICAL CENTER DIVIDER (prevents accidental cross-taps on IFP) */}
+                <div
+                  aria-hidden="true"
+                  className="hidden select-none flex-col items-center justify-center md:flex"
+                >
+                  <div className="w-0.5 flex-1 rounded-full bg-[#CBD5E1]" />
+                  <span className="my-1 rounded-md bg-[#0F1B2D] px-1 py-0.5 text-[10px] font-extrabold text-white">
+                    VS
+                  </span>
+                  <div className="w-0.5 flex-1 rounded-full bg-[#CBD5E1]" />
+                </div>
+
+                {/* RIGHT BLUE TEAM PANEL */}
+                <div
+                  data-testid="tug-buzz-panel-right"
+                  className="flex flex-col gap-1.5 rounded-2xl border-2 border-[#93C5FD] bg-[#EFF6FF]/75 p-2 sm:p-2.5"
+                >
+                  <div className="flex items-center justify-between gap-2 px-1">
+                    <span className="shrink-0 rounded-lg bg-white px-2 py-0.5 text-[11px] font-extrabold text-[#1D4ED8] ring-1 ring-[#BFDBFE] tabular-nums">
+                      Peserta #{gameState.activePlayerByTeam.right}
+                    </span>
+                    <div className="flex min-w-0 items-center gap-1.5">
+                      <span className="font-display truncate text-xs font-extrabold text-[#1E3A8A] sm:text-sm">
+                        {gameState.config.rightTeamName}
+                      </span>
+                      <RightTeamCrest className="h-5 w-5 shrink-0" />
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-1.5 sm:gap-2">
+                    {currentQuestion.options.map((opt, idx) => {
+                      const isThisTeamSelected =
+                        gameState.lastOutcome?.team === 'right' &&
+                        gameState.lastOutcome.selectedValue === opt.value;
+                      const isCorrectHighlight =
+                        (gameState.phase === 'feedback_lock' || celebratingVictory) &&
+                        gameState.lastOutcome?.isCorrect &&
+                        isThisTeamSelected;
+                      const isWrongSelected =
+                        gameState.phase === 'feedback_lock' &&
+                        gameState.lastOutcome &&
+                        !gameState.lastOutcome.isCorrect &&
+                        isThisTeamSelected;
+
+                      return (
+                        <button
+                          key={`buzz-right-${currentQuestion.id}-${opt.letter}-${idx}`}
+                          type="button"
+                          data-testid={`tug-buzz-right-${opt.letter}`}
+                          data-option-value={opt.value}
+                          disabled={isLocked}
+                          onClick={() => handleSelectAnswer(opt.value, 'right')}
+                          className={`flex min-h-[64px] min-w-[64px] w-full items-center gap-2 rounded-xl border-2 border-b-[4px] px-2.5 py-1.5 text-left transition-transform active:translate-y-[2px] active:border-b-[2px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1D4ED8] 2xl:min-h-[76px] 2xl:px-3.5 ${
+                            isCorrectHighlight
+                              ? 'border-[#15803D] border-b-[#14532D] bg-[#DCFCE7] text-[#14532D]'
+                              : isWrongSelected
+                                ? 'border-[#D97706] border-b-[#92400E] bg-[#FEF3C7] text-[#78350F]'
+                                : isLocked
+                                  ? 'cursor-not-allowed border-[#CBD5E1] border-b-[#94A3B8] bg-white/80 text-[#64748B] opacity-75'
+                                  : 'border-[#1D4ED8] border-b-[#1E3A8A] bg-white text-[#151B26] hover:bg-[#DBEAFE]'
+                          }`}
+                        >
+                          <span
+                            className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg font-display text-sm font-extrabold 2xl:h-11 2xl:w-11 2xl:text-base ${
+                              isCorrectHighlight
+                                ? 'bg-[#15803D] text-white'
+                                : isWrongSelected
+                                  ? 'bg-[#D97706] text-white'
+                                  : 'bg-[#1D4ED8] text-white'
+                            }`}
+                          >
+                            {opt.letter}
+                          </span>
+                          <span className="font-display min-w-0 flex-1 break-words text-sm font-extrabold leading-tight sm:text-base 2xl:text-lg">
+                            <MathTextRenderer text={opt.label} />
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+            ) : (
+              /* STANDARD SINGLE ANSWER GRID (Bergantian & Guru Memilih after pick) */
+              <div
+                data-testid="tug-options-grid"
+                className="grid shrink-0 grid-cols-1 gap-2.5 sm:grid-cols-2 sm:gap-3 2xl:gap-4"
+              >
+                {currentQuestion.options.map((opt, idx) => {
+                  const palette = OPTION_STYLES[idx % OPTION_STYLES.length];
+                  const isSelected =
+                    gameState.lastOutcome?.selectedValue === opt.value;
+                  const isCorrectHighlight =
+                    (gameState.phase === 'feedback_lock' || celebratingVictory) &&
+                    gameState.lastOutcome?.isCorrect &&
+                    isSelected;
+                  const isWrongSelected =
+                    gameState.phase === 'feedback_lock' &&
+                    gameState.lastOutcome &&
+                    !gameState.lastOutcome.isCorrect &&
+                    isSelected;
+
+                  return (
+                    <button
+                      key={`${currentQuestion.id}-${opt.letter}-${idx}`}
+                      type="button"
+                      data-testid={`tug-option-${opt.letter}`}
+                      data-option-value={opt.value}
+                      disabled={isLocked}
+                      onClick={() => handleSelectAnswer(opt.value)}
+                      className={`flex w-full min-w-[64px] items-center gap-3.5 rounded-2xl border-2 border-b-[5px] px-4 py-2.5 text-left transition-transform active:translate-y-[3px] active:border-b-[2px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1B4FD8] ${
+                        childTouchZone
+                          ? 'min-h-[68px] 2xl:min-h-[84px]'
+                          : 'min-h-[64px] 2xl:min-h-[76px]'
+                      } ${
+                        isCorrectHighlight
+                          ? 'border-[#15803D] border-b-[#14532D] bg-[#DCFCE7] text-[#14532D]'
+                          : isWrongSelected
+                            ? 'border-[#D97706] border-b-[#92400E] bg-[#FEF3C7] text-[#78350F]'
+                            : isLocked
+                              ? 'cursor-not-allowed border-[#CBD5E1] border-b-[#94A3B8] bg-[#F8FAFC] text-[#64748B] opacity-75'
+                              : palette.base
+                      }`}
+                    >
+                      <span
+                        className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl font-display text-lg font-extrabold ${
+                          isCorrectHighlight
+                            ? 'bg-[#15803D] text-white'
+                            : isWrongSelected
+                              ? 'bg-[#D97706] text-white'
+                              : palette.badge
+                        }`}
+                      >
+                        {opt.letter}
+                      </span>
+                      <span className="font-display min-w-0 flex-1 break-words text-base font-extrabold leading-snug sm:text-lg xl:text-xl">
+                        <MathTextRenderer text={opt.label} />
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </>
+        )}
+      </section>
+
+      {/* Separate Bottom-Right Teacher Control Dock (Single Compact Row + Upward Spotlight Popover) */}
+      <div className="relative flex shrink-0 flex-wrap items-center justify-between gap-2 px-1">
+        <p className="hidden text-xs font-semibold text-[#5F6A7B] xl:block">
+          Target: {gameState.config.targetSteps} langkah ·{' '}
+          {TURN_MODE_LABELS[gameState.config.turnMode]} ·{' '}
+          {gameState.config.teamSize}v{gameState.config.teamSize}
+        </p>
+
+        {/* Upward Popover for Participant Spotlight (#1..#N) & Mid-Match Explanation Toggle */}
+        {spotlightPopoverOpen && (
+          <div
+            role="dialog"
+            aria-label="Pengaturan sorotan peserta dan pembahasan"
+            data-testid="tug-spotlight-popover"
+            className="absolute right-1 bottom-16 z-20 w-full max-w-md rounded-2xl border-2 border-[#CBD5E1] bg-white p-4 shadow-xl"
+          >
+            <div className="flex items-center justify-between gap-2 border-b border-[#E2E8F0] pb-2.5">
+              <div>
+                <p className="text-sm font-extrabold text-[#151B26]">
+                  Sorotan Nomor Peserta
+                </p>
+                <p className="text-[11px] font-semibold text-[#5F6A7B]">
+                  Penanda giliran siswa di layar (bukan pencatat absensi)
+                </p>
+              </div>
+              <button
+                type="button"
+                aria-label="Tutup panel sorotan peserta"
+                onClick={() => setSpotlightPopoverOpen(false)}
+                className="sdp-pressable flex h-9 w-9 items-center justify-center rounded-xl border border-[#CBD5E1] bg-[#F8FAFC] text-[#3D4756] hover:bg-[#E8EEF5]"
+              >
+                <X className="h-4 w-4" aria-hidden="true" />
+              </button>
+            </div>
+
+            <div className="mt-3 flex flex-col gap-3">
+              {/* Left Team Spotlight Picker */}
+              <div>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="flex items-center gap-1.5 text-xs font-extrabold text-[#B91C1C]">
+                    <LeftTeamCrest className="h-4 w-4" />
+                    <span>
+                      {gameState.config.leftTeamName} (Aktif: #
+                      {gameState.activePlayerByTeam.left})
+                    </span>
+                  </span>
+                  <button
+                    type="button"
+                    data-testid="spotlight-left-skip"
+                    onClick={() => handleSkipSpotlight('left')}
+                    className="rounded-lg border border-[#FCA5A5] bg-[#FEF2F2] px-2.5 py-1 text-[11px] font-extrabold text-[#B91C1C] hover:bg-[#FEE2E2]"
+                  >
+                    Lewati # →
+                  </button>
+                </div>
+                <div className="mt-1.5 flex flex-wrap gap-1.5">
+                  {playerSlotNumbers.map((num) => {
+                    const active = gameState.activePlayerByTeam.left === num;
+                    return (
+                      <button
+                        key={`spot-left-${num}`}
+                        type="button"
+                        data-testid={`spotlight-left-${num}`}
+                        aria-pressed={active}
+                        onClick={() => handlePickSpotlight('left', num)}
+                        className={`flex h-10 w-10 items-center justify-center rounded-xl border-2 text-xs font-extrabold tabular-nums ${
+                          active
+                            ? 'border-[#DC2626] bg-[#DC2626] text-white'
+                            : 'border-[#E2E8F0] bg-[#F8FAFC] text-[#151B26] hover:border-[#FCA5A5]'
+                        }`}
+                      >
+                        #{num}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Right Team Spotlight Picker */}
+              <div>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="flex items-center gap-1.5 text-xs font-extrabold text-[#1D4ED8]">
+                    <RightTeamCrest className="h-4 w-4" />
+                    <span>
+                      {gameState.config.rightTeamName} (Aktif: #
+                      {gameState.activePlayerByTeam.right})
+                    </span>
+                  </span>
+                  <button
+                    type="button"
+                    data-testid="spotlight-right-skip"
+                    onClick={() => handleSkipSpotlight('right')}
+                    className="rounded-lg border border-[#93C5FD] bg-[#EFF6FF] px-2.5 py-1 text-[11px] font-extrabold text-[#1D4ED8] hover:bg-[#DBEAFE]"
+                  >
+                    Lewati # →
+                  </button>
+                </div>
+                <div className="mt-1.5 flex flex-wrap gap-1.5">
+                  {playerSlotNumbers.map((num) => {
+                    const active = gameState.activePlayerByTeam.right === num;
+                    return (
+                      <button
+                        key={`spot-right-${num}`}
+                        type="button"
+                        data-testid={`spotlight-right-${num}`}
+                        aria-pressed={active}
+                        onClick={() => handlePickSpotlight('right', num)}
+                        className={`flex h-10 w-10 items-center justify-center rounded-xl border-2 text-xs font-extrabold tabular-nums ${
+                          active
+                            ? 'border-[#1D4ED8] bg-[#1D4ED8] text-white'
+                            : 'border-[#E2E8F0] bg-[#F8FAFC] text-[#151B26] hover:border-[#93C5FD]'
+                        }`}
+                      >
+                        #{num}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Mid-Match Toggle for Corrective Explanation */}
+              <div className="border-t border-[#E2E8F0] pt-2.5">
+                <button
+                  type="button"
+                  data-testid="tug-explanation-toggle-btn"
+                  aria-pressed={gameState.config.showExplanation}
+                  onClick={handleToggleMidMatchExplanation}
+                  className={`sdp-pressable flex min-h-[44px] w-full items-center justify-between gap-2 rounded-xl border-2 px-3 text-xs font-extrabold ${
+                    gameState.config.showExplanation
+                      ? 'border-[#0F766E] bg-[#F0FDFA] text-[#0F766E]'
+                      : 'border-[#D2DAE4] bg-[#F8FAFC] text-[#5F6A7B]'
+                  }`}
+                >
+                  <span className="flex items-center gap-1.5">
+                    <BookOpen className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    <span>Tampilkan Pembahasan Korektif</span>
+                  </span>
+                  <span>
+                    {gameState.config.showExplanation ? 'Aktif' : 'Nonaktif'}
+                  </span>
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        <div
+          data-testid="tug-teacher-controls"
+          className="ml-auto flex flex-wrap items-center gap-1.5 rounded-2xl border border-[#CBD5E1] bg-white px-2.5 py-1.5 sm:gap-2"
+        >
+          <span className="hidden pr-0.5 text-[11px] font-extrabold text-[#5F6A7B] sm:inline">
+            Kontrol Guru:
+          </span>
+
+          {/* Participant Spotlight & Explanation Menu */}
+          <button
+            type="button"
+            data-testid="tug-spotlight-menu-btn"
+            aria-expanded={spotlightPopoverOpen}
+            onClick={() => setSpotlightPopoverOpen((prev) => !prev)}
+            className={`sdp-pressable inline-flex min-h-[48px] items-center gap-1.5 rounded-xl border px-3 text-xs font-extrabold whitespace-nowrap sm:text-sm ${
+              spotlightPopoverOpen
+                ? 'border-[#1B4FD8] bg-[#EEF3FF] text-[#1B4FD8]'
+                : 'border-[#CBD5E1] bg-[#F8FAFC] text-[#151B26] hover:bg-[#E8EEF5]'
+            }`}
+          >
+            <Users className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span className="tabular-nums">
+              Sorotan #{gameState.activePlayerByTeam.left}/#
+              {gameState.activePlayerByTeam.right}
+            </span>
+          </button>
+
+          {/* Extend Question Timer (+10 dtk) */}
+          {gameState.config.timerSeconds > 0 && (
+            <button
+              type="button"
+              data-testid="tug-extend-timer-btn"
+              disabled={!canExtendTimer}
+              onClick={handleExtendTimer}
+              className="sdp-pressable inline-flex min-h-[48px] items-center gap-1 rounded-xl border border-[#5EEAD4] bg-[#F0FDFA] px-3 text-xs font-extrabold text-[#0F766E] hover:bg-[#CCFBF1] disabled:opacity-50 whitespace-nowrap sm:text-sm"
+            >
+              <Plus className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span>10 dtk</span>
+            </button>
+          )}
+
+          {/* Mid-Match Reduced Motion Toggle */}
+          <button
+            type="button"
+            data-testid="tug-reduce-motion-btn"
+            aria-pressed={reducedMotion}
+            onClick={handleToggleReducedMotion}
+            className={`sdp-pressable inline-flex min-h-[48px] items-center gap-1.5 rounded-xl border px-3 text-xs font-extrabold whitespace-nowrap sm:text-sm ${
+              reducedMotion
+                ? 'border-[#1B4FD8] bg-[#EEF3FF] text-[#1B4FD8]'
+                : 'border-[#CBD5E1] bg-[#F8FAFC] text-[#151B26] hover:bg-[#E8EEF5]'
+            }`}
+          >
+            <Sparkles className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>{reducedMotion ? 'Animasi: Hemat' : 'Animasi'}</span>
+          </button>
+
+          <button
+            type="button"
+            data-testid="tug-pause-btn"
+            onClick={handleTogglePause}
+            className="sdp-pressable inline-flex min-h-[48px] items-center gap-1.5 rounded-xl border border-[#CBD5E1] bg-[#F8FAFC] px-3 text-xs font-extrabold text-[#151B26] hover:bg-[#E8EEF5] whitespace-nowrap sm:text-sm"
+          >
+            {isPausedOverlayVisible ? (
+              <>
+                <Play className="h-4 w-4 shrink-0 text-[#0F766E]" aria-hidden="true" />
+                <span>Lanjutkan</span>
+              </>
+            ) : (
+              <>
+                <Pause className="h-4 w-4 shrink-0 text-[#1B4FD8]" aria-hidden="true" />
+                <span>Jeda</span>
+              </>
+            )}
+          </button>
+
+          <button
+            type="button"
+            data-testid="tug-skip-btn"
+            disabled={isPausedOverlayVisible || gameState.phase === 'pack_exhausted'}
+            onClick={handleSkipOrNext}
+            className="sdp-pressable inline-flex min-h-[48px] items-center gap-1.5 rounded-xl border border-[#CBD5E1] bg-[#F8FAFC] px-3 text-xs font-extrabold text-[#151B26] hover:bg-[#E8EEF5] disabled:opacity-50 whitespace-nowrap sm:text-sm"
+          >
+            <SkipForward className="h-4 w-4 shrink-0 text-[#0F766E]" aria-hidden="true" />
+            <span>{celebratingVictory ? 'Lihat Podium' : 'Lewati'}</span>
+          </button>
+
+          <button
+            type="button"
+            data-testid="tug-end-btn"
+            onClick={() => {
+              setSpotlightPopoverOpen(false);
+              setConfirmEndOpen(true);
+            }}
+            className="sdp-pressable inline-flex min-h-[48px] items-center gap-1.5 rounded-xl border border-[#FCA5A5] bg-[#FEF2F2] px-3 text-xs font-extrabold text-[#B91C1C] hover:bg-[#FEE2E2] whitespace-nowrap sm:text-sm"
+          >
+            <Flag className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>Akhiri</span>
+          </button>
+        </div>
+      </div>
+
+      {/* OVERLAY 0: Neutral Corrective Feedback & KaTeX Explanation Card (after wrong answer / timeout) */}
+      {isExplanationVisible && currentQuestion && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Pembahasan korektif soal"
+          data-testid="tug-explanation-overlay"
+          className="absolute inset-0 z-20 flex items-center justify-center rounded-3xl bg-[#0F1B2D]/78 p-4"
+        >
+          <div className="w-full max-w-2xl rounded-3xl border-2 border-[#5EEAD4] bg-white p-6 shadow-xl sm:p-7">
+            <div className="flex items-start gap-3.5">
+              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-[#FEF7E6] text-[#B45309]">
+                {gameState.lastOutcome?.isTimeout ? (
+                  <Clock className="h-6 w-6" aria-hidden="true" />
+                ) : (
+                  <BookOpen className="h-6 w-6" aria-hidden="true" />
+                )}
+              </div>
+              <div className="min-w-0 flex-1">
+                <h2 className="font-display text-xl font-extrabold text-[#151B26] sm:text-2xl">
+                  {gameState.lastOutcome?.isTimeout
+                    ? 'Waktu Habis — Mari Lihat Jawabannya'
+                    : 'Belum Tepat — Mari Pelajari Bersama'}
+                </h2>
+                <p className="mt-1 text-xs font-semibold text-[#5F6A7B] sm:text-sm">
+                  Tali tetap di posisi semula dan tidak mengurangi poin regu.
+                  Simak kunci jawaban berikut sebelum melanjutkan.
+                </p>
+              </div>
+            </div>
+
+            {/* Correct Answer Box (KaTeX rendered) */}
+            <div
+              data-testid="tug-explanation-correct-answer"
+              className="mt-4 rounded-2xl border-2 border-[#86EFAC] bg-[#ECFDF5] p-4"
+            >
+              <p className="text-xs font-extrabold uppercase tracking-wide text-[#065F46]">
+                Jawaban yang Benar
+              </p>
+              <div className="mt-1.5 flex items-center gap-3">
+                {correctOptionMatch && (
+                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#15803D] font-display text-base font-extrabold text-white">
+                    {correctOptionMatch.letter}
+                  </span>
+                )}
+                <div className="font-display min-w-0 flex-1 text-lg font-extrabold text-[#14532D] sm:text-xl">
+                  <MathTextRenderer text={correctDisplayLabel} />
+                </div>
+              </div>
+            </div>
+
+            {/* Optional Pembahasan Box (rendered ONLY if non-empty — never shows awkward blank box) */}
+            {hasPembahasan && (
+              <div
+                data-testid="tug-explanation-body"
+                className="mt-3 rounded-2xl border border-[#D2DAE4] bg-[#F8FAFC] p-4"
+              >
+                <p className="text-xs font-extrabold uppercase tracking-wide text-[#3D4756]">
+                  Pembahasan Singkat
+                </p>
+                <div className="mt-1.5 text-sm font-medium leading-relaxed text-[#151B26] sm:text-base">
+                  <MathTextRenderer text={currentQuestion.pembahasan} />
+                </div>
+              </div>
+            )}
+
+            <div className="mt-5 flex justify-end">
+              <button
+                type="button"
+                data-testid="tug-explanation-next-btn"
+                onClick={handleAdvanceFromExplanation}
+                className="sdp-pressable inline-flex min-h-[60px] w-full items-center justify-center gap-2.5 rounded-2xl bg-[#1B4FD8] px-6 text-base font-extrabold text-white hover:bg-[#163FB0] sm:w-auto"
+              >
+                <span>Lanjut ke Soal Berikutnya</span>
+                <ArrowRight className="h-5 w-5 shrink-0" aria-hidden="true" />
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* OVERLAY 1: Pause Overlay (Freezes all answer inputs, timer, animations, & victory beat safely) */}
+      {isPausedOverlayVisible && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Permainan dijeda"
+          data-testid="tug-pause-overlay"
+          className="absolute inset-0 z-20 flex items-center justify-center rounded-3xl bg-[#0F1B2D]/75 p-4"
+        >
+          <div className="w-full max-w-md rounded-3xl border-2 border-[#D2DAE4] bg-white p-7 text-center shadow-lg">
+            <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-[#EEF3FF] text-[#1B4FD8]">
+              <Pause className="h-8 w-8" aria-hidden="true" />
+            </div>
+            <h2 className="font-display mt-4 text-2xl font-extrabold text-[#151B26]">
+              Permainan Dijeda
+            </h2>
+            <p className="mt-2 text-sm text-[#3D4756]">
+              Seluruh gerakan animasi, timer, dan tombol jawaban dikunci
+              sementara agar guru dapat berdiskusi dengan kelas dengan tenang.
+            </p>
+            <div className="mt-6 flex flex-col gap-2.5 sm:flex-row sm:justify-center">
+              <button
+                type="button"
+                data-testid="tug-resume-btn"
+                onClick={handleTogglePause}
+                className="sdp-pressable inline-flex min-h-[58px] flex-1 items-center justify-center gap-2 rounded-2xl bg-[#15803D] px-6 text-base font-extrabold text-white hover:bg-[#166534]"
+              >
+                <Play className="h-5 w-5 shrink-0 fill-current" aria-hidden="true" />
+                <span>Lanjutkan</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setConfirmEndOpen(true)}
+                className="sdp-pressable inline-flex min-h-[58px] items-center justify-center gap-2 rounded-2xl border-2 border-[#FCA5A5] bg-[#FEF2F2] px-5 text-sm font-extrabold text-[#B91C1C] hover:bg-[#FEE2E2]"
+              >
+                <Flag className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span>Akhiri</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* OVERLAY 2: Pack Exhausted Before Target Reached (NEVER silently loops!) */}
+      {gameState.phase === 'pack_exhausted' && !celebratingVictory && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Soal dalam paket telah habis"
+          data-testid="tug-exhausted-overlay"
+          className="absolute inset-0 z-20 flex items-center justify-center rounded-3xl bg-[#0F1B2D]/78 p-4"
+        >
+          <div className="w-full max-w-xl rounded-3xl border-2 border-[#FDE68A] bg-white p-6 text-center shadow-lg sm:p-7">
+            <h2 className="font-display text-2xl font-extrabold text-[#151B26]">
+              Semua Soal di Paket Ini Sudah Ditampilkan
+            </h2>
+            <p className="mt-2 text-sm leading-relaxed text-[#3D4756]">
+              Belum ada regu yang mencapai target {gameState.config.targetSteps}{' '}
+              langkah (posisi tali saat ini:{' '}
+              <strong className="tabular-nums text-[#151B26]">
+                {gameState.position > 0
+                  ? `+${gameState.position}`
+                  : gameState.position}
+              </strong>
+              ). Pilih langkah selanjutnya untuk kelas:
+            </p>
+
+            <div className="mt-5 grid grid-cols-1 gap-2.5">
+              <button
+                type="button"
+                data-testid="exhausted-end-btn"
+                onClick={() => handleExhaustedChoice('end_now')}
+                className="sdp-pressable inline-flex min-h-[58px] items-center justify-center gap-2.5 rounded-2xl bg-[#1B4FD8] px-5 text-base font-extrabold text-white hover:bg-[#163FB0]"
+              >
+                <Flag className="h-5 w-5 shrink-0" aria-hidden="true" />
+                <span>Akhiri dengan Hasil Saat Ini</span>
+              </button>
+
+              <button
+                type="button"
+                data-testid="exhausted-repeat-btn"
+                onClick={() => handleExhaustedChoice('repeat_order')}
+                className="sdp-pressable inline-flex min-h-[56px] items-center justify-center gap-2.5 rounded-2xl border-2 border-[#D2DAE4] bg-[#F8FAFC] px-5 text-sm font-extrabold text-[#151B26] hover:bg-[#E8EEF5] sm:text-base"
+              >
+                <RefreshCw className="h-5 w-5 shrink-0 text-[#0F766E]" aria-hidden="true" />
+                <span>Ulangi Paket (Urutan Sama)</span>
+              </button>
+
+              <button
+                type="button"
+                data-testid="exhausted-shuffle-btn"
+                onClick={() => handleExhaustedChoice('shuffle_continue')}
+                className="sdp-pressable inline-flex min-h-[56px] items-center justify-center gap-2.5 rounded-2xl border-2 border-[#D2DAE4] bg-[#F8FAFC] px-5 text-sm font-extrabold text-[#151B26] hover:bg-[#E8EEF5] sm:text-base"
+              >
+                <Shuffle className="h-5 w-5 shrink-0 text-[#1B4FD8]" aria-hidden="true" />
+                <span>Lanjutkan dengan Pengacakan Ulang</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* OVERLAY 3: Confirmation Modal before Ending Match Early (Anti-Accidental Tap) */}
+      {confirmEndOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Konfirmasi akhiri permainan"
+          data-testid="tug-confirm-end-modal"
+          className="absolute inset-0 z-30 flex items-center justify-center rounded-3xl bg-[#0F1B2D]/80 p-4"
+        >
+          <div className="w-full max-w-md rounded-3xl border-2 border-[#FCA5A5] bg-white p-6 text-center shadow-lg">
+            <h2 className="font-display text-xl font-extrabold text-[#151B26]">
+              Akhiri Permainan Sekarang?
+            </h2>
+            <p className="mt-2 text-sm text-[#3D4756]">
+              Hasil sementara akan ditampilkan di Layar Podium dan disimpan ke
+              riwayat lokal perangkat ini.
+            </p>
+            <div className="mt-5 flex items-center justify-center gap-3">
+              <button
+                type="button"
+                data-testid="tug-confirm-end-cancel"
+                onClick={() => setConfirmEndOpen(false)}
+                className="sdp-pressable min-h-[54px] flex-1 rounded-2xl border-2 border-[#D2DAE4] bg-[#F8FAFC] px-4 text-sm font-extrabold text-[#151B26] hover:bg-[#E8EEF5]"
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                data-testid="tug-confirm-end-accept"
+                onClick={handleConfirmEndNow}
+                className="sdp-pressable min-h-[54px] flex-1 rounded-2xl bg-[#B91C1C] px-4 text-sm font-extrabold text-white hover:bg-[#991B1B]"
+              >
+                Ya, Akhiri
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
