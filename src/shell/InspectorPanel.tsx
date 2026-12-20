@@ -1,11 +1,12 @@
 import React, {useEffect} from 'react';
-import {PanelRightClose, X} from 'lucide-react';
+import {X} from 'lucide-react';
 
 export interface InspectorState {
   title: string;
   subtitle?: string;
   content: React.ReactNode;
   footer?: React.ReactNode;
+  wide?: boolean;
 }
 
 interface InspectorPanelProps {
@@ -44,7 +45,11 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
       <aside
         aria-label={`Panel detail: ${inspector.title}`}
         data-testid="dashboard-inspector-desktop"
-        className="hidden lg:flex lg:h-dvh lg:w-[320px] xl:w-[356px] lg:shrink-0 lg:sticky lg:top-0 lg:flex-col border-l border-[#DFDCD4] bg-white"
+        className={`hidden lg:flex lg:h-dvh lg:shrink-0 lg:sticky lg:top-0 lg:flex-col border-l border-[#DFDCD4] bg-white ${
+          inspector.wide
+            ? 'lg:w-[360px] xl:w-[428px]'
+            : 'lg:w-[324px] xl:w-[364px]'
+        }`}
       >
         <div className="flex h-14 shrink-0 items-center justify-between gap-3 border-b border-[#EFECE6] px-4">
           <div className="min-w-0">
@@ -63,9 +68,9 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
             onClick={onClose}
             aria-label="Tutup panel detail"
             title="Tutup panel detail (Esc)"
-            className="sdp-pressable inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[#DFDCD4] bg-[#F9F8F5] text-[#3D4756] hover:bg-[#EFECE6] hover:text-[#151B26]"
+            className="sdp-pressable inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[#DFDCD4] bg-[#F9F8F5] text-[#3D4756] hover:bg-[#EFECE6] hover:text-[#151B26]"
           >
-            <PanelRightClose className="h-4 w-4" aria-hidden="true" />
+            <X className="h-4 w-4" aria-hidden="true" />
           </button>
         </div>
 

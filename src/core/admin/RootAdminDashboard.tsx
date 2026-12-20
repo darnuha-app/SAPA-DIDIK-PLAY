@@ -37,10 +37,10 @@ const ADMIN_TABS: Array<{
   label: string;
   icon: React.ComponentType<{className?: string; 'aria-hidden'?: boolean}>;
 }> = [
-  {id: 'daily_cs', label: 'Harian & CS', icon: KeyRound},
-  {id: 'curation', label: 'Konten & Kurasi', icon: BookOpenCheck},
-  {id: 'catalog_promo', label: 'Katalog Game & Promo', icon: Gamepad2},
-  {id: 'core_branding', label: 'Inti & Branding', icon: Palette},
+  {id: 'daily_cs', label: 'Lisensi & Guru', icon: KeyRound},
+  {id: 'curation', label: 'Kurasi Soal', icon: BookOpenCheck},
+  {id: 'catalog_promo', label: 'Katalog Game', icon: Gamepad2},
+  {id: 'core_branding', label: 'Sistem & Merek', icon: Palette},
 ];
 
 /**
@@ -75,20 +75,20 @@ export const RootAdminDashboard: React.FC<RootAdminDashboardProps> = ({
 
   return (
     <div className="space-y-4" data-testid="root-admin-dashboard">
-      {/* Compact Admin Context Header + Pure Single-Row Sub-Tab Bar (especially helpful on Mobile/Tablet) */}
-      <section className="flex flex-col justify-between gap-3 rounded-2xl border border-[#DFDCD4] bg-white px-4 py-3.5 lg:flex-row lg:items-center">
+      {/* Compact Admin Context Header + Pure Single-Row Sub-Tab Bar */}
+      <section className="flex flex-col justify-between gap-3 rounded-2xl border border-[#DFDCD4] bg-white px-4 py-3 lg:flex-row lg:items-center">
         <div className="flex min-w-0 items-center gap-2.5">
           <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#ECFAF8] text-[#0F766E]">
             <ShieldCheck className="h-5 w-5" aria-hidden="true" />
           </div>
           <div className="min-w-0">
             <h2 className="font-display truncate text-sm font-extrabold text-[#151B26] sm:text-base">
-              Panel Kontrol Root Admin
+              Root Admin
             </h2>
             <p className="truncate text-[11px] font-medium text-[#5F6A7B]">
               {isSupabaseConfigured
-                ? 'Terhubung Supabase RPC · Kelola lisensi, kurasi, katalog & branding'
-                : 'Mode Preview Lokal · Jalankan schema.sql untuk mode live'}
+                ? 'Kelola lisensi, kurasi soal, katalog game, dan merek'
+                : 'Mode lokal tanpa server'}
             </p>
           </div>
         </div>
@@ -97,7 +97,7 @@ export const RootAdminDashboard: React.FC<RootAdminDashboardProps> = ({
         <div
           role="tablist"
           aria-label="Tab Dashboard Root Admin"
-          className="flex max-w-full items-center gap-1 overflow-x-auto rounded-xl bg-[#EFECE6] p-1"
+          className="flex max-w-full flex-nowrap items-center gap-1 overflow-x-auto rounded-xl bg-[#EFECE6] p-1"
         >
           {ADMIN_TABS.map((tab) => {
             const Icon = tab.icon;

@@ -261,7 +261,7 @@ export const AdminTabCoreBranding: React.FC<AdminTabCoreBrandingProps> = ({
           <div className="flex items-center gap-2">
             <Palette className="h-4 w-4 text-[#1B4FD8]" aria-hidden="true" />
             <h2 className="font-display text-sm font-extrabold text-[#151B26]">
-              Branding Aplikasi (White-Label Light)
+              Merek &amp; Identitas Aplikasi
             </h2>
           </div>
 
@@ -271,7 +271,7 @@ export const AdminTabCoreBranding: React.FC<AdminTabCoreBrandingProps> = ({
             className="sdp-pressable inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-[#C7D7FE] bg-[#EEF3FF] px-3 text-xs font-bold text-[#1B4FD8] hover:bg-[#1B4FD8] hover:text-white"
           >
             <Eye className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Pratinjau di Panel Kanan</span>
+            <span>Pratinjau Merek</span>
           </button>
         </div>
 

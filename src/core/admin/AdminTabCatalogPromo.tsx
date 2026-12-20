@@ -400,11 +400,11 @@ export const AdminTabCatalogPromo: React.FC<AdminTabCatalogPromoProps> = ({
           <div className="flex items-center gap-2">
             <Gamepad2 className="h-4 w-4 text-[#1B4FD8]" aria-hidden="true" />
             <h2 className="font-display text-sm font-extrabold text-[#151B26]">
-              Katalog Game Terdaftar ({plugins.length} Modul)
+              Katalog Game ({plugins.length})
             </h2>
           </div>
           <p className="text-[11px] font-semibold text-[#5F6A7B]">
-            Klik baris game untuk ubah judul, tier, &amp; fase di panel kanan
+            Klik game untuk ubah judul, ikon, fase, &amp; status
           </p>
         </div>
 

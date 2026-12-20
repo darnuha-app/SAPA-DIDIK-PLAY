@@ -339,8 +339,8 @@ export const AdminTabDailyCS: React.FC<AdminTabDailyCSProps> = ({
 
     if (inspectorTarget.kind === 'generator') {
       return {
-        title: 'Generate Kode Lisensi',
-        subtitle: 'Pabrik kode multi-tier (1–200 kode)',
+        title: 'Buat Kode Aktivasi',
+        subtitle: 'Buat 1–200 kode paket sekaligus',
         content: (
           <form onSubmit={handleGenerateCodes} className="space-y-3.5">
             <div>
@@ -744,7 +744,7 @@ export const AdminTabDailyCS: React.FC<AdminTabDailyCSProps> = ({
                 className="sdp-pressable flex min-h-[40px] w-full items-center justify-center gap-1.5 rounded-xl border border-[#DFDCD4] bg-white px-3 text-xs font-bold text-[#151B26] hover:bg-[#F9F8F5] disabled:opacity-50"
               >
                 <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Reset Slot Perangkat HP/Laptop</span>
+                <span>Reset Perangkat</span>
               </button>
 
               <button
@@ -758,7 +758,7 @@ export const AdminTabDailyCS: React.FC<AdminTabDailyCSProps> = ({
                 className="sdp-pressable flex min-h-[40px] w-full items-center justify-center gap-1.5 rounded-xl border border-[#FECACA] bg-[#FEF2F2] px-3 text-xs font-bold text-[#B91C1C] hover:bg-[#FEE2E2] disabled:opacity-50"
               >
                 <MonitorOff className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Putus Paksa Sesi Layar IFP</span>
+                <span>Putus IFP</span>
               </button>
             </div>
           </div>
@@ -935,30 +935,30 @@ export const AdminTabDailyCS: React.FC<AdminTabDailyCSProps> = ({
       {/* 2. Workspace View Switcher: Kode Lisensi vs Akun Guru & CS */}
       <section className="overflow-hidden rounded-2xl border border-[#DFDCD4] bg-white">
         <div className="flex flex-col justify-between gap-3 border-b border-[#EFECE6] bg-[#F9F8F5] px-4 py-3 xl:flex-row xl:items-center">
-          <div className="inline-flex rounded-xl bg-[#EFECE6] p-1">
+          <div className="inline-flex flex-nowrap overflow-x-auto rounded-xl bg-[#EFECE6] p-1">
             <button
               type="button"
               onClick={() => setSectionView('licenses')}
-              className={`inline-flex min-h-[36px] items-center gap-1.5 rounded-lg px-3 text-xs font-bold whitespace-nowrap ${
+              className={`inline-flex min-h-[36px] shrink-0 items-center gap-1.5 rounded-lg px-3 text-xs font-bold whitespace-nowrap ${
                 sectionView === 'licenses'
                   ? 'bg-white text-[#151B26] shadow-xs'
                   : 'text-[#5F6A7B] hover:text-[#151B26]'
               }`}
             >
               <KeyRound className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Tabel Kode Lisensi ({codes.length})</span>
+              <span>Kode Aktivasi ({codes.length})</span>
             </button>
             <button
               type="button"
               onClick={() => setSectionView('teachers')}
-              className={`inline-flex min-h-[36px] items-center gap-1.5 rounded-lg px-3 text-xs font-bold whitespace-nowrap ${
+              className={`inline-flex min-h-[36px] shrink-0 items-center gap-1.5 rounded-lg px-3 text-xs font-bold whitespace-nowrap ${
                 sectionView === 'teachers'
                   ? 'bg-white text-[#151B26] shadow-xs'
                   : 'text-[#5F6A7B] hover:text-[#151B26]'
               }`}
             >
               <Users className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Akun Guru &amp; CS ({teachers.length})</span>
+              <span>Data Guru ({teachers.length})</span>
             </button>
           </div>
 
@@ -975,7 +975,7 @@ export const AdminTabDailyCS: React.FC<AdminTabDailyCSProps> = ({
                   className="sdp-pressable inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-[#1B4FD8] px-3 text-xs font-bold text-white hover:bg-[#163FB0] whitespace-nowrap"
                 >
                   <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>Generate Kode</span>
+                  <span>Buat Kode</span>
                 </button>
 
                 <button
@@ -1015,7 +1015,7 @@ export const AdminTabDailyCS: React.FC<AdminTabDailyCSProps> = ({
                   className="sdp-pressable inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-[#99F6E4] bg-[#ECFAF8] px-3 text-xs font-bold text-[#0F766E] hover:bg-[#CCFBF1] whitespace-nowrap"
                 >
                   <Download className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>CSV</span>
+                  <span>Ekspor CSV</span>
                 </button>
               </>
             )}

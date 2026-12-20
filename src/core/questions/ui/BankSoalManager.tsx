@@ -62,6 +62,7 @@ interface BankSoalManagerProps {
   onEnterTeachingMode: (initialPackId?: string) => void;
   customBlockBTemplate?: string;
   requestedView?: {view: WorkspaceView; nonce: number} | null;
+  hideLibraryTab?: boolean;
   onInspect?: (inspector: InspectorState | null, openPanel?: boolean) => void;
 }
 
@@ -103,7 +104,7 @@ function getSourceMeta(pack: QuestionPackRecord): {
   if (pack.syncStatus === 'error') {
     return {label: 'Kustom · Tertunda', toneClass: 'text-[#B91C1C]'};
   }
-  return {label: 'Kustom · Antrean Sync', toneClass: 'text-[#B45309]'};
+  return {label: 'Kustom · Tersimpan Lokal', toneClass: 'text-[#B45309]'};
 }
 
 export const BankSoalManager: React.FC<BankSoalManagerProps> = ({
@@ -116,6 +117,7 @@ export const BankSoalManager: React.FC<BankSoalManagerProps> = ({
   onEnterTeachingMode,
   customBlockBTemplate,
   requestedView,
+  hideLibraryTab = false,
   onInspect,
 }) => {
   const [workspaceView, setWorkspaceView] = useState<WorkspaceView>('list');
@@ -533,24 +535,26 @@ export const BankSoalManager: React.FC<BankSoalManagerProps> = ({
           >
             Daftar Paket ({packs.length})
           </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={workspaceView === 'library'}
-            data-testid="tab-perpustakaan-bersama"
-            onClick={() => {
-              setWorkspaceView('library');
-              onInspect?.(null, false);
-            }}
-            className={`sdp-pressable inline-flex min-h-[36px] shrink-0 items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-bold whitespace-nowrap ${
-              workspaceView === 'library'
-                ? 'bg-white text-[#0F766E] shadow-xs'
-                : 'text-[#5F6A7B] hover:text-[#151B26]'
-            }`}
-          >
-            <BookMarked className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-            <span>Perpustakaan Bersama</span>
-          </button>
+          {!hideLibraryTab && (
+            <button
+              type="button"
+              role="tab"
+              aria-selected={workspaceView === 'library'}
+              data-testid="tab-perpustakaan-bersama"
+              onClick={() => {
+                setWorkspaceView('library');
+                onInspect?.(null, false);
+              }}
+              className={`sdp-pressable inline-flex min-h-[36px] shrink-0 items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-bold whitespace-nowrap ${
+                workspaceView === 'library'
+                  ? 'bg-white text-[#0F766E] shadow-xs'
+                  : 'text-[#5F6A7B] hover:text-[#151B26]'
+              }`}
+            >
+              <BookMarked className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <span>Perpustakaan</span>
+            </button>
+          )}
           <button
             type="button"
             role="tab"
@@ -567,7 +571,7 @@ export const BankSoalManager: React.FC<BankSoalManagerProps> = ({
             }`}
           >
             <Sparkles className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-            <span>Buat Soal via AI</span>
+            <span>Buat Soal AI</span>
           </button>
         </div>
 
@@ -589,7 +593,7 @@ export const BankSoalManager: React.FC<BankSoalManagerProps> = ({
             className="sdp-pressable inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-[#DFDCD4] bg-[#F9F8F5] px-3 py-1.5 text-xs font-bold text-[#151B26] hover:bg-[#EFECE6] disabled:opacity-60 whitespace-nowrap"
           >
             <Upload className="h-3.5 w-3.5 text-[#0F766E]" aria-hidden="true" />
-            <span>Impor .sdp/.zip</span>
+            <span>Impor .sdp</span>
           </button>
 
           <button
@@ -599,7 +603,7 @@ export const BankSoalManager: React.FC<BankSoalManagerProps> = ({
             className="sdp-pressable inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-[#1B4FD8] px-3.5 py-1.5 text-xs font-bold text-white hover:bg-[#163FB0] whitespace-nowrap"
           >
             <FolderPlus className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Buat Paket Baru</span>
+            <span>Buat Manual</span>
           </button>
         </div>
       </div>
@@ -638,7 +642,9 @@ export const BankSoalManager: React.FC<BankSoalManagerProps> = ({
                   {syncStatusBanner.label}
                 </p>
                 <p className="truncate text-[11px] opacity-90">
-                  {syncStatusBanner.detail}
+                  {syncStatusBanner.phase === 'local_mode'
+                    ? 'Masuk akun guru untuk menyimpan cadangan ke perangkat lain.'
+                    : syncStatusBanner.detail}
                 </p>
               </div>
             </div>
@@ -669,10 +675,10 @@ export const BankSoalManager: React.FC<BankSoalManagerProps> = ({
           <Info className="h-4 w-4 shrink-0 text-[#1B4FD8]" aria-hidden="true" />
           <p className="leading-snug">
             <strong className="font-bold text-[#151B26]">
-              Kurasi Bersama:
+              Berbagi Materi:
             </strong>{' '}
-            Paket yang tersinkron ke cloud dapat dikurasi untuk membantu guru
-            lain di <em>Perpustakaan Bersama</em>.
+            Paket tersimpan dapat dipilih untuk dibagikan di{' '}
+            <em>Perpustakaan</em>.
           </p>
         </div>
       </div>
@@ -842,7 +848,7 @@ export const BankSoalManager: React.FC<BankSoalManagerProps> = ({
                               : 'hover:bg-[#F9F8F5]'
                           }`}
                         >
-                          <td className="max-w-[340px] px-4 py-2.5">
+                          <td className="max-w-[200px] px-3.5 py-2.5 xl:max-w-[280px]">
                             <p className="truncate font-bold text-[#151B26]">
                               {pack.title}
                             </p>
@@ -851,20 +857,20 @@ export const BankSoalManager: React.FC<BankSoalManagerProps> = ({
                               {pack.voiceLabel ? ` · ${pack.voiceLabel}` : ''}
                             </p>
                           </td>
-                          <td className="px-3 py-2.5 font-semibold text-[#3D4756] whitespace-nowrap">
+                          <td className="px-2.5 py-2.5 font-semibold text-[#3D4756] whitespace-nowrap">
                             {pack.level} · {pack.phase}
                           </td>
-                          <td className="px-3 py-2.5 text-right font-mono-data font-bold text-[#151B26] tabular-nums whitespace-nowrap">
+                          <td className="px-2.5 py-2.5 text-right font-mono-data font-bold text-[#151B26] tabular-nums whitespace-nowrap">
                             {pack.itemCount}
                           </td>
-                          <td className="px-3 py-2.5 whitespace-nowrap">
+                          <td className="px-2.5 py-2.5 whitespace-nowrap">
                             <span
                               className={`font-semibold ${sourceMeta.toneClass}`}
                             >
                               {sourceMeta.label}
                             </span>
                           </td>
-                          <td className="px-4 py-2.5 text-right whitespace-nowrap">
+                          <td className="px-3.5 py-2.5 text-right whitespace-nowrap">
                             <div className="inline-flex items-center justify-end gap-1.5">
                               <button
                                 type="button"

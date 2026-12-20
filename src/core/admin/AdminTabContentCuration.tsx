@@ -8,6 +8,7 @@ import {
   RefreshCw,
   Save,
   Search,
+  SlidersHorizontal,
   Sparkles,
 } from 'lucide-react';
 import type {InspectorState} from '../../shell/InspectorPanel';
@@ -32,6 +33,8 @@ interface AdminTabContentCurationProps {
   onInspect?: (inspector: InspectorState | null, openPanel?: boolean) => void;
 }
 
+type InspectorTab = 'preview' | 'metadata';
+
 const PHASES: Array<EducationPhase | 'ALL'> = [
   'ALL',
   'A',
@@ -51,7 +54,9 @@ export const AdminTabContentCuration: React.FC<
   const [visFilter, setVisFilter] = useState<PackVisibility | 'ALL'>('ALL');
   const [search, setSearch] = useState('');
 
+  // Closed by default until admin selects a pack row
   const [selectedPackId, setSelectedPackId] = useState<string | null>(null);
+  const [inspectorTab, setInspectorTab] = useState<InspectorTab>('preview');
   const [draftTitle, setDraftTitle] = useState('');
   const [draftSubject, setDraftSubject] = useState('');
   const [draftPhase, setDraftPhase] = useState<EducationPhase>('A');
@@ -85,12 +90,13 @@ export const AdminTabContentCuration: React.FC<
     void loadPacks();
   }, [loadPacks]);
 
-  const selectedPack =
-    packs.find((p) => p.id === selectedPackId) ?? packs[0] ?? null;
+  const selectedPack = useMemo(
+    () => packs.find((p) => p.id === selectedPackId) ?? null,
+    [packs, selectedPackId],
+  );
 
   useEffect(() => {
     if (!selectedPack) return;
-    setSelectedPackId(selectedPack.id);
     setDraftTitle(selectedPack.title);
     setDraftSubject(selectedPack.subject);
     setDraftPhase(selectedPack.phase);
@@ -98,7 +104,7 @@ export const AdminTabContentCuration: React.FC<
     setDraftAuthorLabel(selectedPack.authorLabel);
     setDraftStarterFree(selectedPack.isStarterFree);
     setDraftItems(selectedPack.items.map((item) => ({...item})));
-  }, [selectedPack?.id]);
+  }, [selectedPack]);
 
   const handleSaveCuration = useCallback(
     async (nextVisibility: PackVisibility) => {
@@ -143,122 +149,269 @@ export const AdminTabContentCuration: React.FC<
     ],
   );
 
-  const updateItemField = (
-    itemId: string,
-    field: 'pertanyaan' | 'pembahasan',
-    value: string,
-  ) => {
-    setDraftItems((prev) =>
-      prev.map((item) =>
-        item.id === itemId ? {...item, [field]: value} : item,
-      ),
-    );
-  };
+  const updateItemField = useCallback(
+    (itemId: string, field: 'pertanyaan' | 'pembahasan', value: string) => {
+      setDraftItems((prev) =>
+        prev.map((item) =>
+          item.id === itemId ? {...item, [field]: value} : item,
+        ),
+      );
+    },
+    [],
+  );
 
-  // Column 3 Inspector: Metadata Editor & 1-Click Curation Publish Actions
+  // Wide Right Inspector: KaTeX + Visual + Hybrid Audio Preview AND Publish/Retract Controls
   const curationInspector = useMemo<InspectorState | null>(() => {
     if (!selectedPack) return null;
+
     return {
-      title: 'Editor Kurasi & Terbit',
-      subtitle: selectedPack.title,
+      title: selectedPack.title,
+      subtitle: `Fase ${selectedPack.phase} · ${selectedPack.subject} · ${draftItems.length} soal`,
+      wide: true,
       content: (
-        <div className="space-y-3.5">
-          <div>
-            <label className="block text-xs font-bold text-[#3D4756]">
-              Judul Paket
-            </label>
-            <input
-              type="text"
-              data-testid="curation-title-input"
-              value={draftTitle}
-              onChange={(e) => setDraftTitle(e.target.value)}
-              className="mt-1 min-h-[40px] w-full rounded-xl border border-[#DFDCD4] bg-[#F9F8F5] px-3 text-xs font-semibold text-[#151B26] focus:bg-white"
-            />
+        <div className="space-y-3.5" data-testid="admin-curation-full-preview">
+          {/* Inspector Sub-Tab Switcher: Pratinjau vs Info */}
+          <div className="grid grid-cols-2 gap-1 rounded-xl bg-[#EFECE6] p-1">
+            <button
+              type="button"
+              onClick={() => setInspectorTab('preview')}
+              className={`inline-flex min-h-[34px] items-center justify-center gap-1.5 rounded-lg text-xs font-bold ${
+                inspectorTab === 'preview'
+                  ? 'bg-white text-[#151B26] shadow-xs'
+                  : 'text-[#5F6A7B] hover:text-[#151B26]'
+              }`}
+            >
+              <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Pratinjau ({draftItems.length})</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setInspectorTab('metadata')}
+              className={`inline-flex min-h-[34px] items-center justify-center gap-1.5 rounded-lg text-xs font-bold ${
+                inspectorTab === 'metadata'
+                  ? 'bg-white text-[#151B26] shadow-xs'
+                  : 'text-[#5F6A7B] hover:text-[#151B26]'
+              }`}
+            >
+              <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Info Paket</span>
+            </button>
           </div>
 
-          <div className="grid grid-cols-2 gap-2.5">
-            <div>
-              <label className="block text-xs font-bold text-[#3D4756]">
-                Mata Pelajaran
-              </label>
-              <input
-                type="text"
-                value={draftSubject}
-                onChange={(e) => setDraftSubject(e.target.value)}
-                className="mt-1 min-h-[40px] w-full rounded-xl border border-[#DFDCD4] bg-[#F9F8F5] px-3 text-xs font-semibold text-[#151B26] focus:bg-white"
-              />
+          {inspectorTab === 'preview' ? (
+            <div className="space-y-3">
+              {draftItems.map((item, idx) => (
+                <article
+                  key={item.id}
+                  data-testid={`curation-preview-item-${idx}`}
+                  className="rounded-xl border border-[#DFDCD4] bg-[#F9F8F5] p-3"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-[11px] font-bold text-[#5F6A7B] tabular-nums">
+                      #{idx + 1} · {QUESTION_TYPE_LABELS[item.tipe]}
+                    </span>
+                    <AudioSpeakerButton
+                      questionId={item.id}
+                      audioType={item.audio_type}
+                      audioContent={item.audio_content}
+                      enableTts={item.enable_tts}
+                      textToSpeak={item.pertanyaan}
+                      lang={selectedPack.bahasa || 'id-ID'}
+                      isOnline={isOnline}
+                      ifpSize={false}
+                      label="Putar Audio"
+                    />
+                  </div>
+
+                  <div className="mt-2 space-y-2">
+                    <VisualMediaRenderer
+                      visualType={item.visual_type}
+                      visualContent={item.visual_content}
+                      isOnline={isOnline}
+                      size="sm"
+                      alt={`Visual butir ${idx + 1}`}
+                    />
+
+                    <div className="rounded-lg border border-[#DFDCD4] bg-white p-2.5 text-xs font-semibold text-[#151B26]">
+                      <MathTextRenderer text={item.pertanyaan} as="div" />
+                    </div>
+
+                    {item.tipe === 'pilihan_ganda' && (
+                      <ul className="space-y-1">
+                        {item.opsi.map((opt, oIdx) => {
+                          const isKey = opt === item.kunci;
+                          return (
+                            <li
+                              key={oIdx}
+                              className={`rounded-lg border px-2.5 py-1.5 text-[11px] font-semibold ${
+                                isKey
+                                  ? 'border-[#99F6E4] bg-[#ECFAF8] text-[#0F766E]'
+                                  : 'border-[#DFDCD4] bg-white text-[#3D4756]'
+                              }`}
+                            >
+                              <MathTextRenderer text={opt} />
+                              {isKey ? ' (Kunci)' : ''}
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    )}
+
+                    {item.tipe === 'boolean' && (
+                      <p className="text-[11px] font-bold text-[#0F766E]">
+                        Kunci: {item.kunci}
+                      </p>
+                    )}
+
+                    {item.pembahasan && (
+                      <div className="rounded-lg bg-white px-2.5 py-1.5 text-[11px] text-[#5F6A7B]">
+                        <strong className="text-[#151B26]">Pembahasan: </strong>
+                        <MathTextRenderer text={item.pembahasan} />
+                      </div>
+                    )}
+
+                    <details className="pt-0.5">
+                      <summary className="cursor-pointer text-[11px] font-bold text-[#1B4FD8]">
+                        Perbaiki teks butir #{idx + 1}
+                      </summary>
+                      <div className="mt-2 space-y-1.5">
+                        <textarea
+                          rows={2}
+                          value={item.pertanyaan}
+                          onChange={(e) =>
+                            updateItemField(
+                              item.id,
+                              'pertanyaan',
+                              e.target.value,
+                            )
+                          }
+                          className="w-full rounded-lg border border-[#DFDCD4] bg-white p-2 text-xs text-[#151B26]"
+                        />
+                        <textarea
+                          rows={2}
+                          value={item.pembahasan}
+                          onChange={(e) =>
+                            updateItemField(
+                              item.id,
+                              'pembahasan',
+                              e.target.value,
+                            )
+                          }
+                          placeholder="Pembahasan..."
+                          className="w-full rounded-lg border border-[#DFDCD4] bg-white p-2 text-xs text-[#151B26]"
+                        />
+                      </div>
+                    </details>
+                  </div>
+                </article>
+              ))}
+              {draftItems.length === 0 && (
+                <p className="py-6 text-center text-xs text-[#5F6A7B]">
+                  Paket ini belum memiliki butir soal.
+                </p>
+              )}
             </div>
-            <div>
-              <label className="block text-xs font-bold text-[#3D4756]">
-                Fase
+          ) : (
+            <div className="space-y-3">
+              <div>
+                <label className="block text-xs font-bold text-[#3D4756]">
+                  Judul Paket
+                </label>
+                <input
+                  type="text"
+                  data-testid="curation-title-input"
+                  value={draftTitle}
+                  onChange={(e) => setDraftTitle(e.target.value)}
+                  className="mt-1 min-h-[40px] w-full rounded-xl border border-[#DFDCD4] bg-[#F9F8F5] px-3 text-xs font-semibold text-[#151B26] focus:bg-white"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-2.5">
+                <div>
+                  <label className="block text-xs font-bold text-[#3D4756]">
+                    Mata Pelajaran
+                  </label>
+                  <input
+                    type="text"
+                    value={draftSubject}
+                    onChange={(e) => setDraftSubject(e.target.value)}
+                    className="mt-1 min-h-[40px] w-full rounded-xl border border-[#DFDCD4] bg-[#F9F8F5] px-3 text-xs font-semibold text-[#151B26] focus:bg-white"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-[#3D4756]">
+                    Fase
+                  </label>
+                  <select
+                    value={draftPhase}
+                    onChange={(e) =>
+                      setDraftPhase(e.target.value as EducationPhase)
+                    }
+                    className="mt-1 min-h-[40px] w-full rounded-xl border border-[#DFDCD4] bg-[#F9F8F5] px-2.5 text-xs font-semibold text-[#151B26] focus:bg-white"
+                  >
+                    {(['A', 'B', 'C', 'D', 'E', 'F'] as EducationPhase[]).map(
+                      (p) => (
+                        <option key={p} value={p}>
+                          {PHASE_LABELS[p]}
+                        </option>
+                      ),
+                    )}
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-[#3D4756]">
+                  Pengisi Suara / Qari
+                </label>
+                <input
+                  type="text"
+                  data-testid="curation-voice-label-input"
+                  value={draftVoiceLabel}
+                  onChange={(e) => setDraftVoiceLabel(e.target.value)}
+                  placeholder="Contoh: Ust. Ahmad · Murattal Lambat"
+                  className="mt-1 min-h-[40px] w-full rounded-xl border border-[#DFDCD4] bg-[#F9F8F5] px-3 text-xs font-semibold text-[#151B26] focus:bg-white"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-[#3D4756]">
+                  Penyusun
+                </label>
+                <input
+                  type="text"
+                  value={draftAuthorLabel}
+                  onChange={(e) => setDraftAuthorLabel(e.target.value)}
+                  className="mt-1 min-h-[40px] w-full rounded-xl border border-[#DFDCD4] bg-[#F9F8F5] px-3 text-xs font-semibold text-[#151B26] focus:bg-white"
+                />
+              </div>
+
+              <label className="flex min-h-[40px] cursor-pointer items-center gap-2 rounded-xl border border-[#DFDCD4] bg-[#F9F8F5] px-3 text-xs font-bold text-[#151B26]">
+                <input
+                  type="checkbox"
+                  data-testid="curation-starter-free-checkbox"
+                  checked={draftStarterFree}
+                  onChange={(e) => setDraftStarterFree(e.target.checked)}
+                  className="h-4 w-4 accent-[#1B4FD8]"
+                />
+                <span>Paket Gratis Resmi (Starter Free)</span>
               </label>
-              <select
-                value={draftPhase}
-                onChange={(e) =>
-                  setDraftPhase(e.target.value as EducationPhase)
-                }
-                className="mt-1 min-h-[40px] w-full rounded-xl border border-[#DFDCD4] bg-[#F9F8F5] px-2.5 text-xs font-semibold text-[#151B26] focus:bg-white"
-              >
-                {(['A', 'B', 'C', 'D', 'E', 'F'] as EducationPhase[]).map(
-                  (p) => (
-                    <option key={p} value={p}>
-                      {PHASE_LABELS[p]}
-                    </option>
-                  ),
-                )}
-              </select>
             </div>
-          </div>
-
-          <div>
-            <label className="block text-xs font-bold text-[#3D4756]">
-              Label Pengisi Suara / Qari
-            </label>
-            <input
-              type="text"
-              data-testid="curation-voice-label-input"
-              value={draftVoiceLabel}
-              onChange={(e) => setDraftVoiceLabel(e.target.value)}
-              placeholder="Misal: Suara Ust. Ahmad · Murattal Lambat"
-              className="mt-1 min-h-[40px] w-full rounded-xl border border-[#DFDCD4] bg-[#F9F8F5] px-3 text-xs font-semibold text-[#151B26] focus:bg-white"
-            />
-          </div>
-
-          <div>
-            <label className="block text-xs font-bold text-[#3D4756]">
-              Identitas Penulis / Kontributor
-            </label>
-            <input
-              type="text"
-              value={draftAuthorLabel}
-              onChange={(e) => setDraftAuthorLabel(e.target.value)}
-              className="mt-1 min-h-[40px] w-full rounded-xl border border-[#DFDCD4] bg-[#F9F8F5] px-3 text-xs font-semibold text-[#151B26] focus:bg-white"
-            />
-          </div>
-
-          <label className="flex min-h-[40px] cursor-pointer items-center gap-2 rounded-xl border border-[#DFDCD4] bg-[#F9F8F5] px-3 text-xs font-bold text-[#151B26]">
-            <input
-              type="checkbox"
-              data-testid="curation-starter-free-checkbox"
-              checked={draftStarterFree}
-              onChange={(e) => setDraftStarterFree(e.target.checked)}
-              className="h-4 w-4 accent-[#1B4FD8]"
-            />
-            <span>Paket Bawaan Gratis (Starter Free)</span>
-          </label>
-
-          {/* 1-Click Publish / Retract Actions */}
-          <div className="space-y-2 border-t border-[#EFECE6] pt-3">
-            <p className="text-xs font-bold text-[#3D4756]">Aksi Penerbitan</p>
+          )}
+        </div>
+      ),
+      footer: (
+        <div className="space-y-2">
+          <div className="grid grid-cols-2 gap-2">
             <button
               type="button"
               data-testid="curation-publish-official-btn"
               disabled={saving}
               onClick={() => void handleSaveCuration('official')}
-              className="sdp-pressable flex min-h-[40px] w-full items-center justify-center gap-1.5 rounded-xl bg-[#0F766E] px-3.5 text-xs font-extrabold text-white hover:bg-[#115E59]"
+              className="sdp-pressable inline-flex min-h-[38px] items-center justify-center gap-1 rounded-xl bg-[#0F766E] px-2.5 text-xs font-extrabold text-white hover:bg-[#115E59] disabled:opacity-50"
             >
-              <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
-              <span>Terbitkan Resmi (Official)</span>
+              <CheckCircle2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <span>Terbitkan Resmi</span>
             </button>
 
             <button
@@ -266,48 +419,52 @@ export const AdminTabContentCuration: React.FC<
               data-testid="curation-publish-community-btn"
               disabled={saving}
               onClick={() => void handleSaveCuration('community_curated')}
-              className="sdp-pressable flex min-h-[40px] w-full items-center justify-center gap-1.5 rounded-xl bg-[#1B4FD8] px-3.5 text-xs font-extrabold text-white hover:bg-[#163FB0]"
+              className="sdp-pressable inline-flex min-h-[38px] items-center justify-center gap-1 rounded-xl bg-[#1B4FD8] px-2.5 text-xs font-extrabold text-white hover:bg-[#163FB0] disabled:opacity-50"
             >
-              <Sparkles className="h-4 w-4 shrink-0" aria-hidden="true" />
-              <span>Terbitkan Kurasi Komunitas</span>
+              <Sparkles className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <span>Terbitkan Guru</span>
+            </button>
+          </div>
+
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              data-testid="curation-retract-private-btn"
+              disabled={saving}
+              onClick={() => void handleSaveCuration('private')}
+              className="sdp-pressable inline-flex min-h-[36px] items-center justify-center gap-1 rounded-xl border border-[#DFDCD4] bg-white px-2.5 text-xs font-bold text-[#3D4756] hover:bg-[#EFECE6] disabled:opacity-50"
+            >
+              <EyeOff className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <span>Tarik Kembali</span>
             </button>
 
-            <div className="grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                data-testid="curation-retract-private-btn"
-                disabled={saving}
-                onClick={() => void handleSaveCuration('private')}
-                className="sdp-pressable inline-flex min-h-[40px] items-center justify-center gap-1 rounded-xl border border-[#DFDCD4] bg-white px-2.5 text-xs font-bold text-[#3D4756] hover:bg-[#F9F8F5]"
-              >
-                <EyeOff className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                <span>Tarik Privat</span>
-              </button>
-
-              <button
-                type="button"
-                disabled={saving}
-                onClick={() => void handleSaveCuration(selectedPack.visibility)}
-                className="sdp-pressable inline-flex min-h-[40px] items-center justify-center gap-1 rounded-xl border border-[#DFDCD4] bg-[#F9F8F5] px-2.5 text-xs font-bold text-[#151B26] hover:bg-[#EFECE6]"
-              >
-                <Save className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                <span>Simpan Saja</span>
-              </button>
-            </div>
+            <button
+              type="button"
+              disabled={saving}
+              onClick={() => void handleSaveCuration(selectedPack.visibility)}
+              className="sdp-pressable inline-flex min-h-[36px] items-center justify-center gap-1 rounded-xl border border-[#DFDCD4] bg-white px-2.5 text-xs font-bold text-[#151B26] hover:bg-[#EFECE6] disabled:opacity-50"
+            >
+              <Save className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <span>Simpan</span>
+            </button>
           </div>
         </div>
       ),
     };
   }, [
     draftAuthorLabel,
+    draftItems,
     draftPhase,
     draftStarterFree,
     draftSubject,
     draftTitle,
     draftVoiceLabel,
     handleSaveCuration,
+    inspectorTab,
+    isOnline,
     saving,
     selectedPack,
+    updateItemField,
   ]);
 
   useEffect(() => {
@@ -344,7 +501,7 @@ export const AdminTabContentCuration: React.FC<
         </div>
       )}
 
-      {/* Compact Cloud Packs Table */}
+      {/* Compact Incoming & Official Free Packs Table */}
       <section className="overflow-hidden rounded-2xl border border-[#DFDCD4] bg-white">
         <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-[#EFECE6] bg-[#F9F8F5] px-4 py-3">
           <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
@@ -357,14 +514,14 @@ export const AdminTabContentCuration: React.FC<
                 type="text"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder="Cari judul, mapel, label suara..."
-                aria-label="Cari paket soal cloud"
+                placeholder="Cari judul, mapel, pengisi suara..."
+                aria-label="Cari paket soal kurasi"
                 className="min-h-[38px] w-full rounded-lg border border-[#DFDCD4] bg-white pl-8 pr-3 text-xs font-medium text-[#151B26]"
               />
             </div>
 
             <select
-              aria-label="Filter fase paket cloud"
+              aria-label="Filter fase paket kurasi"
               value={phaseFilter}
               onChange={(e) =>
                 setPhaseFilter(e.target.value as EducationPhase | 'ALL')
@@ -379,17 +536,17 @@ export const AdminTabContentCuration: React.FC<
             </select>
 
             <select
-              aria-label="Filter status visibilitas"
+              aria-label="Filter status terbit"
               value={visFilter}
               onChange={(e) =>
                 setVisFilter(e.target.value as PackVisibility | 'ALL')
               }
               className="min-h-[38px] rounded-lg border border-[#DFDCD4] bg-white px-2.5 text-xs font-bold text-[#151B26]"
             >
-              <option value="ALL">Semua Visibilitas</option>
-              <option value="private">Privat (Antrean)</option>
-              <option value="official">Resmi (Official)</option>
-              <option value="community_curated">Kurasi Komunitas</option>
+              <option value="ALL">Semua Status</option>
+              <option value="private">Antrean (Privat)</option>
+              <option value="official">Resmi</option>
+              <option value="community_curated">Kurasi Guru</option>
             </select>
           </div>
 
@@ -403,7 +560,7 @@ export const AdminTabContentCuration: React.FC<
               className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`}
               aria-hidden="true"
             />
-            <span>Muat Ulang ({packs.length})</span>
+            <span>Segarkan ({packs.length})</span>
           </button>
         </div>
 
@@ -414,26 +571,27 @@ export const AdminTabContentCuration: React.FC<
                 <th className="px-4 py-2.5 font-bold">Judul Paket &amp; Suara</th>
                 <th className="px-3 py-2.5 font-bold">Fase / Mapel</th>
                 <th className="px-3 py-2.5 text-right font-bold">Soal</th>
-                <th className="px-3 py-2.5 font-bold">Visibilitas</th>
-                <th className="px-4 py-2.5 text-right font-bold">Kurasi</th>
+                <th className="px-3 py-2.5 font-bold">Status</th>
+                <th className="px-4 py-2.5 text-right font-bold">Detail</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[#EFECE6] bg-white">
               {packs.map((pack) => {
-                const active = selectedPack?.id === pack.id;
+                const active = selectedPackId === pack.id;
                 return (
                   <tr
                     key={pack.id}
                     data-testid={`curation-pack-item-${pack.id}`}
                     onClick={() => {
                       setSelectedPackId(pack.id);
+                      setInspectorTab('preview');
                       setOpenPulse((p) => p + 1);
                     }}
                     className={`cursor-pointer transition-colors ${
                       active ? 'bg-[#EEF3FF]/80' : 'hover:bg-[#F9F8F5]'
                     }`}
                   >
-                    <td className="max-w-[280px] px-4 py-2.5">
+                    <td className="max-w-[300px] px-4 py-2.5">
                       <p className="truncate font-bold text-[#151B26]">
                         {pack.title}
                       </p>
@@ -472,12 +630,12 @@ export const AdminTabContentCuration: React.FC<
                         {pack.visibility === 'official'
                           ? 'Resmi'
                           : pack.visibility === 'community_curated'
-                            ? 'Komunitas'
-                            : 'Privat'}
+                            ? 'Kurasi Guru'
+                            : 'Antrean'}
                       </span>
                       {pack.isStarterFree && (
                         <span className="ml-1 text-[11px] text-[#5F6A7B]">
-                          · Starter
+                          · Gratis
                         </span>
                       )}
                     </td>
@@ -496,149 +654,19 @@ export const AdminTabContentCuration: React.FC<
                     colSpan={5}
                     className="py-8 text-center font-semibold text-[#5F6A7B]"
                   >
-                    Belum ada paket soal cloud pada filter ini.
+                    Belum ada paket soal pada filter ini.
                   </td>
                 </tr>
               )}
             </tbody>
           </table>
         </div>
+
+        <div className="flex items-center justify-between border-t border-[#EFECE6] bg-[#F9F8F5] px-4 py-2 text-[11px] font-medium text-[#5F6A7B]">
+          <span className="tabular-nums">{packs.length} paket ditemukan</span>
+          <span>Klik paket untuk pratinjau soal, audio, &amp; penerbitan</span>
+        </div>
       </section>
-
-      {/* Full Live Renderer Preview of Selected Pack */}
-      {selectedPack && (
-        <section
-          data-testid="admin-curation-full-preview"
-          className="rounded-2xl border border-[#DFDCD4] bg-white p-4 sm:p-5"
-        >
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#EFECE6] pb-3">
-            <div className="flex min-w-0 items-center gap-2">
-              <Eye className="h-4 w-4 shrink-0 text-[#1B4FD8]" aria-hidden="true" />
-              <h3 className="font-display truncate text-sm font-extrabold text-[#151B26]">
-                Pratinjau Butir Soal: {selectedPack.title} ({draftItems.length}{' '}
-                butir)
-              </h3>
-            </div>
-            <button
-              type="button"
-              onClick={() => setOpenPulse((p) => p + 1)}
-              className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border border-[#C7D7FE] bg-[#EEF3FF] px-3 text-xs font-bold text-[#1B4FD8] hover:bg-[#1B4FD8] hover:text-white"
-            >
-              <span>Buka Editor Kurasi</span>
-            </button>
-          </div>
-
-          <div className="mt-3.5 space-y-3">
-            {draftItems.map((item, idx) => (
-              <article
-                key={item.id}
-                data-testid={`curation-preview-item-${idx}`}
-                className="rounded-xl border border-[#DFDCD4] bg-[#F9F8F5] p-3.5"
-              >
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-xs font-bold text-[#5F6A7B] tabular-nums">
-                    Butir #{idx + 1} · {QUESTION_TYPE_LABELS[item.tipe]}
-                  </span>
-                  <AudioSpeakerButton
-                    questionId={item.id}
-                    audioType={item.audio_type}
-                    audioContent={item.audio_content}
-                    enableTts={item.enable_tts}
-                    textToSpeak={item.pertanyaan}
-                    lang={selectedPack.bahasa || 'id-ID'}
-                    isOnline={isOnline}
-                    ifpSize={false}
-                    label="Uji Audio"
-                  />
-                </div>
-
-                <div className="mt-2.5 flex flex-col gap-3 sm:flex-row sm:items-start">
-                  <VisualMediaRenderer
-                    visualType={item.visual_type}
-                    visualContent={item.visual_content}
-                    isOnline={isOnline}
-                    size="md"
-                    alt={`Visual butir ${idx + 1}`}
-                  />
-
-                  <div className="min-w-0 flex-1 space-y-2">
-                    <div className="rounded-lg border border-[#DFDCD4] bg-white p-2.5 text-sm font-semibold text-[#151B26]">
-                      <MathTextRenderer text={item.pertanyaan} as="div" />
-                    </div>
-
-                    {item.tipe === 'pilihan_ganda' && (
-                      <ul className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
-                        {item.opsi.map((opt, oIdx) => {
-                          const isKey = opt === item.kunci;
-                          return (
-                            <li
-                              key={oIdx}
-                              className={`rounded-lg border px-2.5 py-1.5 text-xs font-semibold ${
-                                isKey
-                                  ? 'border-[#99F6E4] bg-[#ECFAF8] text-[#0F766E]'
-                                  : 'border-[#DFDCD4] bg-white text-[#3D4756]'
-                              }`}
-                            >
-                              <MathTextRenderer text={opt} />
-                              {isKey ? ' (Kunci)' : ''}
-                            </li>
-                          );
-                        })}
-                      </ul>
-                    )}
-
-                    {item.tipe === 'boolean' && (
-                      <p className="text-xs font-bold text-[#0F766E]">
-                        Kunci: {item.kunci}
-                      </p>
-                    )}
-
-                    {item.pembahasan && (
-                      <div className="rounded-lg bg-white px-2.5 py-1.5 text-xs text-[#5F6A7B]">
-                        <strong className="text-[#151B26]">Pembahasan: </strong>
-                        <MathTextRenderer text={item.pembahasan} />
-                      </div>
-                    )}
-
-                    <details className="pt-0.5">
-                      <summary className="cursor-pointer text-xs font-bold text-[#1B4FD8]">
-                        Perbaiki salah ketik butir #{idx + 1}
-                      </summary>
-                      <div className="mt-2 space-y-2">
-                        <textarea
-                          rows={2}
-                          value={item.pertanyaan}
-                          onChange={(e) =>
-                            updateItemField(
-                              item.id,
-                              'pertanyaan',
-                              e.target.value,
-                            )
-                          }
-                          className="w-full rounded-lg border border-[#DFDCD4] bg-white p-2 text-xs text-[#151B26]"
-                        />
-                        <textarea
-                          rows={2}
-                          value={item.pembahasan}
-                          onChange={(e) =>
-                            updateItemField(
-                              item.id,
-                              'pembahasan',
-                              e.target.value,
-                            )
-                          }
-                          placeholder="Pembahasan..."
-                          className="w-full rounded-lg border border-[#DFDCD4] bg-white p-2 text-xs text-[#151B26]"
-                        />
-                      </div>
-                    </details>
-                  </div>
-                </div>
-              </article>
-            ))}
-          </div>
-        </section>
-      )}
     </div>
   );
 };

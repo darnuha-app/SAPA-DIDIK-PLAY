@@ -1,16 +1,18 @@
 import React, {useCallback, useEffect, useMemo, useState} from 'react';
 import {
   BookMarked,
+  Check,
   CheckCircle2,
   Clock,
   CloudDownload,
   ExternalLink,
-  Layers,
   Lock,
   Mic,
   Play,
+  Search,
   SlidersHorizontal,
   WifiOff,
+  X,
   XCircle,
 } from 'lucide-react';
 import {resolveLocalSvgAsset} from '../design/localShapes';
@@ -33,7 +35,6 @@ import {IFPTeachingStage} from '../core/ifp/IFPTeachingStage';
 import {gamePluginRegistry} from '../core/registry/pluginRegistry';
 import type {GamePluginDefinition} from '../core/registry/types';
 import {
-  PHASE_LABELS,
   QUESTION_TYPES,
   QUESTION_TYPE_LABELS,
   type EducationPhase,
@@ -65,8 +66,31 @@ type HubMaterialSource = 'mine' | 'library';
 
 const PHASES: Array<EducationPhase | 'ALL'> = ['ALL', 'A', 'B', 'C', 'D', 'E', 'F'];
 
+const FRIENDLY_PHASE_LABEL: Record<EducationPhase, string> = {
+  A: 'Kelas 1–2 SD',
+  B: 'Kelas 3–4 SD',
+  C: 'Kelas 5–6 SD',
+  D: 'SMP (Fase D)',
+  E: 'SMA (Fase E)',
+  F: 'SMA (Fase F)',
+};
+
+const FRIENDLY_PHASE_SHORT: Record<EducationPhase, string> = {
+  A: 'Kls 1–2',
+  B: 'Kls 3–4',
+  C: 'Kls 5–6',
+  D: 'SMP',
+  E: 'SMA E',
+  F: 'SMA F',
+};
+
+function cleanPackTitle(title: string): string {
+  return title.replace(/\s*\(Fase\s+[A-F]\)\s*$/i, '').trim() || title;
+}
+
 /**
- * Mode Layar Mengajar (IFP / Smartboard) Game Hub.
+ * Mode Layar Mengajar (IFP / Smartboard) Game Hub — Beginner-Teacher Friendly.
+ * 2-Step Visual Flow: (1) Pilih Materi on Left → (2) Pilih Permainan + Mulai Main on Right.
  * 100% driven by the declarative GamePluginRegistry — zero hardcoded game lists in the UI.
  */
 export const IFPGameHub: React.FC<IFPGameHubProps> = ({
@@ -89,6 +113,8 @@ export const IFPGameHub: React.FC<IFPGameHubProps> = ({
 }) => {
   const [phaseFilter, setPhaseFilter] = useState<EducationPhase | 'ALL'>('ALL');
   const [typeFilter, setTypeFilter] = useState<QuestionType | 'ALL'>('ALL');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [filterDrawerOpen, setFilterDrawerOpen] = useState(false);
   const [materialSource, setMaterialSource] =
     useState<HubMaterialSource>('mine');
   const [libraryCatalog, setLibraryCatalog] = useState<
@@ -96,6 +122,20 @@ export const IFPGameHub: React.FC<IFPGameHubProps> = ({
   >([]);
   const [libraryBusyId, setLibraryBusyId] = useState<string | null>(null);
   const [hubStatusMsg, setHubStatusMsg] = useState<string | null>(null);
+
+  const normalizedQuery = searchQuery.trim().toLowerCase();
+  const activeFilterCount =
+    (phaseFilter !== 'ALL' ? 1 : 0) +
+    (typeFilter !== 'ALL' ? 1 : 0) +
+    (normalizedQuery.length > 0 ? 1 : 0);
+
+  // Filter out confusing local-preview boilerplate so beginners never think the screen is broken
+  const visibleNotice = useMemo(() => {
+    if (hubStatusMsg) return hubStatusMsg;
+    if (!ifpSyncNotice) return null;
+    if (/mode pratinjau lokal ifp/i.test(ifpSyncNotice)) return null;
+    return ifpSyncNotice;
+  }, [hubStatusMsg, ifpSyncNotice]);
 
   const cachedLibraryIds = useMemo(
     () =>
@@ -121,6 +161,15 @@ export const IFPGameHub: React.FC<IFPGameHubProps> = ({
     }
   }, [materialSource, loadLibraryCatalog]);
 
+  const matchesSearch = useCallback(
+    (title: string, subject: string, phase: EducationPhase) => {
+      if (!normalizedQuery) return true;
+      const haystack = `${title} ${subject} ${FRIENDLY_PHASE_LABEL[phase]} fase ${phase}`.toLowerCase();
+      return haystack.includes(normalizedQuery);
+    },
+    [normalizedQuery],
+  );
+
   const myAndBundledPacks = useMemo(
     () =>
       packs.filter((p) => {
@@ -129,9 +178,9 @@ export const IFPGameHub: React.FC<IFPGameHubProps> = ({
         if (typeFilter !== 'ALL' && !p.supportedTypes.includes(typeFilter)) {
           return false;
         }
-        return true;
+        return matchesSearch(p.title, p.subject, p.phase);
       }),
-    [packs, phaseFilter, typeFilter],
+    [packs, phaseFilter, typeFilter, matchesSearch],
   );
 
   const cachedLibraryPacks = useMemo(
@@ -142,9 +191,9 @@ export const IFPGameHub: React.FC<IFPGameHubProps> = ({
         if (typeFilter !== 'ALL' && !p.supportedTypes.includes(typeFilter)) {
           return false;
         }
-        return true;
+        return matchesSearch(p.title, p.subject, p.phase);
       }),
-    [packs, phaseFilter, typeFilter],
+    [packs, phaseFilter, typeFilter, matchesSearch],
   );
 
   const downloadableLibraryEntries = useMemo(() => {
@@ -155,9 +204,16 @@ export const IFPGameHub: React.FC<IFPGameHubProps> = ({
       if (typeFilter !== 'ALL' && !entry.supportedTypes.includes(typeFilter)) {
         return false;
       }
-      return true;
+      return matchesSearch(entry.title, entry.subject, entry.phase);
     });
-  }, [isOnline, libraryCatalog, cachedLibraryIds, phaseFilter, typeFilter]);
+  }, [
+    isOnline,
+    libraryCatalog,
+    cachedLibraryIds,
+    phaseFilter,
+    typeFilter,
+    matchesSearch,
+  ]);
 
   const activePack = useMemo(
     () => packs.find((pack) => pack.id === selectedPackId) ?? packs[0] ?? null,
@@ -206,7 +262,7 @@ export const IFPGameHub: React.FC<IFPGameHubProps> = ({
           compatible,
           reason:
             !packPhaseOk && activePack
-              ? `Permainan ini cocok untuk Fase ${resolved.supportedPhases.join(', ')}.`
+              ? `Cocok untuk ${resolved.supportedPhases.map((p) => FRIENDLY_PHASE_SHORT[p]).join(', ')}.`
               : (baseMatch?.reason ?? 'Siap dimainkan bersama siswa di kelas.'),
           passesFilter: phaseOk && typeMatched,
         };
@@ -227,112 +283,109 @@ export const IFPGameHub: React.FC<IFPGameHubProps> = ({
       }
       onSelectPack(res.pack.id);
       setHubStatusMsg(
-        `Paket "${res.pack.title}" (${entry.voiceLabel}) diunduh ke IFP dan siap dimainkan offline.`,
+        `Materi "${cleanPackTitle(res.pack.title)}" siap dimainkan tanpa internet.`,
       );
     } catch {
       setHubStatusMsg(
-        'Gagal mengunduh paket Perpustakaan Bersama saat ini. Paket lokal tetap dapat dimainkan.',
+        'Belum dapat mengunduh materi saat ini. Materi yang sudah ada tetap bisa dimainkan.',
       );
     } finally {
       setLibraryBusyId(null);
     }
   };
 
+  const handleResetFilters = () => {
+    setPhaseFilter('ALL');
+    setTypeFilter('ALL');
+    setSearchQuery('');
+  };
+
   return (
     <IFPTeachingStage
-      stageTitle={`Pilihan Game · ${remoteConfig.appName}`}
-      stageSubtitle={`Layar Mengajar Kelas · Paket ${TIER_LABELS[userTier]}`}
+      stageTitle="Layar Kelas"
+      stageSubtitle="Pilih materi di kiri, lalu ketuk Mulai Main di kanan"
       teacherProfile={teacherProfile}
       isOnline={isOnline}
       childTouchZone={childTouchZone}
       onToggleChildTouchZone={onToggleChildTouchZone}
       onExitStage={onExitTeachingMode}
-      exitLabel="Selesai Mengajar & Keluar"
+      exitLabel="Keluar"
       companionSpeakerEnabled={companionSpeakerEnabled}
       onToggleCompanionSpeaker={onToggleCompanionSpeaker}
     >
-      <div className="flex min-h-0 flex-1 flex-col gap-4">
-        {(ifpSyncNotice || hubStatusMsg) && (
+      <div
+        className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto md:overflow-hidden"
+        data-testid="ifp-game-hub"
+      >
+        {/* Only show real actionable notices (never noisy local-preview boilerplate) */}
+        {visibleNotice && (
           <div
             role="status"
             data-testid="ifp-sync-notice"
-            className="shrink-0 rounded-xl border border-[#BFDBFE] bg-[#EFF6FF] px-4 py-2.5 text-xs font-bold text-[#1E3A8A]"
+            className="flex shrink-0 items-center justify-between gap-2 rounded-xl border border-[#BFDBFE] bg-[#EFF6FF] px-3.5 py-2 text-xs font-semibold text-[#1E3A8A]"
           >
-            {hubStatusMsg ?? ifpSyncNotice}
+            <span>{visibleNotice}</span>
+            {hubStatusMsg && (
+              <button
+                type="button"
+                aria-label="Tutup pemberitahuan"
+                onClick={() => setHubStatusMsg(null)}
+                className="rounded-lg p-1 text-[#1E3A8A] hover:bg-[#DBEAFE]"
+              >
+                <X className="h-3.5 w-3.5" aria-hidden="true" />
+              </button>
+            )}
           </div>
         )}
 
-        {/* Filter Strip (Single-line ergonomic controls >= 48px) */}
-        <section className="flex shrink-0 flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#D2DAE4] bg-white px-4 py-2.5">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="flex items-center gap-1.5 text-xs font-bold text-[#3D4756] sm:text-sm">
-              <SlidersHorizontal className="h-4 w-4" aria-hidden="true" />
-              <span>Filter Fase:</span>
-            </span>
-            <div className="flex flex-wrap items-center gap-1">
-              {PHASES.map((phase) => (
+        {/* Main 2-Column Flow (Active from md / 768px+ so compact IFP & preview screens never stack-clip) */}
+        <div className="grid min-h-0 flex-1 grid-cols-1 gap-3.5 md:grid-cols-12">
+          {/* STEP 1 (Left): Pilih Materi */}
+          <section
+            aria-label="Langkah 1: Pilih Materi"
+            className="flex min-h-0 flex-col rounded-2xl border border-[#DFDCD4] bg-white p-3.5 sm:p-4 md:col-span-5"
+          >
+            {/* Step 1 Header + Optional Compact Filter Button */}
+            <div className="shrink-0 space-y-2.5 border-b border-[#EFECE6] pb-3">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex min-w-0 items-center gap-2.5">
+                  <span
+                    aria-hidden="true"
+                    className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#EEF3FF] font-display text-xs font-extrabold text-[#1B4FD8]"
+                  >
+                    1
+                  </span>
+                  <h2 className="font-display truncate text-base font-extrabold text-[#151B26]">
+                    Pilih Materi
+                  </h2>
+                </div>
+
                 <button
-                  key={phase}
                   type="button"
-                  onClick={() => setPhaseFilter(phase)}
-                  className={`sdp-pressable min-h-[48px] min-w-[48px] rounded-xl px-3 text-sm font-extrabold whitespace-nowrap ${
-                    phaseFilter === phase
-                      ? 'bg-[#0F1B2D] text-white'
-                      : 'bg-[#F2F4F7] text-[#3D4756] hover:bg-[#E2E8F0]'
+                  data-testid="ifp-toggle-filter-btn"
+                  aria-expanded={filterDrawerOpen}
+                  onClick={() => setFilterDrawerOpen((prev) => !prev)}
+                  className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border px-2.5 text-xs font-bold transition-colors whitespace-nowrap ${
+                    filterDrawerOpen || activeFilterCount > 0
+                      ? 'border-[#93B4FA] bg-[#EEF3FF] text-[#1B4FD8]'
+                      : 'border-[#DFDCD4] bg-[#F8F7F4] text-[#475569] hover:bg-[#EFECE6]'
                   }`}
                 >
-                  {phase === 'ALL' ? 'Semua' : phase}
+                  <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Cari &amp; Filter</span>
+                  {activeFilterCount > 0 && (
+                    <span className="flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[#1B4FD8] px-1 text-[10px] font-extrabold text-white">
+                      {activeFilterCount}
+                    </span>
+                  )}
                 </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2">
-            <label
-              htmlFor="hub-question-type-filter"
-              className="text-xs font-bold text-[#3D4756] whitespace-nowrap sm:text-sm"
-            >
-              Tipe Soal:
-            </label>
-            <select
-              id="hub-question-type-filter"
-              value={typeFilter}
-              onChange={(e) =>
-                setTypeFilter(e.target.value as QuestionType | 'ALL')
-              }
-              className="min-h-[48px] max-w-full rounded-xl border border-[#D2DAE4] bg-[#F8FAFC] px-3 text-sm font-bold text-[#151B26]"
-            >
-              <option value="ALL">Semua 6 Tipe Soal</option>
-              {QUESTION_TYPES.map((type) => (
-                <option key={type} value={type}>
-                  {QUESTION_TYPE_LABELS[type]}
-                </option>
-              ))}
-            </select>
-          </div>
-        </section>
-
-        {/* Main 2-Column Split: Active Material Source (Left) + Registry-Driven Game Plugins (Right) */}
-        <div className="grid min-h-0 flex-1 grid-cols-1 gap-4 lg:grid-cols-12">
-          {/* Left: Bank Soal Guru & Bawaan vs Perpustakaan Bersama */}
-          <section className="flex min-h-0 flex-col rounded-2xl border border-[#CBD5E1] bg-white p-4 lg:col-span-5">
-            <div className="shrink-0 space-y-3 border-b border-[#E2E8F0] pb-3">
-              <div className="flex items-center justify-between">
-                <div>
-                  <h2 className="text-base font-extrabold text-[#0B1324] md:text-lg">
-                    Sumber Materi Mengajar
-                  </h2>
-                  <p className="text-xs text-[#475569]">
-                    Pilih paket soal untuk menyaring kecocokan game otomatis.
-                  </p>
-                </div>
-                <Layers className="h-5 w-5 text-[#475569]" aria-hidden="true" />
               </div>
 
+              {/* Clean 2-Tab Source Switcher */}
               <div
                 role="tablist"
-                aria-label="Sumber materi IFP"
-                className="grid grid-cols-2 gap-1.5 rounded-xl bg-[#E8EEF5] p-1"
+                aria-label="Sumber materi kelas"
+                className="grid grid-cols-2 gap-1 rounded-xl bg-[#EFECE6] p-1"
               >
                 <button
                   type="button"
@@ -340,13 +393,13 @@ export const IFPGameHub: React.FC<IFPGameHubProps> = ({
                   aria-selected={materialSource === 'mine'}
                   data-testid="ifp-source-mine-tab"
                   onClick={() => setMaterialSource('mine')}
-                  className={`min-h-[44px] rounded-lg px-3 text-xs font-bold transition-colors ${
+                  className={`min-h-[40px] rounded-lg px-2.5 text-xs font-bold transition-colors ${
                     materialSource === 'mine'
-                      ? 'bg-white text-[#0B1324] shadow-xs'
-                      : 'text-[#475569] hover:text-[#0B1324]'
+                      ? 'bg-white text-[#151B26] shadow-xs'
+                      : 'text-[#5F6A7B] hover:text-[#151B26]'
                   }`}
                 >
-                  Bank Saya &amp; Bawaan ({myAndBundledPacks.length})
+                  Materi Saya ({myAndBundledPacks.length})
                 </button>
                 <button
                   type="button"
@@ -354,24 +407,105 @@ export const IFPGameHub: React.FC<IFPGameHubProps> = ({
                   aria-selected={materialSource === 'library'}
                   data-testid="ifp-source-library-tab"
                   onClick={() => setMaterialSource('library')}
-                  className={`inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-lg px-3 text-xs font-bold transition-colors ${
+                  className={`inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-lg px-2.5 text-xs font-bold transition-colors ${
                     materialSource === 'library'
-                      ? 'bg-white text-[#047857] shadow-xs'
-                      : 'text-[#475569] hover:text-[#0B1324]'
+                      ? 'bg-white text-[#0F766E] shadow-xs'
+                      : 'text-[#5F6A7B] hover:text-[#151B26]'
                   }`}
                 >
                   <BookMarked className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>Perpustakaan Bersama</span>
+                  <span>Perpustakaan</span>
                 </button>
               </div>
+
+              {/* Optional Collapsible Search & Class Filter (Hidden by default to keep screen calm) */}
+              {filterDrawerOpen && (
+                <div
+                  data-testid="ifp-filter-panel"
+                  className="space-y-2.5 rounded-xl border border-[#E5E2DA] bg-[#F9F8F5] p-2.5"
+                >
+                  <div className="relative">
+                    <Search
+                      className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#64748B]"
+                      aria-hidden="true"
+                    />
+                    <input
+                      type="search"
+                      value={searchQuery}
+                      onChange={(e) => setSearchQuery(e.target.value)}
+                      placeholder="Cari judul atau mapel..."
+                      aria-label="Cari materi soal"
+                      className="min-h-[38px] w-full rounded-lg border border-[#DFDCD4] bg-white pl-8 pr-3 text-xs font-medium text-[#151B26] placeholder:text-[#94A3B8] focus:border-[#1B4FD8] focus:outline-none"
+                    />
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-1">
+                    {PHASES.map((phase) => (
+                      <button
+                        key={phase}
+                        type="button"
+                        onClick={() => setPhaseFilter(phase)}
+                        className={`min-h-[34px] rounded-lg px-2.5 text-[11px] font-bold transition-colors ${
+                          phaseFilter === phase
+                            ? 'bg-[#151B26] text-white'
+                            : 'bg-white text-[#475569] border border-[#DFDCD4] hover:bg-[#EFECE6]'
+                        }`}
+                      >
+                        {phase === 'ALL' ? 'Semua Kelas' : FRIENDLY_PHASE_SHORT[phase]}
+                      </button>
+                    ))}
+                  </div>
+
+                  <div className="flex items-center justify-between gap-2">
+                    <select
+                      id="hub-question-type-filter"
+                      aria-label="Saring bentuk soal"
+                      value={typeFilter}
+                      onChange={(e) =>
+                        setTypeFilter(e.target.value as QuestionType | 'ALL')
+                      }
+                      className="min-h-[36px] min-w-0 flex-1 rounded-lg border border-[#DFDCD4] bg-white px-2.5 text-xs font-semibold text-[#151B26]"
+                    >
+                      <option value="ALL">Semua Bentuk Soal</option>
+                      {QUESTION_TYPES.map((type) => (
+                        <option key={type} value={type}>
+                          {QUESTION_TYPE_LABELS[type]}
+                        </option>
+                      ))}
+                    </select>
+
+                    {activeFilterCount > 0 && (
+                      <button
+                        type="button"
+                        onClick={handleResetFilters}
+                        className="min-h-[36px] shrink-0 rounded-lg px-2.5 text-xs font-bold text-[#1B4FD8] hover:bg-[#EEF3FF]"
+                      >
+                        Atur Ulang
+                      </button>
+                    )}
+                  </div>
+                </div>
+              )}
             </div>
 
+            {/* Pack List Body */}
             {materialSource === 'mine' ? (
-              <div className="mt-3 flex min-h-0 flex-1 flex-col gap-2.5 overflow-y-auto pr-1">
+              <div className="mt-3 flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto pr-0.5">
                 {myAndBundledPacks.length === 0 ? (
-                  <p className="rounded-xl border border-dashed border-[#CBD5E1] p-4 text-center text-xs font-semibold text-[#475569]">
-                    Tidak ada paket yang cocok dengan filter Fase/Tipe saat ini.
-                  </p>
+                  <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-[#DFDCD4] p-5 text-center">
+                    <p className="text-xs font-semibold text-[#5F6A7B]">
+                      Tidak ada materi yang cocok dengan filter ini.
+                    </p>
+                    {activeFilterCount > 0 && (
+                      <button
+                        type="button"
+                        onClick={handleResetFilters}
+                        className="mt-2.5 rounded-lg bg-[#151B26] px-3 py-1.5 text-xs font-bold text-white"
+                      >
+                        Tampilkan Semua Materi
+                      </button>
+                    )}
+                  </div>
                 ) : (
                   myAndBundledPacks.map((pack) => {
                     const selected = activePack?.id === pack.id;
@@ -379,41 +513,41 @@ export const IFPGameHub: React.FC<IFPGameHubProps> = ({
                       <button
                         key={pack.id}
                         type="button"
+                        data-testid={`ifp-pack-item-${pack.id}`}
                         onClick={() => onSelectPack(pack.id)}
                         aria-pressed={selected}
-                        className={`sdp-pressable flex min-h-[68px] w-full min-w-0 flex-col justify-center rounded-2xl border-2 px-4 py-3 text-left ${
+                        className={`sdp-pressable flex min-h-[68px] w-full min-w-0 items-center justify-between gap-3 rounded-xl border-2 px-3.5 py-2.5 text-left transition-colors ${
                           selected
                             ? 'border-[#1B4FD8] bg-[#EEF3FF]'
-                            : 'border-[#E2E8F0] bg-[#F8FAFC] hover:border-[#94A3B8]'
+                            : 'border-[#EAE7DF] bg-[#FAF9F6] hover:border-[#C5C0B4] hover:bg-white'
                         }`}
                       >
-                        <div className="flex w-full min-w-0 items-center justify-between gap-2">
-                          <span className="font-display truncate text-sm font-extrabold text-[#151B26] md:text-base">
-                            {pack.title}
-                          </span>
-                          <span className="shrink-0 text-xs font-extrabold text-[#1B4FD8] tabular-nums">
-                            Fase {pack.phase}
-                          </span>
-                        </div>
-                        <p className="mt-1 truncate text-xs font-medium text-[#5F6A7B]">
-                          {pack.level} · {pack.subject} · {pack.itemCount} item ·{' '}
-                          {pack.source === 'bundled'
-                            ? 'Bawaan'
-                            : pack.isIfpEphemeral
-                              ? 'Sinkron Akun Guru'
-                              : 'Kustom Lokal'}
-                        </p>
-                        {pack.voiceLabel && (
-                          <p className="mt-0.5 flex min-w-0 items-center gap-1 text-[11px] font-bold text-[#1B4FD8]">
-                            <Mic className="h-3 w-3 shrink-0" aria-hidden="true" />
-                            <span className="truncate">{pack.voiceLabel}</span>
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-2">
+                            <span className="font-display truncate text-sm font-extrabold text-[#151B26]">
+                              {cleanPackTitle(pack.title)}
+                            </span>
+                          </div>
+                          <p className="mt-0.5 truncate text-xs font-medium text-[#5F6A7B]">
+                            {FRIENDLY_PHASE_LABEL[pack.phase]} · {pack.subject} ·{' '}
+                            {pack.itemCount} soal
                           </p>
+                          {pack.voiceLabel && (
+                            <p className="mt-0.5 flex min-w-0 items-center gap-1 text-[11px] font-semibold text-[#1B4FD8]">
+                              <Mic className="h-3 w-3 shrink-0" aria-hidden="true" />
+                              <span className="truncate">{pack.voiceLabel}</span>
+                            </p>
+                          )}
+                        </div>
+
+                        {selected && (
+                          <span
+                            aria-hidden="true"
+                            className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#1B4FD8] text-white"
+                          >
+                            <Check className="h-3.5 w-3.5" />
+                          </span>
                         )}
-                        <p className="mt-0.5 truncate text-[11px] font-semibold text-[#5F6A7B]">
-                          {pack.supportedTypes
-                            .map((t) => QUESTION_TYPE_LABELS[t])
-                            .join(' / ')}
-                        </p>
                       </button>
                     );
                   })
@@ -421,15 +555,15 @@ export const IFPGameHub: React.FC<IFPGameHubProps> = ({
               </div>
             ) : (
               <div
-                className="mt-3 flex min-h-0 flex-1 flex-col gap-2.5 overflow-y-auto pr-1"
+                className="mt-3 flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto pr-0.5"
                 data-testid="ifp-library-list"
               >
                 {!isOnline && (
-                  <div className="flex items-start gap-2 rounded-xl border border-[#FDE68A] bg-[#FFFBEB] px-3 py-2.5 text-xs font-semibold text-[#92400E]">
-                    <WifiOff className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                  <div className="flex items-start gap-2 rounded-xl border border-[#FDE68A] bg-[#FFFBEB] px-3 py-2 text-xs font-semibold text-[#92400E]">
+                    <WifiOff className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                     <span>
-                      Mode offline: menampilkan paket Perpustakaan Bersama yang
-                      sudah terunduh di perangkat ini.
+                      Tanpa internet: menampilkan materi Perpustakaan yang sudah
+                      tersimpan di perangkat ini.
                     </span>
                   </div>
                 )}
@@ -443,29 +577,30 @@ export const IFPGameHub: React.FC<IFPGameHubProps> = ({
                       data-testid={`ifp-cached-library-${pack.id}`}
                       onClick={() => onSelectPack(pack.id)}
                       aria-pressed={selected}
-                      className={`flex min-h-[68px] w-full flex-col justify-center rounded-xl border-2 px-4 py-3 text-left transition-colors ${
+                      className={`flex min-h-[68px] w-full items-center justify-between gap-3 rounded-xl border-2 px-3.5 py-2.5 text-left transition-colors ${
                         selected
-                          ? 'border-[#047857] bg-[#ECFDF5]'
-                          : 'border-[#E2E8F0] bg-[#F8FAFC] hover:border-[#94A3B8]'
+                          ? 'border-[#0F766E] bg-[#F0FDFA]'
+                          : 'border-[#EAE7DF] bg-[#FAF9F6] hover:border-[#C5C0B4]'
                       }`}
                     >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-sm font-extrabold text-[#0B1324]">
-                          {pack.title}
+                      <div className="min-w-0 flex-1">
+                        <span className="block truncate text-sm font-extrabold text-[#151B26]">
+                          {cleanPackTitle(pack.title)}
                         </span>
-                        <span className="shrink-0 text-xs font-bold text-[#047857]">
-                          Siap Offline
-                        </span>
-                      </div>
-                      <p className="mt-1 text-xs font-medium text-[#475569]">
-                        Fase {pack.phase} · {pack.subject} · {pack.itemCount} item
-                      </p>
-                      {pack.voiceLabel && (
-                        <p className="mt-1 flex items-center gap-1 text-xs font-bold text-[#1D4ED8]">
-                          <Mic className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                          <span>{pack.voiceLabel}</span>
+                        <p className="mt-0.5 truncate text-xs font-medium text-[#5F6A7B]">
+                          {FRIENDLY_PHASE_LABEL[pack.phase]} · {pack.subject} ·{' '}
+                          {pack.itemCount} soal
                         </p>
-                      )}
+                        {pack.voiceLabel && (
+                          <p className="mt-0.5 flex items-center gap-1 text-[11px] font-semibold text-[#1B4FD8]">
+                            <Mic className="h-3 w-3 shrink-0" aria-hidden="true" />
+                            <span className="truncate">{pack.voiceLabel}</span>
+                          </p>
+                        )}
+                      </div>
+                      <span className="shrink-0 text-[11px] font-bold text-[#0F766E]">
+                        Siap Dipakai
+                      </span>
                     </button>
                   );
                 })}
@@ -474,37 +609,35 @@ export const IFPGameHub: React.FC<IFPGameHubProps> = ({
                   <div
                     key={entry.id}
                     data-testid={`ifp-online-library-${entry.id}`}
-                    className="rounded-xl border border-[#CBD5E1] bg-white px-4 py-3"
+                    className="rounded-xl border border-[#DFDCD4] bg-white px-3.5 py-3"
                   >
-                    <div className="flex items-start justify-between gap-2">
-                      <div>
-                        <p className="text-sm font-extrabold text-[#0B1324]">
-                          {entry.title}
-                        </p>
-                        <p className="mt-0.5 text-xs text-[#475569]">
-                          Fase {entry.phase} · {entry.subject} ·{' '}
-                          {entry.visibility === 'official'
-                            ? 'Resmi SapaDidik'
-                            : 'Kurasi Komunitas'}
-                        </p>
-                        <p className="mt-1 flex items-center gap-1 text-xs font-bold text-[#1D4ED8]">
-                          <Mic className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                          <span>{entry.voiceLabel}</span>
-                        </p>
-                      </div>
-                    </div>
+                    <p className="truncate text-sm font-extrabold text-[#151B26]">
+                      {cleanPackTitle(entry.title)}
+                    </p>
+                    <p className="mt-0.5 truncate text-xs text-[#5F6A7B]">
+                      {FRIENDLY_PHASE_LABEL[entry.phase]} · {entry.subject} ·{' '}
+                      {entry.visibility === 'official'
+                        ? 'Resmi SapaDidik'
+                        : 'Kurasi Guru'}
+                    </p>
+                    {entry.voiceLabel && (
+                      <p className="mt-0.5 flex items-center gap-1 text-[11px] font-semibold text-[#1B4FD8]">
+                        <Mic className="h-3 w-3 shrink-0" aria-hidden="true" />
+                        <span className="truncate">{entry.voiceLabel}</span>
+                      </p>
+                    )}
                     <button
                       type="button"
                       data-testid={`ifp-download-library-${entry.id}`}
                       disabled={libraryBusyId === entry.id}
                       onClick={() => void handleDownloadLibraryOnIfp(entry)}
-                      className="mt-2.5 inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-[#1D4ED8] px-3 text-xs font-bold text-white hover:bg-[#1E40AF] disabled:opacity-60"
+                      className="mt-2 inline-flex min-h-[40px] w-full items-center justify-center gap-1.5 rounded-xl border border-[#93B4FA] bg-[#EEF3FF] px-3 text-xs font-bold text-[#1B4FD8] hover:bg-[#E0E9FF] disabled:opacity-60"
                     >
-                      <CloudDownload className="h-4 w-4" aria-hidden="true" />
+                      <CloudDownload className="h-3.5 w-3.5" aria-hidden="true" />
                       <span>
                         {libraryBusyId === entry.id
-                          ? 'Mengunduh ke IFP...'
-                          : 'Unduh & Pakai di IFP (Offline)'}
+                          ? 'Menyimpan...'
+                          : 'Simpan & Pakai Materi Ini'}
                       </span>
                     </button>
                   </div>
@@ -512,46 +645,54 @@ export const IFPGameHub: React.FC<IFPGameHubProps> = ({
 
                 {cachedLibraryPacks.length === 0 &&
                   downloadableLibraryEntries.length === 0 && (
-                    <p className="rounded-xl border border-dashed border-[#CBD5E1] p-4 text-center text-xs font-semibold text-[#475569]">
+                    <p className="rounded-xl border border-dashed border-[#DFDCD4] p-4 text-center text-xs font-semibold text-[#5F6A7B]">
                       {isOnline
-                        ? 'Tidak ada paket Perpustakaan Bersama yang cocok dengan filter ini.'
-                        : 'Belum ada paket Perpustakaan Bersama yang terunduh di perangkat ini.'}
+                        ? 'Tidak ada materi Perpustakaan yang cocok dengan filter ini.'
+                        : 'Belum ada materi Perpustakaan yang tersimpan di perangkat ini.'}
                     </p>
                   )}
               </div>
             )}
           </section>
 
-          {/* Right: Registry-Driven Game Hub */}
-          <section className="flex min-h-0 flex-col rounded-2xl border border-[#CBD5E1] bg-white p-4 lg:col-span-7">
-            <div className="flex shrink-0 items-center justify-between border-b border-[#E2E8F0] pb-3">
-              <div>
-                <h2 className="text-base font-extrabold text-[#0B1324] md:text-lg">
-                  Pilihan Permainan Kelas ({resolvedPluginCards.length})
-                </h2>
-                <p className="text-xs text-[#475569]">
-                  {activePack
-                    ? `Kecocokan otomatis untuk paket: ${activePack.title} (${PHASE_LABELS[activePack.phase]})`
-                    : 'Menampilkan seluruh permainan kelas yang siap dimainkan.'}
-                </p>
+          {/* STEP 2 (Right): Pilih Permainan & Mulai Main */}
+          <section
+            aria-label="Langkah 2: Pilih Permainan"
+            className="flex min-h-0 flex-col rounded-2xl border border-[#DFDCD4] bg-white p-3.5 sm:p-4 md:col-span-7"
+          >
+            <div className="shrink-0 border-b border-[#EFECE6] pb-3">
+              <div className="flex items-center gap-2.5">
+                <span
+                  aria-hidden="true"
+                  className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#1B4FD8] font-display text-xs font-extrabold text-white"
+                >
+                  2
+                </span>
+                <div className="min-w-0 flex-1">
+                  <h2 className="font-display truncate text-base font-extrabold text-[#151B26]">
+                    Pilih Permainan
+                  </h2>
+                  <p className="truncate text-xs font-medium text-[#5F6A7B]">
+                    {activePack
+                      ? `Materi aktif: ${cleanPackTitle(activePack.title)} · ${FRIENDLY_PHASE_LABEL[activePack.phase]} · ${activePack.itemCount} soal`
+                      : 'Pilih salah satu permainan untuk mulai belajar bersama siswa.'}
+                  </p>
+                </div>
               </div>
             </div>
 
-            <div className="mt-3 flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto pr-1">
+            <div className="mt-3 flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto pr-0.5">
               {resolvedPluginCards.length === 0 ? (
-                <div className="flex flex-1 flex-col items-center justify-center rounded-xl border border-dashed border-[#CBD5E1] p-6 text-center">
-                  <p className="text-base font-bold text-[#0B1324]">
-                    Tidak ada modul yang cocok dengan filter saat ini.
+                <div className="flex flex-1 flex-col items-center justify-center rounded-xl border border-dashed border-[#DFDCD4] p-6 text-center">
+                  <p className="text-sm font-bold text-[#151B26]">
+                    Belum ada permainan yang cocok dengan filter saat ini.
                   </p>
                   <button
                     type="button"
-                    onClick={() => {
-                      setPhaseFilter('ALL');
-                      setTypeFilter('ALL');
-                    }}
-                    className="mt-3 min-h-[48px] rounded-xl bg-[#0B1324] px-4 py-2 text-sm font-bold text-white"
+                    onClick={handleResetFilters}
+                    className="mt-3 min-h-[44px] rounded-xl bg-[#151B26] px-4 py-2 text-xs font-bold text-white"
                   >
-                    Tampilkan Semua Modul
+                    Tampilkan Semua Permainan
                   </button>
                 </div>
               ) : (
@@ -567,121 +708,116 @@ export const IFPGameHub: React.FC<IFPGameHubProps> = ({
                       <article
                         key={plugin.id}
                         data-testid={`plugin-card-${plugin.id}`}
-                        className={`flex flex-col justify-between gap-4 rounded-2xl border-2 p-5 transition-colors ${
+                        className={`flex flex-col justify-between gap-3.5 rounded-2xl border-2 p-4 transition-colors ${
                           resolved.status === 'coming_soon'
-                            ? 'border-[#FDE68A] bg-[#FEF7E6]/50'
+                            ? 'border-[#FDE68A] bg-[#FEF7E6]/45'
                             : resolved.isTierLocked
-                              ? 'border-[#D2DAE4] bg-[#F8FAFC]'
+                              ? 'border-[#DFDCD4] bg-[#FAF9F6]'
                               : compatible
                                 ? 'border-[#C7D7FE] bg-white hover:border-[#1B4FD8]'
-                                : 'border-[#E2E8F0] bg-[#F8FAFC]'
+                                : 'border-[#EAE7DF] bg-[#FAF9F6]'
                         }`}
                       >
-                        <div>
-                          <div className="flex flex-wrap items-center justify-between gap-2">
-                            <p className="text-xs font-bold text-[#5F6A7B]">
-                              Fase {resolved.supportedPhases.join(', ')} ·{' '}
-                              {plugin.supportedQuestionTypes.length} tipe soal ·{' '}
-                              Minimal {TIER_LABELS[resolved.minTier]}
-                            </p>
-
-                            {resolved.status === 'coming_soon' ? (
-                              <span
-                                data-testid={`plugin-coming-soon-${plugin.id}`}
-                                className="flex items-center gap-1.5 text-xs font-extrabold text-[#B45309]"
-                              >
-                                <Clock className="h-4 w-4 shrink-0" aria-hidden="true" />
-                                <span>Segera Hadir</span>
+                        <div className="flex items-start gap-3.5">
+                          {resolved.iconType === 'svg' && svgIcon ? (
+                            <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl border border-[#E5E2DA] bg-[#FAF9F6] p-2">
+                              <img
+                                src={svgIcon.svgPath}
+                                alt=""
+                                aria-hidden="true"
+                                className="h-full w-full object-contain"
+                              />
+                            </div>
+                          ) : resolved.iconType === 'url' &&
+                            resolved.iconValue &&
+                            isOnline ? (
+                            <div className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-[#E5E2DA] bg-[#FAF9F6] p-1.5">
+                              <img
+                                src={resolved.iconValue}
+                                alt=""
+                                aria-hidden="true"
+                                referrerPolicy="no-referrer"
+                                className="h-full w-full object-contain"
+                              />
+                            </div>
+                          ) : (
+                            <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl border border-[#E5E2DA] bg-[#EEF3FF] text-2xl">
+                              <span aria-hidden="true">
+                                {resolved.iconValue || '🎯'}
                               </span>
-                            ) : resolved.isTierLocked ? (
-                              <span
-                                data-testid={`plugin-locked-${plugin.id}`}
-                                className="flex items-center gap-1.5 text-xs font-extrabold text-[#B45309]"
-                              >
-                                <Lock className="h-4 w-4 shrink-0" aria-hidden="true" />
-                                <span>
-                                  Terkunci (Upgrade ke{' '}
-                                  {TIER_LABELS[resolved.minTier]})
-                                </span>
-                              </span>
-                            ) : (
-                              <span
-                                className={`flex items-center gap-1.5 text-xs font-extrabold ${
-                                  compatible
-                                    ? 'text-[#0F766E]'
-                                    : 'text-[#B91C1C]'
-                                }`}
-                              >
-                                {compatible ? (
-                                  <CheckCircle2
-                                    className="h-4 w-4 shrink-0"
-                                    aria-hidden="true"
-                                  />
-                                ) : (
-                                  <XCircle
-                                    className="h-4 w-4 shrink-0"
-                                    aria-hidden="true"
-                                  />
-                                )}
-                                <span>
-                                  {compatible
-                                    ? 'Cocok & Siap Dimainkan'
-                                    : 'Tidak Cocok'}
-                                </span>
-                              </span>
-                            )}
-                          </div>
+                            </div>
+                          )}
 
-                          <div className="mt-3 flex items-start gap-4">
-                            {resolved.iconType === 'svg' && svgIcon ? (
-                              <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl border border-[#D2DAE4] bg-[#F8FAFC] p-2.5">
-                                <img
-                                  src={svgIcon.svgPath}
-                                  alt=""
-                                  aria-hidden="true"
-                                  className="h-full w-full object-contain"
-                                />
-                              </div>
-                            ) : resolved.iconType === 'url' &&
-                              resolved.iconValue &&
-                              isOnline ? (
-                              <div className="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-[#D2DAE4] bg-[#F8FAFC] p-1.5">
-                                <img
-                                  src={resolved.iconValue}
-                                  alt=""
-                                  aria-hidden="true"
-                                  referrerPolicy="no-referrer"
-                                  className="h-full w-full object-contain"
-                                />
-                              </div>
-                            ) : (
-                              <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl border border-[#D2DAE4] bg-[#EEF3FF] text-3xl">
-                                <span aria-hidden="true">
-                                  {resolved.iconValue || '🎯'}
-                                </span>
-                              </div>
-                            )}
-
-                            <div className="min-w-0 flex-1">
-                              <h3 className="font-display text-xl font-extrabold text-[#151B26] md:text-2xl">
+                          <div className="min-w-0 flex-1">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <h3 className="font-display text-lg font-extrabold text-[#151B26] sm:text-xl">
                                 {resolved.title}
                               </h3>
-                              <p className="mt-1 text-sm leading-relaxed text-[#3D4756]">
-                                {resolved.description}
-                              </p>
-                              <p className="mt-1.5 text-xs font-semibold text-[#5F6A7B]">
+
+                              {resolved.status === 'coming_soon' ? (
+                                <span
+                                  data-testid={`plugin-coming-soon-${plugin.id}`}
+                                  className="inline-flex items-center gap-1 text-xs font-bold text-[#B45309]"
+                                >
+                                  <Clock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                                  <span>Segera Hadir</span>
+                                </span>
+                              ) : resolved.isTierLocked ? (
+                                <span
+                                  data-testid={`plugin-locked-${plugin.id}`}
+                                  className="inline-flex items-center gap-1 text-xs font-bold text-[#B45309]"
+                                >
+                                  <Lock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                                  <span>Paket {TIER_LABELS[resolved.minTier]}</span>
+                                </span>
+                              ) : (
+                                <span
+                                  className={`inline-flex items-center gap-1 text-xs font-bold ${
+                                    compatible
+                                      ? 'text-[#0F766E]'
+                                      : 'text-[#B91C1C]'
+                                  }`}
+                                >
+                                  {compatible ? (
+                                    <CheckCircle2
+                                      className="h-3.5 w-3.5 shrink-0"
+                                      aria-hidden="true"
+                                    />
+                                  ) : (
+                                    <XCircle
+                                      className="h-3.5 w-3.5 shrink-0"
+                                      aria-hidden="true"
+                                    />
+                                  )}
+                                  <span>
+                                    {compatible
+                                      ? 'Siap Dimainkan'
+                                      : 'Belum Cocok'}
+                                  </span>
+                                </span>
+                              )}
+                            </div>
+
+                            <p className="mt-1 text-sm leading-snug text-[#475569]">
+                              {resolved.description}
+                            </p>
+
+                            {(!compatible ||
+                              resolved.status === 'coming_soon' ||
+                              resolved.isTierLocked) && (
+                              <p className="mt-1.5 text-xs font-medium text-[#64748B]">
                                 {resolved.status === 'coming_soon'
-                                  ? 'Modul sedang disiapkan dan akan segera tersedia untuk kelas Anda.'
+                                  ? 'Permainan ini sedang disiapkan dan akan segera hadir.'
                                   : resolved.isTierLocked
-                                    ? `Memerlukan paket ${TIER_LABELS[resolved.minTier]} (paket Anda saat ini: ${TIER_LABELS[userTier]}).`
+                                    ? `Tersedia di paket ${TIER_LABELS[resolved.minTier]} (paket Anda: ${TIER_LABELS[userTier]}).`
                                     : reason}
                               </p>
-                            </div>
+                            )}
                           </div>
                         </div>
 
-                        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#E2E8F0] pt-4">
-                          <span className="truncate text-xs font-semibold text-[#5F6A7B]">
+                        <div className="flex flex-wrap items-center justify-between gap-2.5 border-t border-[#EFECE6] pt-3">
+                          <span className="truncate text-xs font-medium text-[#5F6A7B]">
                             Siap dipakai tanpa internet
                           </span>
 
@@ -693,7 +829,7 @@ export const IFPGameHub: React.FC<IFPGameHubProps> = ({
                                   target="_blank"
                                   rel="noopener noreferrer"
                                   data-testid={`upgrade-plugin-${plugin.id}`}
-                                  className="sdp-pressable inline-flex min-h-[54px] items-center justify-center gap-2 rounded-xl bg-[#0F1B2D] px-5 text-sm font-extrabold text-white hover:bg-[#1E293B] whitespace-nowrap"
+                                  className="sdp-pressable inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl bg-[#151B26] px-4 text-sm font-bold text-white hover:bg-[#1E293B] whitespace-nowrap"
                                 >
                                   <Lock
                                     className="h-4 w-4 shrink-0"
@@ -708,11 +844,10 @@ export const IFPGameHub: React.FC<IFPGameHubProps> = ({
                                   />
                                 </a>
                               ) : (
-                                <span className="inline-flex min-h-[52px] items-center gap-2 rounded-xl border border-[#FDE68A] bg-[#FEF7E6] px-4 text-xs font-extrabold text-[#92400E]">
-                                  <Lock className="h-4 w-4 shrink-0" aria-hidden="true" />
+                                <span className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-[#FDE68A] bg-[#FEF7E6] px-3.5 text-xs font-bold text-[#92400E]">
+                                  <Lock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                                   <span>
-                                    Terkunci · Aktifkan Lisensi{' '}
-                                    {TIER_LABELS[resolved.minTier]} di Ruang Guru
+                                    Aktifkan Paket {TIER_LABELS[resolved.minTier]} di Ruang Guru
                                   </span>
                                 </span>
                               )}
@@ -723,18 +858,18 @@ export const IFPGameHub: React.FC<IFPGameHubProps> = ({
                               data-testid={`launch-plugin-${plugin.id}`}
                               disabled={!canLaunchNow}
                               onClick={() => onLaunchPlugin(plugin)}
-                              className={`sdp-pressable inline-flex items-center justify-center gap-2.5 rounded-2xl px-6 text-base font-extrabold whitespace-nowrap ${
-                                childTouchZone ? 'min-h-[68px]' : 'min-h-[56px]'
+                              className={`sdp-pressable inline-flex items-center justify-center gap-2 rounded-xl px-6 text-sm font-extrabold transition-colors whitespace-nowrap sm:text-base ${
+                                childTouchZone ? 'min-h-[64px]' : 'min-h-[52px]'
                               } ${
                                 canLaunchNow
-                                  ? 'bg-[#1B4FD8] text-white hover:bg-[#163FB0]'
-                                  : 'cursor-not-allowed bg-[#CBD5E1] text-[#64748B]'
+                                  ? 'bg-[#1B4FD8] text-white shadow-xs hover:bg-[#163FB0]'
+                                  : 'cursor-not-allowed bg-[#E2E8F0] text-[#64748B]'
                               }`}
                             >
                               {resolved.status === 'coming_soon' ? (
                                 <>
                                   <Clock
-                                    className="h-5 w-5 shrink-0"
+                                    className="h-4 w-4 shrink-0"
                                     aria-hidden="true"
                                   />
                                   <span>Segera Hadir</span>
@@ -742,10 +877,10 @@ export const IFPGameHub: React.FC<IFPGameHubProps> = ({
                               ) : (
                                 <>
                                   <Play
-                                    className="h-5 w-5 shrink-0"
+                                    className="h-4 w-4 shrink-0 fill-current"
                                     aria-hidden="true"
                                   />
-                                  <span>Mulai Bermain</span>
+                                  <span>Mulai Main</span>
                                 </>
                               )}
                             </button>
@@ -756,12 +891,6 @@ export const IFPGameHub: React.FC<IFPGameHubProps> = ({
                   },
                 )
               )}
-
-              {/* Warm teacher-friendly roadmap note */}
-              <div className="rounded-xl border border-dashed border-[#D2DAE4] bg-[#F8FAFC] px-4 py-3 text-xs leading-relaxed text-[#5F6A7B]">
-                Permainan belajar baru untuk semua kelas dan fase akan terus
-                hadir secara bertahap dan langsung cocok dengan bank soal Anda.
-              </div>
             </div>
           </section>
         </div>

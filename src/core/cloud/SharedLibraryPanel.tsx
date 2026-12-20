@@ -1,16 +1,20 @@
-import React, {useCallback, useEffect, useMemo, useState} from 'react';
+import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {
   CheckCircle2,
+  ChevronRight,
   CloudDownload,
   CopyPlus,
   Mic,
   MonitorPlay,
   RefreshCw,
+  Search,
   ShieldCheck,
   Sparkles,
   WifiOff,
 } from 'lucide-react';
+import type {InspectorState} from '../../shell/InspectorPanel';
 import {
+  PHASE_LABELS,
   QUESTION_TYPES,
   QUESTION_TYPE_LABELS,
   type EducationPhase,
@@ -31,6 +35,23 @@ interface SharedLibraryPanelProps {
   onPacksMutated: () => Promise<void>;
   onCopiedToBankSoal: (copiedPack: QuestionPackRecord) => void;
   onEnterTeachingMode: (packId: string) => void;
+  onInspect?: (inspector: InspectorState | null, openPanel?: boolean) => void;
+}
+
+interface DisplayedLibraryEntry {
+  id: string;
+  title: string;
+  level: QuestionPackRecord['level'];
+  phase: EducationPhase;
+  kelas: string;
+  subject: string;
+  visibility: 'official' | 'community_curated';
+  authorLabel: string;
+  voiceLabel: string;
+  supportedTypes: QuestionType[];
+  itemCount: number;
+  isDownloaded: boolean;
+  catalogEntry?: SharedLibraryCatalogEntry;
 }
 
 const PHASE_FILTERS: Array<EducationPhase | 'ALL'> = [
@@ -50,14 +71,14 @@ export const SharedLibraryPanel: React.FC<SharedLibraryPanelProps> = ({
   onPacksMutated,
   onCopiedToBankSoal,
   onEnterTeachingMode,
+  onInspect,
 }) => {
   const [catalog, setCatalog] = useState<SharedLibraryCatalogEntry[]>([]);
   const [loading, setLoading] = useState(true);
   const [offlineNotice, setOfflineNotice] = useState<string | null>(null);
-  const [catalogSource, setCatalogSource] = useState<
-    'supabase_live' | 'offline_cache' | 'preview_catalog'
-  >('preview_catalog');
+  const [selectedId, setSelectedId] = useState<string | null>(null);
 
+  const [searchQuery, setSearchQuery] = useState('');
   const [phaseFilter, setPhaseFilter] = useState<EducationPhase | 'ALL'>('ALL');
   const [subjectFilter, setSubjectFilter] = useState<string>('ALL');
   const [typeFilter, setTypeFilter] = useState<QuestionType | 'ALL'>('ALL');
@@ -81,7 +102,6 @@ export const SharedLibraryPanel: React.FC<SharedLibraryPanelProps> = ({
     setLoading(true);
     const res = await fetchSharedLibraryCatalog({isOnline});
     setCatalog(res.entries);
-    setCatalogSource(res.source);
     setOfflineNotice(res.offlineNotice);
     setLoading(false);
   }, [isOnline]);
@@ -90,28 +110,10 @@ export const SharedLibraryPanel: React.FC<SharedLibraryPanelProps> = ({
     void loadCatalog();
   }, [loadCatalog]);
 
-  // Merge offline cached packs with online catalog so downloaded packs are ALWAYS visible offline!
-  const displayedEntries = useMemo(() => {
-    const byId = new Map<
-      string,
-      {
-        id: string;
-        title: string;
-        level: QuestionPackRecord['level'];
-        phase: EducationPhase;
-        kelas: string;
-        subject: string;
-        visibility: 'official' | 'community_curated';
-        authorLabel: string;
-        voiceLabel: string;
-        supportedTypes: QuestionType[];
-        itemCount: number;
-        isDownloaded: boolean;
-        catalogEntry?: SharedLibraryCatalogEntry;
-      }
-    >();
+  // Merge offline cached packs with online catalog so downloaded packs remain visible offline
+  const displayedEntries = useMemo<DisplayedLibraryEntry[]>(() => {
+    const byId = new Map<string, DisplayedLibraryEntry>();
 
-    // First include all already-downloaded library packs from IndexedDB (always playable offline)
     for (const cached of cachedLibraryMap.values()) {
       byId.set(cached.id, {
         id: cached.id,
@@ -123,14 +125,13 @@ export const SharedLibraryPanel: React.FC<SharedLibraryPanelProps> = ({
         visibility:
           cached.visibility === 'official' ? 'official' : 'community_curated',
         authorLabel: cached.authorLabel || 'Tim SapaDidik',
-        voiceLabel: cached.voiceLabel || 'Audio Bawaan / TTS',
+        voiceLabel: cached.voiceLabel || 'Suara Bawaan',
         supportedTypes: cached.supportedTypes,
         itemCount: cached.itemCount,
         isDownloaded: true,
       });
     }
 
-    // When online, overlay full online catalog entries
     if (isOnline) {
       for (const entry of catalog) {
         byId.set(entry.id, {
@@ -163,6 +164,7 @@ export const SharedLibraryPanel: React.FC<SharedLibraryPanelProps> = ({
   }, [displayedEntries]);
 
   const filteredEntries = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
     return displayedEntries.filter((entry) => {
       if (phaseFilter !== 'ALL' && entry.phase !== phaseFilter) return false;
       if (subjectFilter !== 'ALL' && entry.subject.trim() !== subjectFilter) {
@@ -174,105 +176,243 @@ export const SharedLibraryPanel: React.FC<SharedLibraryPanelProps> = ({
       ) {
         return false;
       }
+      if (q) {
+        const hay = `${entry.title} ${entry.subject} ${entry.authorLabel} ${entry.voiceLabel}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
       return true;
     });
-  }, [displayedEntries, phaseFilter, subjectFilter, typeFilter]);
+  }, [displayedEntries, phaseFilter, subjectFilter, typeFilter, searchQuery]);
 
-  const handleDownloadOffline = async (entry: SharedLibraryCatalogEntry) => {
-    setBusyPackId(entry.id);
-    setFeedback(null);
-    try {
-      const res = await downloadSharedLibraryPackForOffline(entry);
-      await onPacksMutated();
-      setFeedback({
-        type: 'info',
-        text: `Paket "${res.pack.title}" (${entry.voiceLabel}) berhasil diunduh ke perangkat${res.audioDownloaded > 0 ? ` beserta ${res.audioDownloaded} audio` : ''} dan siap dimainkan 100% offline di IFP.`,
-      });
-    } catch (err) {
-      setFeedback({
-        type: 'error',
-        text:
-          err instanceof Error
-            ? err.message
-            : 'Gagal mengunduh paket dari Perpustakaan Bersama.',
-      });
-    } finally {
-      setBusyPackId(null);
-    }
-  };
+  const selectedEntry = useMemo(
+    () => displayedEntries.find((e) => e.id === selectedId) ?? null,
+    [displayedEntries, selectedId],
+  );
 
-  const handleCopyToMyBank = async (
-    packId: string,
-    catalogEntry?: SharedLibraryCatalogEntry,
-  ) => {
-    setBusyPackId(packId);
-    setFeedback(null);
-    try {
-      const copied = await copySharedLibraryEntryToMyBankSoal({
-        entry: catalogEntry,
-        cachedPackId: cachedLibraryMap.has(packId) ? packId : undefined,
-        teacherAuthorLabel,
-      });
-      await onPacksMutated();
-      onCopiedToBankSoal(copied);
-    } catch (err) {
-      setFeedback({
-        type: 'error',
-        text:
-          err instanceof Error
-            ? err.message
-            : 'Gagal menyalin paket ke Bank Soal Saya.',
-      });
-    } finally {
-      setBusyPackId(null);
-    }
+  const onPacksMutatedRef = useRef(onPacksMutated);
+  onPacksMutatedRef.current = onPacksMutated;
+  const onCopiedRef = useRef(onCopiedToBankSoal);
+  onCopiedRef.current = onCopiedToBankSoal;
+  const onEnterTeachingRef = useRef(onEnterTeachingMode);
+  onEnterTeachingRef.current = onEnterTeachingMode;
+  const onInspectRef = useRef(onInspect);
+  onInspectRef.current = onInspect;
+
+  const handleDownloadOffline = useCallback(
+    async (entry: SharedLibraryCatalogEntry) => {
+      setBusyPackId(entry.id);
+      setFeedback(null);
+      try {
+        const res = await downloadSharedLibraryPackForOffline(entry);
+        await onPacksMutatedRef.current();
+        setFeedback({
+          type: 'info',
+          text: `"${res.pack.title}" berhasil diunduh dan siap dipakai tanpa internet.`,
+        });
+      } catch (err) {
+        setFeedback({
+          type: 'error',
+          text:
+            err instanceof Error
+              ? err.message
+              : 'Gagal mengunduh paket soal.',
+        });
+      } finally {
+        setBusyPackId(null);
+      }
+    },
+    [],
+  );
+
+  const handleCopyToMyBank = useCallback(
+    async (packId: string, catalogEntry?: SharedLibraryCatalogEntry) => {
+      setBusyPackId(packId);
+      setFeedback(null);
+      try {
+        const copied = await copySharedLibraryEntryToMyBankSoal({
+          entry: catalogEntry,
+          cachedPackId: cachedLibraryMap.has(packId) ? packId : undefined,
+          teacherAuthorLabel,
+        });
+        await onPacksMutatedRef.current();
+        onCopiedRef.current(copied);
+      } catch (err) {
+        setFeedback({
+          type: 'error',
+          text:
+            err instanceof Error
+              ? err.message
+              : 'Gagal menyalin paket ke Bank Soal.',
+        });
+      } finally {
+        setBusyPackId(null);
+      }
+    },
+    [cachedLibraryMap, teacherAuthorLabel],
+  );
+
+  const buildEntryInspector = useCallback(
+    (entry: DisplayedLibraryEntry): InspectorState => {
+      const isOfficial = entry.visibility === 'official';
+      const busy = busyPackId === entry.id;
+
+      return {
+        title: entry.title,
+        subtitle: `${entry.level} · Fase ${entry.phase} · ${entry.subject}`,
+        content: (
+          <div className="space-y-4" data-testid={`library-inspector-${entry.id}`}>
+            {/* Primary Action */}
+            {entry.isDownloaded ? (
+              <button
+                type="button"
+                data-testid={`library-open-ifp-${entry.id}`}
+                onClick={() => onEnterTeachingRef.current(entry.id)}
+                className="sdp-pressable flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-[#0F766E] px-4 text-sm font-extrabold text-white hover:bg-[#115E59]"
+              >
+                <MonitorPlay className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span>Tampilkan di Layar Kelas</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                data-testid={`library-download-${entry.id}`}
+                disabled={busy || !isOnline || !entry.catalogEntry}
+                onClick={() =>
+                  entry.catalogEntry &&
+                  void handleDownloadOffline(entry.catalogEntry)
+                }
+                className="sdp-pressable flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-[#1B4FD8] px-4 text-sm font-extrabold text-white hover:bg-[#163FB0] disabled:opacity-60"
+              >
+                <CloudDownload
+                  className="h-4 w-4 shrink-0"
+                  aria-hidden="true"
+                />
+                <span>
+                  {busy ? 'Mengunduh...' : 'Unduh untuk Tanpa Internet'}
+                </span>
+              </button>
+            )}
+
+            <button
+              type="button"
+              data-testid={`library-copy-${entry.id}`}
+              disabled={busy}
+              onClick={() =>
+                void handleCopyToMyBank(entry.id, entry.catalogEntry)
+              }
+              className="sdp-pressable flex min-h-[42px] w-full items-center justify-center gap-2 rounded-xl border border-[#DFDCD4] bg-white px-4 text-xs font-bold text-[#151B26] hover:bg-[#F9F8F5] disabled:opacity-60"
+            >
+              <CopyPlus
+                className="h-4 w-4 shrink-0 text-[#1B4FD8]"
+                aria-hidden="true"
+              />
+              <span>Salin ke Bank Soal</span>
+            </button>
+
+            {/* Clean Metadata Grid */}
+            <dl className="divide-y divide-[#EFECE6] rounded-xl border border-[#DFDCD4] bg-[#F9F8F5] text-xs">
+              <div className="flex items-center justify-between gap-3 px-3.5 py-2.5">
+                <dt className="text-[#5F6A7B]">Sumber</dt>
+                <dd
+                  className={`inline-flex items-center gap-1 font-bold ${
+                    isOfficial ? 'text-[#1B4FD8]' : 'text-[#0F766E]'
+                  }`}
+                >
+                  {isOfficial ? (
+                    <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
+                  ) : (
+                    <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+                  )}
+                  <span>{isOfficial ? 'Resmi' : 'Kurasi Guru'}</span>
+                </dd>
+              </div>
+              <div className="flex items-center justify-between gap-3 px-3.5 py-2.5">
+                <dt className="text-[#5F6A7B]">Jumlah Soal</dt>
+                <dd className="font-bold text-[#151B26] tabular-nums">
+                  {entry.itemCount} butir
+                </dd>
+              </div>
+              <div className="flex items-center justify-between gap-3 px-3.5 py-2.5">
+                <dt className="text-[#5F6A7B]">Jenjang &amp; Fase</dt>
+                <dd className="text-right font-bold text-[#151B26]">
+                  {entry.level} · {PHASE_LABELS[entry.phase]}
+                </dd>
+              </div>
+              <div className="flex items-center justify-between gap-3 px-3.5 py-2.5">
+                <dt className="text-[#5F6A7B]">Penyusun</dt>
+                <dd className="text-right font-bold text-[#151B26]">
+                  {entry.authorLabel}
+                </dd>
+              </div>
+              <div className="flex items-center justify-between gap-3 px-3.5 py-2.5">
+                <dt className="text-[#5F6A7B]">Pengisi Suara</dt>
+                <dd className="flex min-w-0 items-center justify-end gap-1 font-bold text-[#1B4FD8]">
+                  <Mic className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  <span className="truncate">{entry.voiceLabel}</span>
+                </dd>
+              </div>
+              <div className="flex items-center justify-between gap-3 px-3.5 py-2.5">
+                <dt className="text-[#5F6A7B]">Status Perangkat</dt>
+                <dd
+                  className={`font-bold ${
+                    entry.isDownloaded ? 'text-[#0F766E]' : 'text-[#5F6A7B]'
+                  }`}
+                >
+                  {entry.isDownloaded ? 'Tersimpan Offline' : 'Belum Diunduh'}
+                </dd>
+              </div>
+            </dl>
+
+            <div>
+              <p className="text-xs font-bold text-[#3D4756]">Tipe Soal</p>
+              <p className="mt-1 text-xs leading-relaxed text-[#5F6A7B]">
+                {entry.supportedTypes
+                  .map((t) => QUESTION_TYPE_LABELS[t])
+                  .join(' · ')}
+              </p>
+            </div>
+          </div>
+        ),
+      };
+    },
+    [
+      busyPackId,
+      handleCopyToMyBank,
+      handleDownloadOffline,
+      isOnline,
+    ],
+  );
+
+  // Sync inspector content ONLY when selectedEntry, busyPackId, or isOnline changes
+  useEffect(() => {
+    if (!onInspectRef.current || !selectedEntry) return;
+    onInspectRef.current(buildEntryInspector(selectedEntry), false);
+  }, [selectedEntry, buildEntryInspector]);
+
+  const handleSelectRow = (entry: DisplayedLibraryEntry) => {
+    setSelectedId(entry.id);
+    onInspectRef.current?.(buildEntryInspector(entry), true);
   };
 
   return (
     <div className="space-y-4" data-testid="shared-library-panel">
-      {/* Offline / Source Guidance Banner */}
-      {!isOnline ? (
+      {/* Offline Banner (only when offline) */}
+      {!isOnline && (
         <div
           role="status"
           data-testid="shared-library-offline-banner"
-          className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#FDE68A] bg-[#FFFBEB] px-4 py-3.5 text-xs font-semibold text-[#92400E]"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#FDE68A] bg-[#FEF7E6] px-4 py-3 text-xs font-semibold text-[#92400E]"
         >
-          <div className="flex items-start gap-2.5">
-            <WifiOff className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+          <div className="flex items-center gap-2">
+            <WifiOff className="h-4 w-4 shrink-0" aria-hidden="true" />
             <p>
               {offlineNotice ??
-                'Katalog online Perpustakaan Bersama membutuhkan koneksi internet. Paket yang sudah diunduh di bawah ini tetap dapat dibuka dan dimainkan 100% offline.'}
+                'Menampilkan paket yang sudah diunduh ke perangkat ini.'}
             </p>
           </div>
           <span className="font-bold tabular-nums">
-            {cachedLibraryMap.size} paket terunduh
+            {cachedLibraryMap.size} paket tersimpan
           </span>
-        </div>
-      ) : (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#CBD5E1] bg-white px-4 py-3 text-xs text-[#334155]">
-          <div className="flex items-center gap-2">
-            <ShieldCheck
-              className="h-4 w-4 shrink-0 text-[#1D4ED8]"
-              aria-hidden="true"
-            />
-            <span>
-              {catalogSource === 'supabase_live'
-                ? 'Menampilkan katalog resmi & kurasi komunitas langsung dari server Perpustakaan Bersama.'
-                : 'Menampilkan katalog kurasi Perpustakaan Bersama (pilih versi pengisi suara/Qari sesuai kebutuhan kelas, unduh offline, atau salin ke Bank Soal Anda).'}
-            </span>
-          </div>
-          <button
-            type="button"
-            onClick={() => void loadCatalog()}
-            disabled={loading}
-            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-[#CBD5E1] bg-[#F8FAFC] px-3 text-xs font-bold text-[#0B1324] hover:bg-[#E2E8F0] disabled:opacity-60"
-          >
-            <RefreshCw
-              className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`}
-              aria-hidden="true"
-            />
-            <span>Segarkan Katalog</span>
-          </button>
         </div>
       )}
 
@@ -280,7 +420,7 @@ export const SharedLibraryPanel: React.FC<SharedLibraryPanelProps> = ({
         <div
           role="status"
           data-testid="shared-library-feedback"
-          className={`flex items-center justify-between gap-3 rounded-xl border px-4 py-3 text-xs font-bold ${
+          className={`flex items-center justify-between gap-3 rounded-xl border px-4 py-2.5 text-xs font-bold ${
             feedback.type === 'error'
               ? 'border-[#FECACA] bg-[#FEF2F2] text-[#991B1B]'
               : 'border-[#A7F3D0] bg-[#ECFDF5] text-[#065F46]'
@@ -297,221 +437,314 @@ export const SharedLibraryPanel: React.FC<SharedLibraryPanelProps> = ({
         </div>
       )}
 
-      {/* Filter Bar: Fase + Mapel + Tipe Soal */}
-      <div className="flex flex-col gap-3 rounded-2xl border border-[#CBD5E1] bg-white p-4 lg:flex-row lg:items-center lg:justify-between">
-        <div
-          role="group"
-          aria-label="Filter fase Perpustakaan Bersama"
-          className="flex flex-wrap items-center gap-1 rounded-xl bg-[#E8EEF5] p-1"
-        >
-          {PHASE_FILTERS.map((phase) => {
-            const active = phaseFilter === phase;
-            return (
-              <button
-                key={phase}
-                type="button"
-                onClick={() => setPhaseFilter(phase)}
-                className={`min-h-[40px] rounded-lg px-3 py-1.5 text-xs font-bold transition-colors whitespace-nowrap ${
-                  active
-                    ? 'bg-white text-[#0B1324] shadow-xs'
-                    : 'text-[#475569] hover:text-[#0B1324]'
-                }`}
-              >
-                {phase === 'ALL' ? 'Semua' : `Fase ${phase}`}
-              </button>
-            );
-          })}
-        </div>
+      {/* Compact Data Table Container */}
+      <section className="overflow-hidden rounded-2xl border border-[#DFDCD4] bg-white">
+        {/* Inline Filter Toolbar */}
+        <div className="flex flex-col gap-2.5 border-b border-[#EFECE6] bg-[#F9F8F5] p-3 lg:flex-row lg:items-center lg:justify-between">
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="relative w-full sm:w-56">
+              <Search
+                className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#5F6A7B]"
+                aria-hidden="true"
+              />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Cari judul, mapel, pengisi suara..."
+                aria-label="Cari paket Perpustakaan"
+                className="min-h-[38px] w-full rounded-lg border border-[#DFDCD4] bg-white pl-8 pr-3 text-xs font-medium text-[#151B26] focus:border-[#1B4FD8] focus:outline-none"
+              />
+            </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
-          <select
-            aria-label="Filter mapel Perpustakaan Bersama"
-            value={subjectFilter}
-            onChange={(e) => setSubjectFilter(e.target.value)}
-            className="min-h-[44px] rounded-xl border border-[#CBD5E1] bg-[#F8FAFC] px-3 text-xs font-bold text-[#0B1324]"
-          >
-            <option value="ALL">Semua Mapel</option>
-            {uniqueSubjects.map((subj) => (
-              <option key={subj} value={subj}>
-                {subj}
-              </option>
-            ))}
-          </select>
-
-          <select
-            aria-label="Filter tipe soal Perpustakaan Bersama"
-            value={typeFilter}
-            onChange={(e) =>
-              setTypeFilter(e.target.value as QuestionType | 'ALL')
-            }
-            className="min-h-[44px] rounded-xl border border-[#CBD5E1] bg-[#F8FAFC] px-3 text-xs font-bold text-[#0B1324]"
-          >
-            <option value="ALL">Semua 6 Tipe Soal</option>
-            {QUESTION_TYPES.map((type) => (
-              <option key={type} value={type}>
-                {QUESTION_TYPE_LABELS[type]}
-              </option>
-            ))}
-          </select>
-        </div>
-      </div>
-
-      {/* Catalog Grid */}
-      {loading ? (
-        <div className="rounded-2xl border border-[#CBD5E1] bg-white p-8 text-center text-sm font-semibold text-[#475569]">
-          Memuat katalog Perpustakaan Bersama...
-        </div>
-      ) : filteredEntries.length === 0 ? (
-        <div className="rounded-2xl border border-[#CBD5E1] bg-white p-8 text-center">
-          <p className="text-base font-bold text-[#0B1324]">
-            {!isOnline
-              ? 'Belum ada paket Perpustakaan Bersama yang diunduh di perangkat ini.'
-              : 'Tidak ada paket di Perpustakaan Bersama yang cocok dengan filter ini.'}
-          </p>
-          <p className="mt-1 text-sm text-[#475569]">
-            {!isOnline
-              ? 'Hubungkan ke internet untuk menjelajah dan mengunduh paket resmi atau kurasi guru ke penyimpanan offline.'
-              : 'Coba reset filter Fase, Mapel, atau Tipe Soal untuk melihat seluruh katalog.'}
-          </p>
-          {isOnline && (
-            <button
-              type="button"
-              onClick={() => {
-                setPhaseFilter('ALL');
-                setSubjectFilter('ALL');
-                setTypeFilter('ALL');
-              }}
-              className="mt-4 min-h-[44px] rounded-xl border border-[#CBD5E1] bg-white px-4 py-2 text-xs font-bold text-[#0B1324]"
+            <div
+              role="group"
+              aria-label="Filter fase Perpustakaan"
+              className="flex flex-wrap items-center gap-0.5 rounded-lg border border-[#DFDCD4] bg-white p-0.5"
             >
-              Reset Filter
-            </button>
-          )}
-        </div>
-      ) : (
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-          {filteredEntries.map((entry) => {
-            const isOfficial = entry.visibility === 'official';
-            const busy = busyPackId === entry.id;
-
-            return (
-              <article
-                key={entry.id}
-                data-testid={`library-card-${entry.id}`}
-                className="flex flex-col justify-between rounded-2xl border border-[#CBD5E1] bg-white p-5"
-              >
-                <div>
-                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-bold">
-                    <span className="text-[#475569]">
-                      {entry.level} · Fase {entry.phase}
-                      {entry.kelas ? ` (Kls ${entry.kelas})` : ''} ·{' '}
-                      {entry.subject}
-                    </span>
-                    <span
-                      className={`inline-flex items-center gap-1 ${
-                        isOfficial ? 'text-[#1D4ED8]' : 'text-[#047857]'
-                      }`}
-                    >
-                      {isOfficial ? (
-                        <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
-                      ) : (
-                        <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-                      )}
-                      <span>
-                        {isOfficial ? 'Resmi SapaDidik' : 'Kurasi Komunitas'}
-                      </span>
-                    </span>
-                  </div>
-
-                  <h3 className="mt-2 text-base font-extrabold text-[#0B1324]">
-                    {entry.title}
-                  </h3>
-
-                  {/* Clear Author & Voice/Qari Attribution */}
-                  <div className="mt-3 space-y-1.5 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3.5 py-2.5 text-xs">
-                    <p className="font-semibold text-[#334155]">
-                      Penyusun:{' '}
-                      <span className="font-bold text-[#0B1324]">
-                        {entry.authorLabel}
-                      </span>
-                    </p>
-                    <p className="flex items-center gap-1.5 font-semibold text-[#1D4ED8]">
-                      <Mic className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                      <span>Pengisi Suara: {entry.voiceLabel}</span>
-                    </p>
-                  </div>
-
-                  <p className="mt-2.5 text-xs text-[#475569]">
-                    {entry.itemCount} butir · Tipe:{' '}
-                    {entry.supportedTypes
-                      .map((t) => QUESTION_TYPE_LABELS[t])
-                      .join(' / ')}
-                  </p>
-                </div>
-
-                <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-[#E2E8F0] pt-4">
-                  {entry.isDownloaded ? (
-                    <button
-                      type="button"
-                      data-testid={`library-open-ifp-${entry.id}`}
-                      onClick={() => onEnterTeachingMode(entry.id)}
-                      className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#047857] px-3 text-xs font-bold text-white hover:bg-[#065F46]"
-                    >
-                      <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
-                      <span>Tersimpan Offline · Buka IFP</span>
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      data-testid={`library-download-${entry.id}`}
-                      disabled={busy || !isOnline || !entry.catalogEntry}
-                      onClick={() =>
-                        entry.catalogEntry &&
-                        void handleDownloadOffline(entry.catalogEntry)
-                      }
-                      className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#1D4ED8] px-3 text-xs font-bold text-white hover:bg-[#1E40AF] disabled:opacity-60"
-                    >
-                      <CloudDownload
-                        className="h-4 w-4 shrink-0"
-                        aria-hidden="true"
-                      />
-                      <span>
-                        {busy ? 'Mengunduh...' : 'Unduh untuk Main Offline'}
-                      </span>
-                    </button>
-                  )}
-
+              {PHASE_FILTERS.map((phase) => {
+                const active = phaseFilter === phase;
+                return (
                   <button
+                    key={phase}
                     type="button"
-                    data-testid={`library-copy-${entry.id}`}
-                    disabled={busy}
-                    onClick={() =>
-                      void handleCopyToMyBank(entry.id, entry.catalogEntry)
-                    }
-                    className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-xl border border-[#CBD5E1] bg-white px-3 text-xs font-bold text-[#0B1324] hover:bg-[#F1F5F9] disabled:opacity-60"
+                    onClick={() => setPhaseFilter(phase)}
+                    className={`min-h-[32px] rounded-md px-2 text-[11px] font-bold whitespace-nowrap transition-colors ${
+                      active
+                        ? 'bg-[#1B4FD8] text-white'
+                        : 'text-[#5F6A7B] hover:text-[#151B26]'
+                    }`}
                   >
-                    <CopyPlus
-                      className="h-4 w-4 shrink-0 text-[#1D4ED8]"
+                    {phase === 'ALL' ? 'Semua' : `F.${phase}`}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <select
+              aria-label="Filter mapel Perpustakaan"
+              value={subjectFilter}
+              onChange={(e) => setSubjectFilter(e.target.value)}
+              className="min-h-[38px] max-w-full rounded-lg border border-[#DFDCD4] bg-white px-2.5 text-xs font-semibold text-[#151B26]"
+            >
+              <option value="ALL">Semua Mapel</option>
+              {uniqueSubjects.map((subj) => (
+                <option key={subj} value={subj}>
+                  {subj}
+                </option>
+              ))}
+            </select>
+
+            <select
+              aria-label="Filter tipe soal Perpustakaan"
+              value={typeFilter}
+              onChange={(e) =>
+                setTypeFilter(e.target.value as QuestionType | 'ALL')
+              }
+              className="min-h-[38px] max-w-full rounded-lg border border-[#DFDCD4] bg-white px-2.5 text-xs font-semibold text-[#151B26]"
+            >
+              <option value="ALL">Semua Tipe Soal</option>
+              {QUESTION_TYPES.map((type) => (
+                <option key={type} value={type}>
+                  {QUESTION_TYPE_LABELS[type]}
+                </option>
+              ))}
+            </select>
+
+            {isOnline && (
+              <button
+                type="button"
+                onClick={() => void loadCatalog()}
+                disabled={loading}
+                aria-label="Segarkan katalog Perpustakaan"
+                className="sdp-pressable inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-[#DFDCD4] bg-white px-3 text-xs font-bold text-[#151B26] hover:bg-[#EFECE6] disabled:opacity-60 whitespace-nowrap"
+              >
+                <RefreshCw
+                  className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`}
+                  aria-hidden="true"
+                />
+                <span>Segarkan</span>
+              </button>
+            )}
+          </div>
+        </div>
+
+        {/* Table Body */}
+        {loading ? (
+          <div className="p-8 text-center text-xs font-semibold text-[#5F6A7B]">
+            Memuat katalog Perpustakaan...
+          </div>
+        ) : filteredEntries.length === 0 ? (
+          <div className="p-8 text-center">
+            <p className="font-display text-sm font-extrabold text-[#151B26]">
+              {!isOnline
+                ? 'Belum ada paket Perpustakaan yang diunduh'
+                : 'Tidak ada paket yang cocok dengan filter'}
+            </p>
+            {isOnline && (
+              <button
+                type="button"
+                onClick={() => {
+                  setSearchQuery('');
+                  setPhaseFilter('ALL');
+                  setSubjectFilter('ALL');
+                  setTypeFilter('ALL');
+                }}
+                className="mt-3 min-h-[38px] rounded-xl border border-[#DFDCD4] bg-[#F9F8F5] px-4 text-xs font-bold text-[#151B26] hover:bg-[#EFECE6]"
+              >
+                Reset Filter
+              </button>
+            )}
+          </div>
+        ) : (
+          <>
+            {/* Desktop High-Density Table (sm+) */}
+            <div className="hidden overflow-x-auto sm:block">
+              <table className="w-full border-collapse text-left text-xs">
+                <thead>
+                  <tr className="border-b border-[#EFECE6] bg-[#F9F8F5] text-[11px] font-bold text-[#5F6A7B]">
+                    <th className="px-3.5 py-2.5">Judul Paket &amp; Suara</th>
+                    <th className="px-2.5 py-2.5 whitespace-nowrap">Fase</th>
+                    <th className="px-2.5 py-2.5 text-right whitespace-nowrap">
+                      Soal
+                    </th>
+                    <th className="px-2.5 py-2.5 whitespace-nowrap">Sumber</th>
+                    <th className="px-3.5 py-2.5 text-right whitespace-nowrap">
+                      Aksi
+                    </th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#EFECE6]">
+                  {filteredEntries.map((entry) => {
+                    const isOfficial = entry.visibility === 'official';
+                    const isSelected = selectedId === entry.id;
+                    const busy = busyPackId === entry.id;
+
+                    return (
+                      <tr
+                        key={entry.id}
+                        data-testid={`library-card-${entry.id}`}
+                        onClick={() => handleSelectRow(entry)}
+                        className={`cursor-pointer transition-colors ${
+                          isSelected
+                            ? 'bg-[#EEF3FF]/75'
+                            : 'hover:bg-[#F9F8F5]'
+                        }`}
+                      >
+                        <td className="max-w-[190px] px-3.5 py-2.5 xl:max-w-[270px]">
+                          <p className="truncate font-bold text-[#151B26]">
+                            {entry.title}
+                          </p>
+                          <p className="mt-0.5 flex items-center gap-1 truncate text-[11px] text-[#5F6A7B]">
+                            <span className="shrink-0">{entry.subject}</span>
+                            <span className="shrink-0">·</span>
+                            <Mic
+                              className="h-3 w-3 shrink-0 text-[#1B4FD8]"
+                              aria-hidden="true"
+                            />
+                            <span className="truncate text-[#1B4FD8]">
+                              {entry.voiceLabel}
+                            </span>
+                          </p>
+                        </td>
+                        <td className="px-2.5 py-2.5 font-semibold text-[#3D4756] whitespace-nowrap">
+                          {entry.level} · {entry.phase}
+                        </td>
+                        <td className="px-2.5 py-2.5 text-right font-mono-data font-bold text-[#151B26] tabular-nums whitespace-nowrap">
+                          {entry.itemCount}
+                        </td>
+                        <td className="px-2.5 py-2.5 whitespace-nowrap">
+                          <span
+                            className={`font-semibold ${
+                              isOfficial ? 'text-[#1B4FD8]' : 'text-[#0F766E]'
+                            }`}
+                          >
+                            {isOfficial ? 'Resmi' : 'Kurasi'}
+                          </span>
+                          {entry.isDownloaded && (
+                            <span className="ml-1 inline-flex items-center text-[#0F766E]">
+                              <CheckCircle2
+                                className="h-3 w-3"
+                                aria-hidden="true"
+                              />
+                            </span>
+                          )}
+                        </td>
+                        <td className="px-3.5 py-2.5 text-right whitespace-nowrap">
+                          <div className="inline-flex items-center justify-end gap-1">
+                            {entry.isDownloaded ? (
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  onEnterTeachingMode(entry.id);
+                                }}
+                                className="sdp-pressable inline-flex min-h-[32px] items-center gap-1 rounded-lg border border-[#99F6E4] bg-[#ECFAF8] px-2 text-[11px] font-bold text-[#0F766E] hover:bg-[#0F766E] hover:text-white"
+                              >
+                                <MonitorPlay
+                                  className="h-3.5 w-3.5"
+                                  aria-hidden="true"
+                                />
+                                <span>Tampil</span>
+                              </button>
+                            ) : (
+                              <button
+                                type="button"
+                                disabled={
+                                  busy || !isOnline || !entry.catalogEntry
+                                }
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  if (entry.catalogEntry) {
+                                    void handleDownloadOffline(
+                                      entry.catalogEntry,
+                                    );
+                                  }
+                                }}
+                                className="sdp-pressable inline-flex min-h-[32px] items-center gap-1 rounded-lg border border-[#C7D7FE] bg-[#EEF3FF] px-2 text-[11px] font-bold text-[#1B4FD8] hover:bg-[#1B4FD8] hover:text-white disabled:opacity-50"
+                              >
+                                <CloudDownload
+                                  className="h-3.5 w-3.5"
+                                  aria-hidden="true"
+                                />
+                                <span>{busy ? '...' : 'Unduh'}</span>
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              aria-label={`Detail paket ${entry.title}`}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handleSelectRow(entry);
+                              }}
+                              className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[#DFDCD4] bg-white text-[#5F6A7B] hover:bg-[#EFECE6] hover:text-[#151B26]"
+                            >
+                              <ChevronRight
+                                className="h-4 w-4"
+                                aria-hidden="true"
+                              />
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+
+            {/* Mobile Compact List Rows (< sm, tap opens Slide-up Bottom Sheet Inspector) */}
+            <div className="divide-y divide-[#EFECE6] sm:hidden">
+              {filteredEntries.map((entry) => {
+                const isOfficial = entry.visibility === 'official';
+                const isSelected = selectedId === entry.id;
+                return (
+                  <button
+                    key={entry.id}
+                    type="button"
+                    data-testid={`library-card-mobile-${entry.id}`}
+                    onClick={() => handleSelectRow(entry)}
+                    className={`flex w-full items-center justify-between gap-3 px-4 py-3 text-left transition-colors ${
+                      isSelected ? 'bg-[#EEF3FF]/75' : 'hover:bg-[#F9F8F5]'
+                    }`}
+                  >
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-bold text-[#151B26]">
+                        {entry.title}
+                      </p>
+                      <p className="mt-0.5 truncate text-xs text-[#5F6A7B] tabular-nums">
+                        {entry.level} · Fase {entry.phase} · {entry.subject} ·{' '}
+                        {entry.itemCount} soal
+                      </p>
+                      <p
+                        className={`mt-0.5 text-[11px] font-semibold ${
+                          isOfficial ? 'text-[#1B4FD8]' : 'text-[#0F766E]'
+                        }`}
+                      >
+                        {isOfficial ? 'Resmi' : 'Kurasi Guru'} ·{' '}
+                        {entry.voiceLabel}
+                      </p>
+                    </div>
+                    <ChevronRight
+                      className="h-4 w-4 shrink-0 text-[#5F6A7B]"
                       aria-hidden="true"
                     />
-                    <span>Salin ke Bank Soal Saya</span>
                   </button>
+                );
+              })}
+            </div>
 
-                  {entry.isDownloaded && (
-                    <button
-                      type="button"
-                      onClick={() => onEnterTeachingMode(entry.id)}
-                      aria-label={`Mainkan ${entry.title} di Layar Mengajar`}
-                      className="inline-flex min-h-[44px] items-center justify-center rounded-xl border border-[#CBD5E1] bg-[#F8FAFC] px-3 text-xs font-bold text-[#1D4ED8] hover:bg-[#EFF6FF]"
-                    >
-                      <MonitorPlay className="h-4 w-4" aria-hidden="true" />
-                    </button>
-                  )}
-                </div>
-              </article>
-            );
-          })}
-        </div>
-      )}
+            <div className="flex items-center justify-between border-t border-[#EFECE6] bg-[#F9F8F5] px-4 py-2 text-[11px] font-medium text-[#5F6A7B]">
+              <span className="tabular-nums">
+                {filteredEntries.length} paket tersedia
+              </span>
+              <span>Klik baris untuk detail &amp; unduh</span>
+            </div>
+          </>
+        )}
+      </section>
     </div>
   );
 };

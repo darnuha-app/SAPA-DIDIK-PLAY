@@ -40,7 +40,7 @@ export const IFPTeachingStage: React.FC<IFPTeachingStageProps> = ({
   childTouchZone,
   onToggleChildTouchZone,
   onExitStage,
-  exitLabel = 'Selesai Mengajar & Keluar',
+  exitLabel = 'Keluar',
   companionSpeakerEnabled = false,
   onToggleCompanionSpeaker,
   children,
@@ -48,123 +48,125 @@ export const IFPTeachingStage: React.FC<IFPTeachingStageProps> = ({
   useViewportLock(true);
   const {isFullscreen, feedbackMessage, toggleFullscreen} = useFullscreen();
 
+  const hasCustomSchool =
+    teacherProfile.schoolName !== 'Layar Kelas Siap Dihubungkan' &&
+    teacherProfile.schoolName !== 'Belum Masuk Akun' &&
+    teacherProfile.schoolName.trim().length > 0;
+
+  const badgeLetters = hasCustomSchool
+    ? teacherProfile.schoolName.slice(0, 2).toUpperCase()
+    : 'LK';
+
+  const calmContextLine =
+    stageSubtitle ||
+    (hasCustomSchool
+      ? `${teacherProfile.teacherName} · ${teacherProfile.activeClassName}`
+      : undefined);
+
   return (
     <div
       data-testid="ifp-teaching-stage"
       data-child-zone={childTouchZone ? 'true' : 'false'}
-      className="fixed inset-0 z-30 flex h-dvh w-screen flex-col overflow-hidden bg-[#F2F4F7] text-[#151B26] select-none"
+      className="fixed inset-0 z-30 flex h-dvh w-screen flex-col overflow-hidden bg-[#F7F6F2] text-[#151B26] select-none"
     >
-      {/* Executive Slim Top Stage Header — Positioned in Hard-Reach Zone to maximize central game canvas */}
-      <header className="flex shrink-0 items-center justify-between gap-3 border-b border-[#D2DAE4] bg-white px-4 py-2.5 sm:px-5">
-        {/* Official School & Teacher Identity + Active Stage Title */}
-        <div className="flex min-w-0 flex-1 items-center gap-3">
-          <div className="hidden h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#0F1B2D] font-display text-sm font-extrabold text-white sm:flex">
-            {teacherProfile.schoolName === 'Layar Kelas Siap Dihubungkan' ||
-            teacherProfile.schoolName === 'Belum Masuk Akun'
-              ? 'LK'
-              : teacherProfile.schoolName.slice(0, 2).toUpperCase()}
+      {/* Calm, Clear Top Stage Header — Zero Truncation, Clear Labels for Beginner Teachers */}
+      <header className="flex shrink-0 items-center justify-between gap-3 border-b border-[#DFDCD4] bg-white px-3.5 py-2 sm:px-5">
+        {/* Clean Left Title & Single-Line Calm Context */}
+        <div className="flex min-w-0 flex-1 items-center gap-2.5">
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#0F1B2D] font-display text-xs font-extrabold text-white">
+            {badgeLetters}
           </div>
           <div className="min-w-0 flex-1">
-            <div className="flex min-w-0 items-center gap-1.5 text-xs font-semibold text-[#5F6A7B]">
-              <span className="truncate">{teacherProfile.teacherName}</span>
-              <span aria-hidden="true" className="shrink-0">
-                ·
-              </span>
-              <span className="truncate">{teacherProfile.schoolName}</span>
-              <span aria-hidden="true" className="hidden shrink-0 sm:inline">
-                ·
-              </span>
-              <span className="hidden shrink-0 font-bold text-[#151B26] sm:inline">
-                {teacherProfile.activeClassName}
-              </span>
-            </div>
-            <div className="mt-0.5 flex min-w-0 items-baseline gap-2.5">
-              <h1 className="font-display truncate text-base font-extrabold tracking-tight text-[#151B26] sm:text-lg md:text-xl">
-                {stageTitle}
-              </h1>
-              {stageSubtitle && (
-                <span className="hidden truncate text-xs font-semibold text-[#5F6A7B] 2xl:inline">
-                  {stageSubtitle}
-                </span>
-              )}
-            </div>
+            <h1 className="font-display truncate text-base font-extrabold tracking-tight text-[#151B26] sm:text-lg">
+              {stageTitle}
+            </h1>
+            {calmContextLine && (
+              <p className="hidden truncate text-xs font-medium text-[#5F6A7B] sm:block">
+                {calmContextLine}
+              </p>
+            )}
           </div>
         </div>
 
-        {/* Ergonomic Stage Controls (All >= 48x48px, single-line, rapid-tap safe) */}
-        <div className="flex shrink-0 items-center gap-2">
-          {/* Connectivity State (Icon + Text, never hue-only) */}
+        {/* Calm Neutral Stage Controls (All >= 48px touch target, clearly labeled, never stealing focus from Mulai Main) */}
+        <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+          {/* Quiet Connectivity Indicator */}
           <div
-            className={`hidden items-center gap-1.5 pr-1 text-xs font-bold lg:flex ${
+            className={`hidden items-center gap-1.5 pr-1 text-xs font-semibold xl:flex ${
               isOnline ? 'text-[#0F766E]' : 'text-[#B45309]'
             }`}
           >
             {isOnline ? (
-              <Wifi className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <Wifi className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
             ) : (
-              <WifiOff className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <WifiOff className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
             )}
             <span className="whitespace-nowrap">
-              {isOnline ? 'Terhubung' : 'Tanpa Internet'}
+              {isOnline ? 'Tersambung' : 'Tanpa Internet'}
             </span>
           </div>
 
-          {/* Toggle Zona Jangkauan Bawah Fase A */}
+          {/* Toggle Turunkan Tombol (Zona Anak Kelas 1-2) — Soft neutral tint, never loud primary blue */}
           <button
             type="button"
             data-testid="toggle-child-zone"
             aria-pressed={childTouchZone}
+            title="Turunkan posisi tombol agar mudah dijangkau anak kelas 1–2 SD"
             onClick={onToggleChildTouchZone}
-            className={`sdp-pressable inline-flex min-h-[48px] min-w-[48px] items-center justify-center gap-2 rounded-xl border px-3 py-2 text-xs font-extrabold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1B4FD8] whitespace-nowrap shrink-0 sm:px-3.5 sm:text-sm ${
+            className={`sdp-pressable inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-1.5 rounded-xl border px-2.5 py-2 text-xs font-bold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1B4FD8] whitespace-nowrap shrink-0 sm:min-h-[48px] sm:px-3 ${
               childTouchZone
-                ? 'border-[#1B4FD8] bg-[#1B4FD8] text-white hover:bg-[#163FB0]'
-                : 'border-[#D2DAE4] bg-[#F8FAFC] text-[#151B26] hover:bg-[#E8EEF5]'
+                ? 'border-[#93B4FA] bg-[#EEF3FF] text-[#1B4FD8] hover:bg-[#E0E9FF]'
+                : 'border-[#DFDCD4] bg-white text-[#3D4756] hover:bg-[#F3F1EB]'
             }`}
           >
             <ArrowDownToLine className="h-4 w-4 shrink-0" aria-hidden="true" />
-            <span className="hidden md:inline">
-              {childTouchZone ? 'Zona Anak Fase A: Aktif' : 'Zona Anak Fase A'}
-            </span>
-            <span className="md:hidden">Fase A</span>
+            <span className="hidden sm:inline">Turunkan Tombol</span>
+            <span className="sm:hidden">Rendah</span>
+            {childTouchZone && (
+              <span
+                aria-hidden="true"
+                className="h-2 w-2 shrink-0 rounded-full bg-[#1B4FD8]"
+              />
+            )}
           </button>
 
-          {/* Optional Companion Speaker Mode Toggle (Zero-cost audio trigger to Teacher's HP) */}
+          {/* Optional Companion Speaker Mode Toggle (Labeled clearly for beginners) */}
           {onToggleCompanionSpeaker && (
             <button
               type="button"
               data-testid="toggle-companion-speaker"
               aria-pressed={companionSpeakerEnabled}
+              title="Putar suara soal lewat speaker HP Guru"
               onClick={onToggleCompanionSpeaker}
-              className={`sdp-pressable inline-flex min-h-[48px] min-w-[48px] items-center justify-center gap-2 rounded-xl border px-3 py-2 text-xs font-extrabold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1B4FD8] whitespace-nowrap shrink-0 sm:px-3.5 sm:text-sm ${
+              className={`sdp-pressable inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-1.5 rounded-xl border px-2.5 py-2 text-xs font-bold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1B4FD8] whitespace-nowrap shrink-0 sm:min-h-[48px] sm:px-3 ${
                 companionSpeakerEnabled
-                  ? 'border-[#0F766E] bg-[#0F766E] text-white hover:bg-[#115E59]'
-                  : 'border-[#D2DAE4] bg-[#F8FAFC] text-[#151B26] hover:bg-[#E8EEF5]'
+                  ? 'border-[#99F6E4] bg-[#F0FDFA] text-[#0F766E] hover:bg-[#CCFBF1]'
+                  : 'border-[#DFDCD4] bg-white text-[#3D4756] hover:bg-[#F3F1EB]'
               }`}
             >
               <Smartphone className="h-4 w-4 shrink-0" aria-hidden="true" />
-              <span className="hidden xl:inline">
-                {companionSpeakerEnabled
-                  ? 'Speaker HP Guru: Aktif'
-                  : 'Audio HP Guru'}
+              <span className="hidden md:inline">
+                {companionSpeakerEnabled ? 'Audio HP: Aktif' : 'Audio HP'}
               </span>
             </button>
           )}
 
-          {/* Fullscreen Control */}
+          {/* Fullscreen Control (Labeled clearly on lg+) */}
           <button
             type="button"
             data-testid="toggle-fullscreen"
             aria-label={isFullscreen ? 'Keluar layar penuh' : 'Aktifkan layar penuh'}
+            title={isFullscreen ? 'Keluar dari layar penuh' : 'Perbesar layar penuh'}
             onClick={() => void toggleFullscreen()}
-            className="sdp-pressable inline-flex min-h-[48px] min-w-[48px] items-center justify-center gap-2 rounded-xl border border-[#D2DAE4] bg-white px-3 py-2 text-sm font-bold text-[#151B26] hover:bg-[#E8EEF5] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1B4FD8] whitespace-nowrap shrink-0"
+            className="sdp-pressable inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-1.5 rounded-xl border border-[#DFDCD4] bg-white px-2.5 py-2 text-xs font-bold text-[#3D4756] hover:bg-[#F3F1EB] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1B4FD8] whitespace-nowrap shrink-0 sm:min-h-[48px] sm:px-3"
           >
             {isFullscreen ? (
               <Minimize2 className="h-4 w-4 shrink-0" aria-hidden="true" />
             ) : (
               <Maximize2 className="h-4 w-4 shrink-0" aria-hidden="true" />
             )}
-            <span className="hidden 2xl:inline">
-              {isFullscreen ? 'Keluar Layar Penuh' : 'Layar Penuh'}
+            <span className="hidden lg:inline">
+              {isFullscreen ? 'Normal' : 'Layar Penuh'}
             </span>
           </button>
 
@@ -186,7 +188,7 @@ export const IFPTeachingStage: React.FC<IFPTeachingStageProps> = ({
       )}
 
       {/* Main Classroom Interactive Canvas — maximized space for 20+ future games */}
-      <main className="relative flex min-h-0 flex-1 flex-col overflow-hidden p-3 sm:p-4 md:p-5">
+      <main className="relative flex min-h-0 flex-1 flex-col overflow-hidden p-3 sm:p-4">
         {children}
       </main>
     </div>
