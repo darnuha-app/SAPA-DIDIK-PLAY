@@ -12,12 +12,13 @@ export const IFP_PIN_TTL_MS = 2 * 60 * 1000; // 2 minutes PIN/QR validity
 
 export const LICENSE_CODE_REGEX = /^SPD-[A-Z0-9]{4}-[A-Z0-9]{4}$/;
 
-export type UserRole = 'teacher' | 'root_admin';
+export type UserRole = 'student' | 'general' | 'teacher' | 'root_admin';
 export type ServerLicenseStatus = 'free' | 'active' | 'expired';
 
 export interface SignedLicensePayload {
   user_id: string;
   email?: string | null;
+  username?: string | null;
   teacher_name: string;
   school_name: string;
   active_class_name: string;

@@ -176,6 +176,10 @@ export interface LocalTeacherProfile {
   teacherName: string;
   schoolName: string;
   activeClassName: string;
+  username?: string;
+  hobbies?: string;
+  gradeLevel?: string;
+  cityOrRegion?: string;
 }
 
 export interface DevicePreferences {
@@ -198,6 +202,8 @@ export const CACHE_KEYS = {
   SYNC_QUEUE: 'cloud_sync_queue_v1',
   LIBRARY_CATALOG_CACHE: 'shared_library_catalog_v1',
   REMOTE_CONFIG: 'app_remote_config_v1',
+  GAME_PLAY_STATS: 'game_play_stats_v1',
+  ADMIN_PROMPT_VAULT: 'admin_prompt_vault_v1',
 } as const;
 
 export const DEFAULT_TEACHER_PROFILE: LocalTeacherProfile = {

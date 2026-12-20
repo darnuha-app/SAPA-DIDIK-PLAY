@@ -38,15 +38,49 @@ export const GAME_STATUS_LABELS: Record<GameAvailabilityStatus, string> = {
   maintenance: 'Pemeliharaan (Sembunyi)',
 };
 
+export const EDUCATION_LEVELS = ['paud', 'sd', 'smp', 'sma'] as const;
+
+export type EducationLevel = (typeof EDUCATION_LEVELS)[number];
+
+export const EDUCATION_LEVEL_LABELS: Record<EducationLevel, string> = {
+  paud: 'PAUD',
+  sd: 'SD',
+  smp: 'SMP',
+  sma: 'SMA',
+};
+
+/**
+ * Derives default education levels from Curriculum Merdeka phases (A-C -> SD, D -> SMP, E-F -> SMA).
+ * PAUD is intentionally opt-in via Root Admin override so reading/formula-heavy games do not leak into PAUD.
+ */
+export function deriveDefaultEducationLevels(
+  phases: readonly EducationPhase[],
+): EducationLevel[] {
+  const levels: EducationLevel[] = [];
+  if (phases.includes('A') || phases.includes('B') || phases.includes('C')) {
+    levels.push('sd');
+  }
+  if (phases.includes('D')) {
+    levels.push('smp');
+  }
+  if (phases.includes('E') || phases.includes('F')) {
+    levels.push('sma');
+  }
+  return levels.length > 0 ? levels : ['sd'];
+}
+
 export interface GameCatalogOverride {
   title?: string;
   description?: string;
   iconType?: 'emoji' | 'svg' | 'url';
   iconValue?: string;
   supportedPhases?: EducationPhase[];
+  educationLevels?: EducationLevel[];
   displayOrder?: number;
   status?: GameAvailabilityStatus;
   minTier?: SubscriptionTier;
+  isNew?: boolean;
+  publishedAt?: string;
 }
 
 export interface ResolvedGameCatalogItem {
@@ -56,9 +90,12 @@ export interface ResolvedGameCatalogItem {
   iconType: 'emoji' | 'svg' | 'url';
   iconValue: string;
   supportedPhases: EducationPhase[];
+  educationLevels: EducationLevel[];
   displayOrder: number;
   status: GameAvailabilityStatus;
   minTier: SubscriptionTier;
+  isNew: boolean;
+  publishedAt: string | null;
   isTierLocked: boolean;
   isVisibleToTeacher: boolean;
   canLaunch: boolean;
@@ -171,6 +208,10 @@ export function resolveGameCatalogItem(params: {
     override?.supportedPhases && override.supportedPhases.length > 0
       ? override.supportedPhases
       : plugin.supportedPhases;
+  const educationLevels =
+    override?.educationLevels && override.educationLevels.length > 0
+      ? override.educationLevels
+      : deriveDefaultEducationLevels(supportedPhases);
   const displayOrder =
     typeof override?.displayOrder === 'number' &&
     Number.isFinite(override.displayOrder)
@@ -197,6 +238,12 @@ export function resolveGameCatalogItem(params: {
   const canLaunch =
     status === 'active' && !isTierLocked && isPackCompatible;
 
+  const isNew = Boolean(override?.isNew);
+  const publishedAt =
+    typeof override?.publishedAt === 'string' && override.publishedAt.trim()
+      ? override.publishedAt.trim()
+      : null;
+
   return {
     plugin: {
       ...plugin,
@@ -211,9 +258,12 @@ export function resolveGameCatalogItem(params: {
     iconType,
     iconValue,
     supportedPhases,
+    educationLevels,
     displayOrder,
     status,
     minTier,
+    isNew,
+    publishedAt,
     isTierLocked,
     isVisibleToTeacher,
     canLaunch,

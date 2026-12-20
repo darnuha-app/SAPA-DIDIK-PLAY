@@ -5,20 +5,17 @@ import {
   ChevronRight,
   KeyRound,
   Laptop,
-  LogIn,
   RefreshCw,
   ShieldCheck,
   Smartphone,
   Trash2,
 } from 'lucide-react';
 import type {InspectorState} from '../../shell/InspectorPanel';
+import {AuthFormContent} from './AuthModal';
 import {
   isSupabaseConfigured,
   redeemLicenseCodeViaRpc,
   revokePersonalDeviceViaRpc,
-  signInTeacherWithEmail,
-  signInTeacherWithGoogle,
-  signUpTeacherWithEmail,
   type RegisteredDeviceRecord,
 } from './authService';
 import {
@@ -26,6 +23,11 @@ import {
   type LicenseEvaluation,
   type SignedLicensePayload,
 } from './licenseGrace';
+import {
+  canAccessTeacherWorkspace,
+  extractDisplayIdentifier,
+  getRoleLabel,
+} from './roleLogic';
 import type {AppRemoteConfig} from '../config/remoteConfig';
 import {TIER_LABELS} from '../config/tierLogic';
 import type {LocalTeacherProfile} from '../storage/schema';
@@ -80,18 +82,6 @@ export const TeacherAccountPanel: React.FC<TeacherAccountPanelProps> = ({
   remoteConfig,
   onInspect,
 }) => {
-  // Login / Register state
-  const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
-  const [emailInput, setEmailInput] = useState('');
-  const [passwordInput, setPasswordInput] = useState('');
-  const [regTeacherName, setRegTeacherName] = useState('');
-  const [regSchoolName, setRegSchoolName] = useState('');
-  const [authBusy, setAuthBusy] = useState(false);
-  const [authNotice, setAuthNotice] = useState<{
-    type: 'error' | 'success';
-    text: string;
-  } | null>(null);
-
   // Profile editor state
   const [profileDraft, setProfileDraft] =
     useState<LocalTeacherProfile>(teacherProfile);
@@ -114,54 +104,12 @@ export const TeacherAccountPanel: React.FC<TeacherAccountPanelProps> = ({
     setProfileDraft(teacherProfile);
   }, [teacherProfile]);
 
-  const handleAuthSubmit = async (event: React.FormEvent) => {
-    event.preventDefault();
-    setAuthBusy(true);
-    setAuthNotice(null);
-
-    if (authMode === 'login') {
-      const res = await signInTeacherWithEmail(emailInput, passwordInput);
-      setAuthBusy(false);
-      if (!res.ok) {
-        setAuthNotice({type: 'error', text: res.error ?? 'Gagal masuk.'});
-        return;
-      }
-      setPasswordInput('');
-      setAuthNotice({type: 'success', text: 'Berhasil masuk ke akun guru.'});
-      await onAuthStateChanged();
-    } else {
-      const res = await signUpTeacherWithEmail({
-        email: emailInput,
-        password: passwordInput,
-        teacherName: regTeacherName,
-        schoolName: regSchoolName,
-      });
-      setAuthBusy(false);
-      if (!res.ok) {
-        setAuthNotice({type: 'error', text: res.error ?? 'Gagal mendaftar.'});
-        return;
-      }
-      setPasswordInput('');
-      setAuthNotice({
-        type: 'success',
-        text: res.message ?? 'Akun berhasil dibuat.',
-      });
-      await onAuthStateChanged();
-    }
-  };
-
-  const handleGoogleLogin = async () => {
-    setAuthBusy(true);
-    setAuthNotice(null);
-    const res = await signInTeacherWithGoogle();
-    setAuthBusy(false);
-    if (!res.ok) {
-      setAuthNotice({
-        type: 'error',
-        text: res.error ?? 'Gagal masuk dengan Google.',
-      });
-    }
-  };
+  const activeRole = signedLicense?.role;
+  const isTeacherOrAdmin = canAccessTeacherWorkspace(activeRole ?? 'teacher');
+  const displayIdentifier = extractDisplayIdentifier({
+    username: signedLicense?.username ?? teacherProfile.username,
+    email: authEmail ?? signedLicense?.email,
+  });
 
   const handleProfileSave = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -172,12 +120,25 @@ export const TeacherAccountPanel: React.FC<TeacherAccountPanelProps> = ({
     const schoolName = profileDraft.schoolName.trim();
     const activeClassName = profileDraft.activeClassName.trim() || 'Kelas Umum';
 
-    if (!teacherName || !schoolName) {
-      setProfileError('Nama guru dan nama sekolah wajib diisi.');
+    if (!teacherName) {
+      setProfileError('Nama lengkap wajib diisi.');
       return;
     }
 
-    await onSaveTeacherProfile({teacherName, schoolName, activeClassName});
+    if (isTeacherOrAdmin && !schoolName) {
+      setProfileError('Nama sekolah wajib diisi untuk profil guru.');
+      return;
+    }
+
+    await onSaveTeacherProfile({
+      ...profileDraft,
+      teacherName,
+      schoolName: schoolName || 'Belum Diisi',
+      activeClassName,
+      hobbies: (profileDraft.hobbies ?? '').trim(),
+      gradeLevel: (profileDraft.gradeLevel ?? '').trim(),
+      cityOrRegion: (profileDraft.cityOrRegion ?? '').trim(),
+    });
     setProfileNotice('Data profil berhasil disimpan.');
   };
 
@@ -473,179 +434,25 @@ export const TeacherAccountPanel: React.FC<TeacherAccountPanelProps> = ({
       {/* 1. Login/Register OR Identity Editor */}
       <section className="rounded-2xl border border-[#DFDCD4] bg-white p-5 sm:p-6">
         {!isAuthenticated && isSupabaseConfigured ? (
-          <div>
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#EFECE6] pb-3.5">
-              <div className="min-w-0">
-                <h2 className="font-display text-base font-extrabold text-[#151B26]">
-                  {authMode === 'login' ? 'Masuk Akun Guru' : 'Daftar Akun Guru'}
-                </h2>
-                <p className="mt-0.5 text-xs text-[#5F6A7B]">
-                  Gunakan pada HP dan laptop pribadi Anda.
-                </p>
-              </div>
-
-              <div className="inline-flex rounded-lg bg-[#EFECE6] p-0.5">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setAuthMode('login');
-                    setAuthNotice(null);
-                  }}
-                  className={`min-h-[34px] rounded-md px-3 text-xs font-bold ${
-                    authMode === 'login'
-                      ? 'bg-white text-[#151B26] shadow-xs'
-                      : 'text-[#5F6A7B]'
-                  }`}
-                >
-                  Masuk
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setAuthMode('register');
-                    setAuthNotice(null);
-                  }}
-                  className={`min-h-[34px] rounded-md px-3 text-xs font-bold ${
-                    authMode === 'register'
-                      ? 'bg-white text-[#151B26] shadow-xs'
-                      : 'text-[#5F6A7B]'
-                  }`}
-                >
-                  Daftar
-                </button>
-              </div>
-            </div>
-
-            <form onSubmit={handleAuthSubmit} className="mt-4 space-y-3.5">
-              {authMode === 'register' && (
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                  <div>
-                    <label
-                      htmlFor="reg-teacher-name"
-                      className="block text-xs font-bold text-[#3D4756]"
-                    >
-                      Nama Guru
-                    </label>
-                    <input
-                      id="reg-teacher-name"
-                      type="text"
-                      required
-                      value={regTeacherName}
-                      onChange={(e) => setRegTeacherName(e.target.value)}
-                      placeholder="Nama lengkap guru"
-                      className="mt-1 min-h-[42px] w-full rounded-xl border border-[#DFDCD4] bg-[#F9F8F5] px-3 text-sm font-medium focus:border-[#1B4FD8] focus:bg-white focus:outline-none"
-                    />
-                  </div>
-                  <div>
-                    <label
-                      htmlFor="reg-school-name"
-                      className="block text-xs font-bold text-[#3D4756]"
-                    >
-                      Nama Sekolah
-                    </label>
-                    <input
-                      id="reg-school-name"
-                      type="text"
-                      required
-                      value={regSchoolName}
-                      onChange={(e) => setRegSchoolName(e.target.value)}
-                      placeholder="Nama sekolah"
-                      className="mt-1 min-h-[42px] w-full rounded-xl border border-[#DFDCD4] bg-[#F9F8F5] px-3 text-sm font-medium focus:border-[#1B4FD8] focus:bg-white focus:outline-none"
-                    />
-                  </div>
-                </div>
-              )}
-
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <div>
-                  <label
-                    htmlFor="auth-email-input"
-                    className="block text-xs font-bold text-[#3D4756]"
-                  >
-                    Email
-                  </label>
-                  <input
-                    id="auth-email-input"
-                    type="email"
-                    required
-                    value={emailInput}
-                    onChange={(e) => setEmailInput(e.target.value)}
-                    placeholder="nama@sekolah.sch.id"
-                    className="mt-1 min-h-[42px] w-full rounded-xl border border-[#DFDCD4] bg-[#F9F8F5] px-3 text-sm font-medium focus:border-[#1B4FD8] focus:bg-white focus:outline-none"
-                  />
-                </div>
-
-                <div>
-                  <label
-                    htmlFor="auth-password-input"
-                    className="block text-xs font-bold text-[#3D4756]"
-                  >
-                    Kata Sandi
-                  </label>
-                  <input
-                    id="auth-password-input"
-                    type="password"
-                    required
-                    minLength={6}
-                    value={passwordInput}
-                    onChange={(e) => setPasswordInput(e.target.value)}
-                    placeholder="Minimal 6 karakter"
-                    className="mt-1 min-h-[42px] w-full rounded-xl border border-[#DFDCD4] bg-[#F9F8F5] px-3 text-sm font-medium focus:border-[#1B4FD8] focus:bg-white focus:outline-none"
-                  />
-                </div>
-              </div>
-
-              {authNotice && (
-                <p
-                  role="alert"
-                  className={`rounded-xl px-3.5 py-2 text-xs font-semibold ${
-                    authNotice.type === 'error'
-                      ? 'bg-[#FEF2F2] text-[#991B1B]'
-                      : 'bg-[#ECFDF5] text-[#065F46]'
-                  }`}
-                >
-                  {authNotice.text}
-                </p>
-              )}
-
-              <div className="flex flex-wrap items-center gap-2.5 pt-1">
-                <button
-                  type="submit"
-                  disabled={authBusy || !isOnline}
-                  className="sdp-pressable inline-flex min-h-[42px] items-center justify-center gap-2 rounded-xl bg-[#1B4FD8] px-4 text-xs font-bold text-white hover:bg-[#163FB0] disabled:opacity-50"
-                >
-                  <LogIn className="h-4 w-4" aria-hidden="true" />
-                  <span>
-                    {authBusy
-                      ? 'Memproses...'
-                      : authMode === 'login'
-                        ? 'Masuk'
-                        : 'Daftar Akun'}
-                  </span>
-                </button>
-
-                <button
-                  type="button"
-                  disabled={authBusy || !isOnline}
-                  onClick={() => void handleGoogleLogin()}
-                  className="sdp-pressable inline-flex min-h-[42px] items-center justify-center gap-2 rounded-xl border border-[#DFDCD4] bg-white px-4 text-xs font-bold text-[#151B26] hover:bg-[#F9F8F5] disabled:opacity-50"
-                >
-                  <span>Masuk dengan Google</span>
-                </button>
-              </div>
-            </form>
-          </div>
+          <AuthFormContent
+            isOnline={isOnline}
+            onAuthSuccess={onAuthStateChanged}
+          />
         ) : (
           <div>
             <div className="border-b border-[#EFECE6] pb-3.5">
               <h2 className="font-display text-base font-extrabold text-[#151B26]">
-                Identitas Guru
+                {isTeacherOrAdmin ? 'Identitas Guru' : 'Identitas Akun'}
               </h2>
-              {isAuthenticated && authEmail && (
-                <p className="mt-0.5 text-xs font-medium text-[#5F6A7B]">
-                  {authEmail}
-                </p>
-              )}
+              <p className="mt-0.5 text-xs font-medium text-[#5F6A7B]">
+                <span>{getRoleLabel(activeRole ?? 'teacher')}</span>
+                {isAuthenticated && displayIdentifier && (
+                  <>
+                    <span aria-hidden="true"> · </span>
+                    <span className="font-mono-data">{displayIdentifier}</span>
+                  </>
+                )}
+              </p>
             </div>
 
             <form onSubmit={handleProfileSave} className="mt-4 space-y-3.5">
@@ -655,7 +462,7 @@ export const TeacherAccountPanel: React.FC<TeacherAccountPanelProps> = ({
                     htmlFor="teacher-name-input"
                     className="block text-xs font-bold text-[#3D4756]"
                   >
-                    Nama Guru
+                    {isTeacherOrAdmin ? 'Nama Guru' : 'Nama Lengkap'}
                   </label>
                   <input
                     id="teacher-name-input"
@@ -676,7 +483,9 @@ export const TeacherAccountPanel: React.FC<TeacherAccountPanelProps> = ({
                     htmlFor="school-name-input"
                     className="block text-xs font-bold text-[#3D4756]"
                   >
-                    Nama Sekolah
+                    {isTeacherOrAdmin
+                      ? 'Nama Sekolah'
+                      : 'Sekolah / Instansi (Opsional)'}
                   </label>
                   <input
                     id="school-name-input"
@@ -693,23 +502,71 @@ export const TeacherAccountPanel: React.FC<TeacherAccountPanelProps> = ({
                 </div>
               </div>
 
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div>
+                  <label
+                    htmlFor="class-name-input"
+                    className="block text-xs font-bold text-[#3D4756]"
+                  >
+                    {isTeacherOrAdmin ? 'Kelas Aktif' : 'Kelas / Jenjang'}
+                  </label>
+                  <input
+                    id="class-name-input"
+                    type="text"
+                    value={profileDraft.activeClassName}
+                    onChange={(e) =>
+                      setProfileDraft((prev) => ({
+                        ...prev,
+                        activeClassName: e.target.value,
+                        gradeLevel: e.target.value,
+                      }))
+                    }
+                    placeholder="Contoh: Kelas 4A"
+                    className="mt-1 min-h-[42px] w-full rounded-xl border border-[#DFDCD4] bg-[#F9F8F5] px-3 text-sm font-medium text-[#151B26] focus:border-[#1B4FD8] focus:bg-white focus:outline-none"
+                  />
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="city-region-input"
+                    className="block text-xs font-bold text-[#3D4756]"
+                  >
+                    Kota / Daerah (Opsional)
+                  </label>
+                  <input
+                    id="city-region-input"
+                    type="text"
+                    value={profileDraft.cityOrRegion ?? ''}
+                    onChange={(e) =>
+                      setProfileDraft((prev) => ({
+                        ...prev,
+                        cityOrRegion: e.target.value,
+                      }))
+                    }
+                    placeholder="Contoh: Yogyakarta"
+                    className="mt-1 min-h-[42px] w-full rounded-xl border border-[#DFDCD4] bg-[#F9F8F5] px-3 text-sm font-medium text-[#151B26] focus:border-[#1B4FD8] focus:bg-white focus:outline-none"
+                  />
+                </div>
+              </div>
+
               <div>
                 <label
-                  htmlFor="class-name-input"
+                  htmlFor="hobbies-input"
                   className="block text-xs font-bold text-[#3D4756]"
                 >
-                  Kelas Aktif
+                  Hobi / Minat Belajar (Opsional)
                 </label>
                 <input
-                  id="class-name-input"
+                  id="hobbies-input"
                   type="text"
-                  value={profileDraft.activeClassName}
+                  value={profileDraft.hobbies ?? ''}
                   onChange={(e) =>
                     setProfileDraft((prev) => ({
                       ...prev,
-                      activeClassName: e.target.value,
+                      hobbies: e.target.value,
                     }))
                   }
+                  placeholder="Contoh: Matematika, Sains, Membaca"
                   className="mt-1 min-h-[42px] w-full rounded-xl border border-[#DFDCD4] bg-[#F9F8F5] px-3 text-sm font-medium text-[#151B26] focus:border-[#1B4FD8] focus:bg-white focus:outline-none"
                 />
               </div>

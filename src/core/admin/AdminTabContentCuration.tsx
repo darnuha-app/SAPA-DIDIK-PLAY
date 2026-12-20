@@ -16,6 +16,13 @@ import {AudioSpeakerButton} from '../media/AudioSpeakerButton';
 import {MathTextRenderer} from '../media/MathTextRenderer';
 import {VisualMediaRenderer} from '../media/VisualMediaRenderer';
 import type {UniversalQuestionItem} from '../questions/universalSchema';
+import type {PackAudienceScope} from '../config/gameCatalogLogic';
+import {
+  SUBSCRIPTION_TIERS,
+  TIER_LABELS,
+  TIER_SHORT_LABELS,
+  type SubscriptionTier,
+} from '../config/tierLogic';
 import {
   PHASE_LABELS,
   QUESTION_TYPE_LABELS,
@@ -63,6 +70,9 @@ export const AdminTabContentCuration: React.FC<
   const [draftVoiceLabel, setDraftVoiceLabel] = useState('');
   const [draftAuthorLabel, setDraftAuthorLabel] = useState('');
   const [draftStarterFree, setDraftStarterFree] = useState(false);
+  const [draftAudienceScope, setDraftAudienceScope] =
+    useState<PackAudienceScope>('teacher_only');
+  const [draftMinTier, setDraftMinTier] = useState<SubscriptionTier>('free');
   const [draftItems, setDraftItems] = useState<UniversalQuestionItem[]>([]);
   const [saving, setSaving] = useState(false);
   const [openPulse, setOpenPulse] = useState(0);
@@ -103,6 +113,8 @@ export const AdminTabContentCuration: React.FC<
     setDraftVoiceLabel(selectedPack.voiceLabel);
     setDraftAuthorLabel(selectedPack.authorLabel);
     setDraftStarterFree(selectedPack.isStarterFree);
+    setDraftAudienceScope(selectedPack.audienceScope);
+    setDraftMinTier(selectedPack.minTier);
     setDraftItems(selectedPack.items.map((item) => ({...item})));
   }, [selectedPack]);
 
@@ -121,6 +133,9 @@ export const AdminTabContentCuration: React.FC<
         authorLabel: draftAuthorLabel,
         visibility: nextVisibility,
         isStarterFree: nextVisibility === 'private' ? false : draftStarterFree,
+        audienceScope:
+          nextVisibility === 'private' ? 'teacher_only' : draftAudienceScope,
+        minTier: draftMinTier,
         editedItems: draftItems,
       });
 
@@ -137,8 +152,10 @@ export const AdminTabContentCuration: React.FC<
       }
     },
     [
+      draftAudienceScope,
       draftAuthorLabel,
       draftItems,
+      draftMinTier,
       draftPhase,
       draftStarterFree,
       draftSubject,
@@ -386,6 +403,60 @@ export const AdminTabContentCuration: React.FC<
                 />
               </div>
 
+              <div className="space-y-3 rounded-xl border border-[#DFDCD4] bg-[#F9F8F5] p-3">
+                <div>
+                  <label
+                    htmlFor="curation-audience-select"
+                    className="block text-xs font-bold text-[#151B26]"
+                  >
+                    Akses Siswa &amp; Umum
+                  </label>
+                  <select
+                    id="curation-audience-select"
+                    data-testid="curation-audience-select"
+                    value={draftAudienceScope}
+                    onChange={(e) =>
+                      setDraftAudienceScope(e.target.value as PackAudienceScope)
+                    }
+                    className="mt-1 min-h-[40px] w-full rounded-xl border border-[#DFDCD4] bg-white px-2.5 text-xs font-bold text-[#151B26]"
+                  >
+                    <option value="teacher_only">Khusus Ruang Guru</option>
+                    <option value="public_all">
+                      Bisa Dimainkan Siswa &amp; Umum
+                    </option>
+                  </select>
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="curation-mintier-select"
+                    className="block text-xs font-bold text-[#151B26]"
+                  >
+                    Minimal Lisensi Paket
+                  </label>
+                  <select
+                    id="curation-mintier-select"
+                    data-testid="curation-mintier-select"
+                    value={draftMinTier}
+                    onChange={(e) =>
+                      setDraftMinTier(e.target.value as SubscriptionTier)
+                    }
+                    className="mt-1 min-h-[40px] w-full rounded-xl border border-[#DFDCD4] bg-white px-2.5 text-xs font-bold text-[#151B26]"
+                  >
+                    {SUBSCRIPTION_TIERS.map((tier) => (
+                      <option key={tier} value={tier}>
+                        {TIER_LABELS[tier]}
+                      </option>
+                    ))}
+                  </select>
+                  <p className="mt-1 text-[11px] text-[#5F6A7B]">
+                    Jika terbuka untuk Siswa &amp; Umum, hanya akun dengan
+                    lisensi sesuai (atau lebih tinggi) yang dapat memainkan
+                    paket ini.
+                  </p>
+                </div>
+              </div>
+
               <label className="flex min-h-[40px] cursor-pointer items-center gap-2 rounded-xl border border-[#DFDCD4] bg-[#F9F8F5] px-3 text-xs font-bold text-[#151B26]">
                 <input
                   type="checkbox"
@@ -452,8 +523,10 @@ export const AdminTabContentCuration: React.FC<
       ),
     };
   }, [
+    draftAudienceScope,
     draftAuthorLabel,
     draftItems,
+    draftMinTier,
     draftPhase,
     draftStarterFree,
     draftSubject,
@@ -618,26 +691,33 @@ export const AdminTabContentCuration: React.FC<
                       {pack.itemCount}
                     </td>
                     <td className="px-3 py-2.5 whitespace-nowrap">
-                      <span
-                        className={`font-bold ${
-                          pack.visibility === 'official'
-                            ? 'text-[#0F766E]'
+                      <p>
+                        <span
+                          className={`font-bold ${
+                            pack.visibility === 'official'
+                              ? 'text-[#0F766E]'
+                              : pack.visibility === 'community_curated'
+                                ? 'text-[#1B4FD8]'
+                                : 'text-[#B45309]'
+                          }`}
+                        >
+                          {pack.visibility === 'official'
+                            ? 'Resmi'
                             : pack.visibility === 'community_curated'
-                              ? 'text-[#1B4FD8]'
-                              : 'text-[#B45309]'
-                        }`}
-                      >
-                        {pack.visibility === 'official'
-                          ? 'Resmi'
-                          : pack.visibility === 'community_curated'
-                            ? 'Kurasi Guru'
-                            : 'Antrean'}
-                      </span>
-                      {pack.isStarterFree && (
-                        <span className="ml-1 text-[11px] text-[#5F6A7B]">
-                          · Gratis
+                              ? 'Kurasi Guru'
+                              : 'Antrean'}
                         </span>
-                      )}
+                        {pack.isStarterFree && (
+                          <span className="ml-1 text-[11px] text-[#5F6A7B]">
+                            · Starter
+                          </span>
+                        )}
+                      </p>
+                      <p className="mt-0.5 text-[11px] text-[#5F6A7B]">
+                        {pack.audienceScope === 'public_all'
+                          ? `Siswa & Umum · ${TIER_SHORT_LABELS[pack.minTier]}`
+                          : 'Khusus Guru'}
+                      </p>
                     </td>
                     <td className="px-4 py-2.5 text-right">
                       <ChevronRight

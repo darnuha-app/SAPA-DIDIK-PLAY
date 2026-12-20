@@ -17,6 +17,10 @@ import {
 } from 'lucide-react';
 import type {InspectorState} from '../../shell/InspectorPanel';
 import {
+  extractDisplayIdentifier,
+  getRoleLabel,
+} from '../auth/roleLogic';
+import {
   TIER_LABELS,
   type SubscriptionTier,
 } from '../config/tierLogic';
@@ -634,15 +638,18 @@ export const AdminTabDailyCS: React.FC<AdminTabDailyCSProps> = ({
           >
             <dl className="divide-y divide-[#EFECE6] rounded-xl border border-[#DFDCD4] bg-[#F9F8F5] text-xs">
               <div className="flex items-center justify-between gap-2 px-3.5 py-2.5">
-                <dt className="text-[#5F6A7B]">Email</dt>
+                <dt className="text-[#5F6A7B]">Akun</dt>
                 <dd className="truncate font-semibold text-[#151B26]">
-                  {teacher.email}
+                  {extractDisplayIdentifier({
+                    username: teacher.username,
+                    email: teacher.email,
+                  }) || teacher.email}
                 </dd>
               </div>
               <div className="flex items-center justify-between gap-2 px-3.5 py-2.5">
                 <dt className="text-[#5F6A7B]">Peran</dt>
                 <dd className="font-bold text-[#151B26]">
-                  {teacher.role === 'root_admin' ? 'Root Admin' : 'Guru'}
+                  {getRoleLabel(teacher.role)}
                 </dd>
               </div>
               <div className="flex items-center justify-between gap-2 px-3.5 py-2.5">

@@ -7,15 +7,21 @@ import {
   RotateCcw,
   Save,
 } from 'lucide-react';
-import {ALL_LOCAL_SVG_ASSETS} from '../../design/localShapes';
+import {
+  ALL_LOCAL_SVG_ASSETS,
+  resolveLocalSvgAsset,
+} from '../../design/localShapes';
 import type {InspectorState} from '../../shell/InspectorPanel';
 import type {
   AnnouncementTone,
   AppRemoteConfig,
 } from '../config/remoteConfig';
 import {
+  EDUCATION_LEVELS,
+  EDUCATION_LEVEL_LABELS,
   TIER_LABELS,
   resolveGameCatalogItem,
+  type EducationLevel,
   type GameAvailabilityStatus,
   type GameCatalogOverride,
   type SubscriptionTier,
@@ -108,6 +114,22 @@ export const AdminTabCatalogPromo: React.FC<AdminTabCatalogPromoProps> = ({
     [updateGameOverride],
   );
 
+  const toggleGameEducationLevel = useCallback(
+    (
+      pluginId: string,
+      currentLevels: EducationLevel[],
+      level: EducationLevel,
+    ) => {
+      const exists = currentLevels.includes(level);
+      const next = exists
+        ? currentLevels.filter((l) => l !== level)
+        : [...currentLevels, level];
+      if (next.length === 0) return;
+      updateGameOverride(pluginId, {educationLevels: next});
+    },
+    [updateGameOverride],
+  );
+
   const handleSave = async (event: React.FormEvent) => {
     event.preventDefault();
     setSaving(true);
@@ -153,6 +175,11 @@ export const AdminTabCatalogPromo: React.FC<AdminTabCatalogPromoProps> = ({
       fallbackOrder: (idx + 1) * 10,
     });
 
+    const previewSvgAsset =
+      resolved.iconType === 'svg'
+        ? resolveLocalSvgAsset(resolved.iconValue)
+        : null;
+
     return {
       title: resolved.title,
       subtitle: `Plugin ID: ${plugin.id}`,
@@ -161,9 +188,39 @@ export const AdminTabCatalogPromo: React.FC<AdminTabCatalogPromoProps> = ({
           className="space-y-3.5"
           data-testid={`admin-game-override-${plugin.id}`}
         >
+          {/* Live Card Preview (Icon + Title + Short Description) */}
+          <div className="flex items-center gap-3 rounded-xl border border-[#DFDCD4] bg-[#F9F8F5] p-3">
+            <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-[#DFDCD4] bg-white text-2xl">
+              {resolved.iconType === 'url' && resolved.iconValue ? (
+                <img
+                  src={resolved.iconValue}
+                  alt={resolved.title}
+                  referrerPolicy="no-referrer"
+                  className="h-full w-full object-cover"
+                />
+              ) : previewSvgAsset ? (
+                <img
+                  src={previewSvgAsset.svgPath}
+                  alt={resolved.title}
+                  className="h-8 w-8 object-contain"
+                />
+              ) : (
+                <span aria-hidden="true">{resolved.iconValue || '🎮'}</span>
+              )}
+            </div>
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-xs font-extrabold text-[#151B26]">
+                {resolved.title}
+              </p>
+              <p className="mt-0.5 line-clamp-2 text-[11px] text-[#5F6A7B]">
+                {resolved.description}
+              </p>
+            </div>
+          </div>
+
           <div>
             <label className="block text-xs font-bold text-[#3D4756]">
-              Judul Tampil di Hub IFP
+              Nama Game di Beranda &amp; Kelas
             </label>
             <input
               type="text"
@@ -182,6 +239,7 @@ export const AdminTabCatalogPromo: React.FC<AdminTabCatalogPromoProps> = ({
             </label>
             <textarea
               rows={2}
+              data-testid={`admin-game-description-${plugin.id}`}
               value={ov.description ?? resolved.description}
               onChange={(e) =>
                 updateGameOverride(plugin.id, {description: e.target.value})
@@ -310,7 +368,46 @@ export const AdminTabCatalogPromo: React.FC<AdminTabCatalogPromoProps> = ({
 
           <div>
             <span className="block text-xs font-bold text-[#3D4756]">
-              Fase yang Didukung
+              Jenjang Pendidikan (Filter Halaman Utama)
+            </span>
+            <p className="mt-0.5 text-[11px] text-[#5F6A7B]">
+              Centang PAUD bila game ramah anak usia dini.
+            </p>
+            <div className="mt-1.5 grid grid-cols-2 gap-1.5 sm:grid-cols-4">
+              {EDUCATION_LEVELS.map((level) => {
+                const checked = resolved.educationLevels.includes(level);
+                return (
+                  <label
+                    key={level}
+                    className={`inline-flex min-h-[36px] cursor-pointer items-center justify-center gap-1.5 rounded-lg border text-xs font-bold transition-colors ${
+                      checked
+                        ? 'border-[#1B4FD8] bg-[#EEF3FF] text-[#1B4FD8]'
+                        : 'border-[#DFDCD4] bg-white text-[#5F6A7B]'
+                    }`}
+                  >
+                    <input
+                      type="checkbox"
+                      data-testid={`admin-game-level-${plugin.id}-${level}`}
+                      checked={checked}
+                      onChange={() =>
+                        toggleGameEducationLevel(
+                          plugin.id,
+                          resolved.educationLevels,
+                          level,
+                        )
+                      }
+                      className="h-3.5 w-3.5 accent-[#1B4FD8]"
+                    />
+                    <span>{EDUCATION_LEVEL_LABELS[level]}</span>
+                  </label>
+                );
+              })}
+            </div>
+          </div>
+
+          <div>
+            <span className="block text-xs font-bold text-[#3D4756]">
+              Fase Kurikulum Merdeka (Kecocokan Paket Soal)
             </span>
             <div className="mt-1.5 grid grid-cols-3 gap-1.5">
               {ALL_PHASES.map((phase) => {
@@ -343,6 +440,24 @@ export const AdminTabCatalogPromo: React.FC<AdminTabCatalogPromoProps> = ({
             </div>
           </div>
 
+          <label className="flex min-h-[40px] cursor-pointer items-center gap-2 rounded-xl border border-[#DFDCD4] bg-[#F9F8F5] px-3 text-xs font-bold text-[#151B26]">
+            <input
+              type="checkbox"
+              data-testid={`admin-game-isnew-${plugin.id}`}
+              checked={resolved.isNew}
+              onChange={(e) =>
+                updateGameOverride(plugin.id, {
+                  isNew: e.target.checked,
+                  publishedAt: e.target.checked
+                    ? (ov.publishedAt ?? new Date().toISOString())
+                    : ov.publishedAt,
+                })
+              }
+              className="h-4 w-4 accent-[#1B4FD8]"
+            />
+            <span>Tandai sebagai Game Baru (Filter Terbaru)</span>
+          </label>
+
           <button
             type="button"
             onClick={() => resetGameOverride(plugin.id)}
@@ -359,6 +474,7 @@ export const AdminTabCatalogPromo: React.FC<AdminTabCatalogPromoProps> = ({
     plugins,
     resetGameOverride,
     selectedPluginId,
+    toggleGameEducationLevel,
     toggleGamePhase,
     updateGameOverride,
   ]);
@@ -472,7 +588,14 @@ export const AdminTabCatalogPromo: React.FC<AdminTabCatalogPromoProps> = ({
                       {TIER_LABELS[resolved.minTier]}
                     </td>
                     <td className="px-3 py-2.5 text-[#3D4756] whitespace-nowrap">
-                      {resolved.supportedPhases.join(', ')}
+                      <span className="font-semibold text-[#151B26]">
+                        {resolved.educationLevels
+                          .map((l) => EDUCATION_LEVEL_LABELS[l])
+                          .join(', ')}
+                      </span>
+                      <span className="ml-1.5 text-[11px] text-[#5F6A7B]">
+                        (F.{resolved.supportedPhases.join(',')})
+                      </span>
                     </td>
                     <td className="px-3 py-2.5 text-right font-mono-data font-bold text-[#151B26] tabular-nums">
                       {resolved.displayOrder}

@@ -5,6 +5,8 @@ import {
   type CloudQuestionItemRow,
 } from '../cloud/cloudSyncService';
 import {PREVIEW_SHARED_LIBRARY_CATALOG} from '../cloud/sharedLibraryService';
+import type {UserRole} from '../auth/licenseGrace';
+import type {PackAudienceScope} from '../config/gameCatalogLogic';
 import type {SubscriptionTier} from '../config/tierLogic';
 import {BUNDLED_STARTER_PACKS} from '../questions/starterPacks';
 import {
@@ -46,10 +48,11 @@ export interface AdminTeacherDeviceItem {
 export interface AdminTeacherRecord {
   id: string;
   email: string;
+  username?: string | null;
   teacher_name: string;
   school_name: string;
   active_class_name: string;
-  role: 'teacher' | 'root_admin';
+  role: UserRole;
   license_status: 'free' | 'active' | 'expired';
   license_tier: SubscriptionTier;
   license_plan_code: string | null;
@@ -74,6 +77,8 @@ export interface AdminCloudPackRecord {
   bahasa: string;
   visibility: PackVisibility;
   isStarterFree: boolean;
+  audienceScope: PackAudienceScope;
+  minTier: SubscriptionTier;
   authorLabel: string;
   voiceLabel: string;
   ownerEmail: string;
@@ -242,6 +247,8 @@ let previewCloudPacks: AdminCloudPackRecord[] = [
     bahasa: 'id-ID',
     visibility: 'private',
     isStarterFree: false,
+    audienceScope: 'teacher_only',
+    minTier: 'free',
     authorLabel: 'Ibu Sari Wulandari · SMPN 2 Harapan',
     voiceLabel: 'TTS Bahasa Indonesia (Standar)',
     ownerEmail: 'sari.wulandari@smpn2.sch.id',
@@ -293,6 +300,10 @@ let previewCloudPacks: AdminCloudPackRecord[] = [
     bahasa: entry.bahasa,
     visibility: entry.visibility as PackVisibility,
     isStarterFree: entry.visibility === 'official',
+    audienceScope: (entry.visibility === 'official'
+      ? 'public_all'
+      : 'teacher_only') as PackAudienceScope,
+    minTier: 'free' as SubscriptionTier,
     authorLabel: entry.authorLabel,
     voiceLabel: entry.voiceLabel,
     ownerEmail: 'kurikulum@sapadidik.id',
@@ -312,6 +323,8 @@ let previewCloudPacks: AdminCloudPackRecord[] = [
     bahasa: entry.pack.bahasa ?? 'id-ID',
     visibility: 'private' as PackVisibility,
     isStarterFree: false,
+    audienceScope: 'teacher_only' as PackAudienceScope,
+    minTier: 'free' as SubscriptionTier,
     authorLabel: 'Pak Budi Santoso · SDN 01 Merdeka',
     voiceLabel: 'Rekaman Suara Pak Budi',
     ownerEmail: 'budi.santoso@sdn01.sch.id',
@@ -672,7 +685,11 @@ export async function fetchAdminCloudPacks(filters: {
 
   const mapped: AdminCloudPackRecord[] = (
     (data.packs ?? []) as Array<{
-      pack: CloudPackRow & {is_starter_free?: boolean};
+      pack: CloudPackRow & {
+        is_starter_free?: boolean;
+        audience_scope?: string;
+        min_tier?: string;
+      };
       owner_email?: string;
       owner_name?: string;
       items: CloudQuestionItemRow[];
@@ -687,6 +704,16 @@ export async function fetchAdminCloudPacks(filters: {
     bahasa: bundle.pack.bahasa ?? 'id-ID',
     visibility: bundle.pack.visibility as PackVisibility,
     isStarterFree: Boolean(bundle.pack.is_starter_free),
+    audienceScope:
+      bundle.pack.audience_scope === 'public_all'
+        ? 'public_all'
+        : 'teacher_only',
+    minTier:
+      bundle.pack.min_tier === 'plus' ||
+      bundle.pack.min_tier === 'pro' ||
+      bundle.pack.min_tier === 'platinum'
+        ? bundle.pack.min_tier
+        : 'free',
     authorLabel: bundle.pack.author_label ?? '',
     voiceLabel: bundle.pack.voice_label ?? '',
     ownerEmail: bundle.owner_email ?? '',
@@ -709,10 +736,17 @@ export async function updateAdminCloudPackCuration(params: {
   authorLabel: string;
   visibility: PackVisibility;
   isStarterFree: boolean;
+  audienceScope?: PackAudienceScope;
+  minTier?: SubscriptionTier;
   editedItems?: UniversalQuestionItem[];
 }): Promise<{ok: boolean; message?: string; error?: string}> {
   const safeStarterFree =
     params.visibility === 'private' ? false : params.isStarterFree;
+  const safeAudienceScope: PackAudienceScope =
+    params.visibility === 'private'
+      ? 'teacher_only'
+      : (params.audienceScope ?? 'teacher_only');
+  const safeMinTier: SubscriptionTier = params.minTier ?? 'free';
 
   if (!isSupabaseConfigured) {
     previewCloudPacks = previewCloudPacks.map((pack) =>
@@ -726,6 +760,8 @@ export async function updateAdminCloudPackCuration(params: {
             authorLabel: params.authorLabel.trim(),
             visibility: params.visibility,
             isStarterFree: safeStarterFree,
+            audienceScope: safeAudienceScope,
+            minTier: safeMinTier,
             updatedAt: new Date().toISOString(),
             items: params.editedItems ?? pack.items,
           }
@@ -733,7 +769,7 @@ export async function updateAdminCloudPackCuration(params: {
     );
     return {
       ok: true,
-      message: `Kurasi "${params.title}" tersimpan (${params.visibility}${safeStarterFree ? ' · Starter Free' : ''}).`,
+      message: `Kurasi "${params.title}" tersimpan (${params.visibility}${safeAudienceScope === 'public_all' ? ` · Siswa & Umum (${safeMinTier.toUpperCase()})` : ''}).`,
     };
   }
 
@@ -789,5 +825,23 @@ export async function updateAdminCloudPackCuration(params: {
       error: data?.error ?? 'Gagal menyimpan kurasi paket soal.',
     };
   }
+
+  // Persist Stage 3A audience_scope & min_tier access control when RPC is available
+  if (params.audienceScope !== undefined || params.minTier !== undefined) {
+    const accessRes = await client.rpc('admin_update_cloud_pack_access', {
+      p_pack_id: params.packId,
+      p_audience_scope: safeAudienceScope,
+      p_min_tier: safeMinTier,
+    });
+    if (accessRes.data && !accessRes.data.ok) {
+      return {
+        ok: false,
+        error:
+          accessRes.data.error ??
+          'Kurasi tersimpan, namun gagal memperbarui akses Siswa/Umum.',
+      };
+    }
+  }
+
   return {ok: true, message: data.message};
 }

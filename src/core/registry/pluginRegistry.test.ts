@@ -4,6 +4,9 @@ import type React from 'react';
 import {
   GamePluginRegistry,
   checkPluginCompatibility,
+  pluginSupportsPlayMode,
+  resolveDefaultPlayMode,
+  resolvePluginPlayModes,
 } from './pluginRegistry';
 import type {GamePluginDefinition} from './types';
 import type {QuestionPackRecord} from '../storage/schema';
@@ -26,6 +29,8 @@ const smpGame: GamePluginDefinition = {
   description: 'Uji registrasi game Fase D',
   supportedPhases: ['D', 'E'],
   supportedQuestionTypes: ['group', 'boolean'],
+  supportedPlayModes: ['solo', 'vs_bot', 'online_match', 'solo'],
+  defaultPlayMode: 'vs_bot',
   category: 'eksplorasi',
   component: DummyComponent,
 };
@@ -63,7 +68,7 @@ test('compatibility engine matches phase and supported question types dynamicall
   assert.equal(mismatchD.matchedPhase, false);
 });
 
-test('registry query filters by phase and question type without hardcoding', () => {
+test('registry query filters by phase, question type, and playMode without hardcoding', () => {
   const registry = new GamePluginRegistry();
   registry.register(phaseAGame);
   registry.register(smpGame);
@@ -75,4 +80,27 @@ test('registry query filters by phase and question type without hardcoding', () 
   const byType = registry.query({questionType: 'boolean'});
   assert.equal(byType.length, 1);
   assert.equal(byType[0].plugin.id, 'game-fase-d-group');
+
+  const byLocalTeams = registry.query({playMode: 'local_teams'});
+  assert.equal(byLocalTeams.length, 1);
+  assert.equal(byLocalTeams[0].plugin.id, 'game-fase-a-pair');
+
+  const byVsBot = registry.query({playMode: 'vs_bot'});
+  assert.equal(byVsBot.length, 1);
+  assert.equal(byVsBot[0].plugin.id, 'game-fase-d-group');
+});
+
+test('playMode helpers remain 100% backward-compatible with legacy plugins', () => {
+  assert.deepEqual(resolvePluginPlayModes(phaseAGame), ['local_teams']);
+  assert.equal(resolveDefaultPlayMode(phaseAGame), 'local_teams');
+  assert.equal(pluginSupportsPlayMode(phaseAGame, 'local_teams'), true);
+  assert.equal(pluginSupportsPlayMode(phaseAGame, 'solo'), false);
+
+  assert.deepEqual(resolvePluginPlayModes(smpGame), [
+    'solo',
+    'vs_bot',
+    'online_match',
+  ]);
+  assert.equal(resolveDefaultPlayMode(smpGame), 'vs_bot');
+  assert.equal(pluginSupportsPlayMode(smpGame, 'online_match'), true);
 });

@@ -1,6 +1,7 @@
 import React, {useState} from 'react';
 import {
   BookOpenCheck,
+  FileCode2,
   Gamepad2,
   KeyRound,
   Palette,
@@ -13,12 +14,14 @@ import {AdminTabCatalogPromo} from './AdminTabCatalogPromo';
 import {AdminTabContentCuration} from './AdminTabContentCuration';
 import {AdminTabCoreBranding} from './AdminTabCoreBranding';
 import {AdminTabDailyCS} from './AdminTabDailyCS';
+import {AdminTabPromptVault} from './AdminTabPromptVault';
 
 export type AdminSubTab =
   | 'daily_cs'
   | 'curation'
   | 'catalog_promo'
-  | 'core_branding';
+  | 'core_branding'
+  | 'prompt_vault';
 
 interface RootAdminDashboardProps {
   isRootAdmin: boolean;
@@ -41,6 +44,7 @@ const ADMIN_TABS: Array<{
   {id: 'curation', label: 'Kurasi Soal', icon: BookOpenCheck},
   {id: 'catalog_promo', label: 'Katalog Game', icon: Gamepad2},
   {id: 'core_branding', label: 'Sistem & Merek', icon: Palette},
+  {id: 'prompt_vault', label: 'Pusat Prompt', icon: FileCode2},
 ];
 
 /**
@@ -75,8 +79,8 @@ export const RootAdminDashboard: React.FC<RootAdminDashboardProps> = ({
 
   return (
     <div className="space-y-4" data-testid="root-admin-dashboard">
-      {/* Compact Admin Context Header + Pure Single-Row Sub-Tab Bar */}
-      <section className="flex flex-col justify-between gap-3 rounded-2xl border border-[#DFDCD4] bg-white px-4 py-3 lg:flex-row lg:items-center">
+      {/* Compact Admin Context Header + Pure Sub-Tab Bar (Zero Clipping even with Right Inspector Open) */}
+      <section className="flex flex-col justify-between gap-2.5 rounded-2xl border border-[#DFDCD4] bg-white px-4 py-3 2xl:flex-row 2xl:items-center">
         <div className="flex min-w-0 items-center gap-2.5">
           <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#ECFAF8] text-[#0F766E]">
             <ShieldCheck className="h-5 w-5" aria-hidden="true" />
@@ -87,17 +91,17 @@ export const RootAdminDashboard: React.FC<RootAdminDashboardProps> = ({
             </h2>
             <p className="truncate text-[11px] font-medium text-[#5F6A7B]">
               {isSupabaseConfigured
-                ? 'Kelola lisensi, kurasi soal, katalog game, dan merek'
+                ? 'Kelola lisensi, kurasi soal, katalog game, merek, dan prompt'
                 : 'Mode lokal tanpa server'}
             </p>
           </div>
         </div>
 
-        {/* Single-Row Pure Tab Switcher (strictly 1 tab active in Column 2) */}
+        {/* Pure Tab Switcher (strictly 1 tab active in Column 2; all 5 tabs visible cleanly) */}
         <div
           role="tablist"
           aria-label="Tab Dashboard Root Admin"
-          className="flex max-w-full flex-nowrap items-center gap-1 overflow-x-auto rounded-xl bg-[#EFECE6] p-1"
+          className="flex max-w-full flex-wrap items-center gap-1 rounded-xl bg-[#EFECE6] p-1"
         >
           {ADMIN_TABS.map((tab) => {
             const Icon = tab.icon;
@@ -110,7 +114,7 @@ export const RootAdminDashboard: React.FC<RootAdminDashboardProps> = ({
                 aria-selected={active}
                 data-testid={`admin-tab-btn-${tab.id}`}
                 onClick={() => handleSelectTab(tab.id)}
-                className={`sdp-pressable inline-flex min-h-[36px] shrink-0 items-center gap-1.5 rounded-lg px-2.5 text-xs font-bold transition-colors whitespace-nowrap ${
+                className={`sdp-pressable inline-flex min-h-[34px] shrink-0 items-center gap-1.5 rounded-lg px-2.5 text-xs font-bold transition-colors whitespace-nowrap ${
                   active
                     ? 'bg-white text-[#1B4FD8] shadow-xs'
                     : 'text-[#475569] hover:text-[#151B26]'
@@ -146,6 +150,9 @@ export const RootAdminDashboard: React.FC<RootAdminDashboardProps> = ({
           onSaveRemoteConfig={onSaveRemoteConfig}
           onInspect={onInspect}
         />
+      )}
+      {currentTab === 'prompt_vault' && (
+        <AdminTabPromptVault isOnline={isOnline} onInspect={onInspect} />
       )}
     </div>
   );

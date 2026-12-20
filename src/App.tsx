@@ -1,10 +1,14 @@
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
+import {ExternalLink, KeyRound, Lock, X} from 'lucide-react';
+import {AuthModal} from './core/auth/AuthModal';
 import {ConnectIFPModal} from './core/auth/ConnectIFPModal';
+import {PlayerProfileModal} from './core/auth/PlayerProfileModal';
 import {
   getOrCreatePersonalDeviceFingerprint,
   loadSignedLicenseFromAuthCache,
 } from './core/auth/authCache';
 import {
+  fetchExtendedProfileFromServer,
   listRegisteredPersonalDevices,
   registerCurrentPersonalDevice,
   revokeIFPSessionViaRpc,
@@ -17,6 +21,7 @@ import {
   evaluateOfflineLicenseAccess,
   type SignedLicensePayload,
 } from './core/auth/licenseGrace';
+import {canAccessTeacherWorkspace, getRoleLabel} from './core/auth/roleLogic';
 import {
   getSupabaseClient,
   isSupabaseConfigured,
@@ -26,7 +31,13 @@ import {
   runTeacherCloudAutoSync,
   syncTeacherPacksToIfpSession,
 } from './core/cloud/cloudSyncService';
+import {
+  cachePublicStudentPackToLocal,
+  fetchPublicStudentPacks,
+  type PublicStudentPackEntry,
+} from './core/cloud/sharedLibraryService';
 import {deriveSyncBannerState} from './core/cloud/syncLogic';
+import type {GamePlayStatsMap} from './core/config/gameCatalogLogic';
 import {
   DEFAULT_REMOTE_CONFIG,
   type AppRemoteConfig,
@@ -37,6 +48,16 @@ import {
   saveRemoteConfigAsAdmin,
   syncStarterFreePacksToIndexedDb,
 } from './core/config/remoteConfigService';
+import {TIER_LABELS} from './core/config/tierLogic';
+import {
+  fetchAndMergeGamePlayStats,
+  loadCachedGamePlayStats,
+  recordGamePlayLaunch,
+} from './core/games/gamePlayStatsService';
+import {
+  buildStagePackCatalog,
+  type LockedStagePackInfo,
+} from './core/games/stagePackSelectorLogic';
 import {IFPAuthGate} from './core/ifp/IFPAuthGate';
 import {IFPTeachingStage} from './core/ifp/IFPTeachingStage';
 import {useIFPSessionGuard} from './core/ifp/useIFPSessionGuard';
@@ -48,7 +69,10 @@ import {sendCompanionAudioTrigger} from './core/media/companionSpeaker';
 import {OfflineBanner} from './core/pwa/OfflineBanner';
 import {useOnlineStatus} from './core/pwa/useOnlineStatus';
 import {usePWAUpdate} from './core/pwa/usePWAUpdate';
-import {gamePluginRegistry} from './core/registry/pluginRegistry';
+import {
+  checkPluginCompatibility,
+  gamePluginRegistry,
+} from './core/registry/pluginRegistry';
 import type {GamePluginDefinition} from './core/registry/types';
 import {
   ensureSeedData,
@@ -73,7 +97,10 @@ import {
 } from './core/storage/schema';
 import {registerAllGamePlugins} from './plugins';
 import {IFPGameHub} from './shell/IFPGameHub';
-import {ModeGatewayScreen} from './shell/ModeGatewayScreen';
+import {
+  ModeGatewayScreen,
+  type HomeFeatureIntent,
+} from './shell/ModeGatewayScreen';
 import {TeacherPrepShell, type PrepTab} from './shell/TeacherPrepShell';
 
 // Register declarative plugins once at startup (strict Core vs Plugin separation)
@@ -104,6 +131,28 @@ export default function App() {
   );
   const [selectedPackId, setSelectedPackId] = useState<string | null>(null);
   const [connectIFPOpen, setConnectIFPOpen] = useState(false);
+  const [stageOrigin, setStageOrigin] = useState<'home' | 'ifp_hub'>('home');
+  const [ifpHubOrigin, setIfpHubOrigin] = useState<'ifp_gate' | 'prep'>(
+    'ifp_gate',
+  );
+  const [externalBankSoalNav, setExternalBankSoalNav] = useState<{
+    view: 'list' | 'ai_builder';
+    nonce: number;
+  } | null>(null);
+  const [pendingAuthIntent, setPendingAuthIntent] = useState<{
+    tab: PrepTab;
+    bankSoalView?: 'list' | 'ai_builder';
+    reason: string;
+  } | null>(null);
+  const [authModalState, setAuthModalState] = useState<{
+    open: boolean;
+    initialMode: 'login' | 'register';
+    reason: string | null;
+  }>({open: false, initialMode: 'login', reason: null});
+  const [playerProfileModalState, setPlayerProfileModalState] = useState<{
+    open: boolean;
+    initialTab: 'profil' | 'lisensi';
+  }>({open: false, initialTab: 'profil'});
 
   // Tahap 1A local IndexedDB state
   const [packs, setPacks] = useState<QuestionPackRecord[]>([]);
@@ -157,6 +206,14 @@ export default function App() {
   const [remoteConfig, setRemoteConfig] = useState<AppRemoteConfig>(
     DEFAULT_REMOTE_CONFIG,
   );
+  // Tahap 3C Dynamic Popularity Stats (IndexedDB + Supabase RPC merge)
+  const [gamePlayStats, setGamePlayStats] = useState<GamePlayStatsMap>({});
+  // Tahap 3D Admin-curated public packs for Siswa/Umum/Guest & locked pack prompt
+  const [publicStudentPacks, setPublicStudentPacks] = useState<
+    PublicStudentPackEntry[]
+  >([]);
+  const [lockedStagePackModal, setLockedStagePackModal] =
+    useState<LockedStagePackInfo | null>(null);
 
   const isTeachingActive =
     mode === 'ifp_gate' || mode === 'ifp_hub' || mode === 'ifp_stage';
@@ -180,6 +237,7 @@ export default function App() {
         fingerprint,
         queueEntries,
         cachedRemoteCfg,
+        cachedPlayStats,
       ] = await Promise.all([
         getAllQuestionPacks(),
         getStoreCounts(),
@@ -188,6 +246,7 @@ export default function App() {
         getOrCreatePersonalDeviceFingerprint(),
         loadSyncQueue(),
         loadCachedRemoteConfig(),
+        loadCachedGamePlayStats(),
       ]);
 
       setPacks(loadedPacks);
@@ -195,6 +254,7 @@ export default function App() {
       setCurrentFingerprint(fingerprint);
       setSyncPendingCount(queueEntries.length);
       setRemoteConfig(cachedRemoteCfg);
+      setGamePlayStats(cachedPlayStats);
       if (loadedProfile) {
         setTeacherProfile(loadedProfile);
       }
@@ -247,16 +307,26 @@ export default function App() {
       return;
     }
 
-    // 1. Sync signed license payload & profile from server RPC
-    const licenseRes = await syncSignedLicenseFromServer();
+    // 1. Sync signed license payload & extended profile from server
+    const [licenseRes, extendedProfile] = await Promise.all([
+      syncSignedLicenseFromServer(),
+      fetchExtendedProfileFromServer(),
+    ]);
     if (licenseRes.ok && licenseRes.data) {
       setSignedLicense(licenseRes.data);
       setLicenseIntegrityValid(true);
       setLicenseWatermarkMs(Date.now());
       const serverProfile: LocalTeacherProfile = {
-        teacherName: licenseRes.data.teacher_name,
-        schoolName: licenseRes.data.school_name,
-        activeClassName: licenseRes.data.active_class_name,
+        teacherName:
+          extendedProfile?.teacherName ?? licenseRes.data.teacher_name,
+        schoolName: extendedProfile?.schoolName ?? licenseRes.data.school_name,
+        activeClassName:
+          extendedProfile?.activeClassName ?? licenseRes.data.active_class_name,
+        username:
+          extendedProfile?.username ?? licenseRes.data.username ?? undefined,
+        hobbies: extendedProfile?.hobbies ?? '',
+        gradeLevel: extendedProfile?.gradeLevel ?? '',
+        cityOrRegion: extendedProfile?.cityOrRegion ?? '',
       };
       setTeacherProfile(serverProfile);
       await setCacheEntry(CACHE_KEYS.TEACHER_PROFILE, serverProfile).catch(
@@ -299,6 +369,11 @@ export default function App() {
     void fetchAndCacheRemoteConfig(isOnline).then((res) => {
       if (active) {
         setRemoteConfig(res.config);
+      }
+    });
+    void fetchAndMergeGamePlayStats(isOnline).then((res) => {
+      if (active) {
+        setGamePlayStats(res.stats);
       }
     });
     if (isOnline) {
@@ -412,14 +487,24 @@ export default function App() {
     ],
   );
 
-  // Strictly gate Root Admin Dashboard ONLY to verified root_admin in Teacher Prep Mode (never IFP)
-  const isRootAdmin = signedLicense?.role === 'root_admin';
+  // Strictly gate Root Admin Dashboard & Teacher Workspace by verified role
+  const currentUserRole = signedLicense?.role ?? null;
+  const isRootAdmin = currentUserRole === 'root_admin';
+  const hasTeacherWorkspaceAccess =
+    !isAuthenticated || canAccessTeacherWorkspace(currentUserRole ?? 'teacher');
 
   useEffect(() => {
     if (prepTab === 'root_admin' && !isRootAdmin) {
       setPrepTab('beranda');
     }
   }, [prepTab, isRootAdmin]);
+
+  // Keep Siswa & Umum accounts cleanly on the Game-First Home (never push them into Ruang Guru)
+  useEffect(() => {
+    if (mode === 'prep' && isAuthenticated && !hasTeacherWorkspaceAccess) {
+      setMode('gateway');
+    }
+  }, [mode, isAuthenticated, hasTeacherWorkspaceAccess]);
 
   const handleSaveRemoteConfig = useCallback(
     async (nextConfig: AppRemoteConfig) => {
@@ -492,6 +577,141 @@ export default function App() {
     [loadStorageData],
   );
 
+  // Automatically fulfill pending login-gated intent once user completes sign-in
+  useEffect(() => {
+    if (!isAuthenticated || !pendingAuthIntent) return;
+    const intent = pendingAuthIntent;
+    setPendingAuthIntent(null);
+
+    if (!hasTeacherWorkspaceAccess) {
+      if (intent.tab === 'langganan' || intent.tab === 'profil') {
+        setPlayerProfileModalState({
+          open: true,
+          initialTab: intent.tab === 'langganan' ? 'lisensi' : 'profil',
+        });
+      }
+      setMode('gateway');
+      return;
+    }
+
+    setPrepTab(intent.tab);
+    if (intent.bankSoalView) {
+      setExternalBankSoalNav({view: intent.bankSoalView, nonce: Date.now()});
+    }
+    setMode('prep');
+  }, [isAuthenticated, hasTeacherWorkspaceAccess, pendingAuthIntent]);
+
+  // Contextual just-in-time routing from Home or Game Lobby to AuthModal / PlayerProfile / Ruang Guru
+  const handleOpenHomeFeature = useCallback(
+    (intent: HomeFeatureIntent) => {
+      if (intent === 'login') {
+        if (isAuthenticated && !hasTeacherWorkspaceAccess) {
+          setPlayerProfileModalState({open: true, initialTab: 'profil'});
+          return;
+        }
+        setPendingAuthIntent(null);
+        setAuthModalState({open: true, initialMode: 'login', reason: null});
+        return;
+      }
+
+      if (intent === 'ruang_guru') {
+        if (isAuthenticated && !hasTeacherWorkspaceAccess) {
+          setPlayerProfileModalState({open: true, initialTab: 'profil'});
+          return;
+        }
+        setPendingAuthIntent(null);
+        setPrepTab('beranda');
+        setMode('prep');
+        return;
+      }
+
+      if (intent === 'bank_soal') {
+        if (isAuthenticated && !hasTeacherWorkspaceAccess) {
+          return;
+        }
+        setPendingAuthIntent(null);
+        setPrepTab('bank_soal');
+        setExternalBankSoalNav({view: 'list', nonce: Date.now()});
+        setMode('prep');
+        return;
+      }
+
+      if (intent === 'perpustakaan') {
+        if (isAuthenticated && !hasTeacherWorkspaceAccess) {
+          return;
+        }
+        setPendingAuthIntent(null);
+        setPrepTab('perpustakaan');
+        setMode('prep');
+        return;
+      }
+
+      if (intent === 'ai_builder') {
+        if (isAuthenticated && !hasTeacherWorkspaceAccess) {
+          return;
+        }
+        if (!isAuthenticated) {
+          setPendingAuthIntent({
+            tab: 'bank_soal',
+            bankSoalView: 'ai_builder',
+            reason:
+              'Masuk ke akun guru terlebih dahulu untuk membuat dan menyimpan paket soal baru.',
+          });
+          setAuthModalState({
+            open: true,
+            initialMode: 'login',
+            reason:
+              'Masuk ke akun guru terlebih dahulu untuk membuat dan menyimpan paket soal baru.',
+          });
+          return;
+        }
+        setPendingAuthIntent(null);
+        setPrepTab('bank_soal');
+        setExternalBankSoalNav({view: 'ai_builder', nonce: Date.now()});
+        setMode('prep');
+        return;
+      }
+
+      if (intent === 'langganan') {
+        if (!isAuthenticated) {
+          setPendingAuthIntent({
+            tab: 'langganan',
+            reason:
+              'Masuk ke akun Anda terlebih dahulu untuk memasukkan Kode Aktivasi lisensi.',
+          });
+          setAuthModalState({
+            open: true,
+            initialMode: 'login',
+            reason:
+              'Masuk ke akun Anda terlebih dahulu untuk memasukkan Kode Aktivasi lisensi.',
+          });
+          return;
+        }
+        if (isAuthenticated && !hasTeacherWorkspaceAccess) {
+          setPlayerProfileModalState({open: true, initialTab: 'lisensi'});
+          return;
+        }
+        setPendingAuthIntent(null);
+        setPrepTab('langganan');
+        setMode('prep');
+      }
+    },
+    [isAuthenticated, hasTeacherWorkspaceAccess],
+  );
+
+  // Open public school board QR/PIN Gate explicitly (zero-password security preserved)
+  const handleEnterIFPGate = useCallback(() => {
+    setIfpExitNotice(null);
+    setActivePlugin(null);
+    setIfpHubOrigin('ifp_gate');
+    if (activeIFPSession && !activeIFPSession.isLocalPreview) {
+      setMode('ifp_hub');
+    } else {
+      setMode('ifp_gate');
+    }
+  }, [activeIFPSession]);
+
+  // Enter Classroom Hub directly from Ruang Guru on teacher's personal laptop (skips redundant QR gate)
   const handleEnterTeachingMode = useCallback(
     (initialPackId?: string) => {
       if (initialPackId) {
@@ -499,13 +719,10 @@ export default function App() {
       }
       setIfpExitNotice(null);
       setActivePlugin(null);
-      if (activeIFPSession) {
-        setMode('ifp_hub');
-      } else {
-        setMode('ifp_gate');
-      }
+      setIfpHubOrigin('prep');
+      setMode('ifp_hub');
     },
-    [activeIFPSession],
+    [],
   );
 
   const handleIFPSessionAuthorized = useCallback(
@@ -513,6 +730,7 @@ export default function App() {
       setActiveIFPSession(session);
       setIfpExitNotice(null);
       setIfpSyncNotice(null);
+      setIfpHubOrigin('ifp_gate');
       if (session.licensePayload) {
         setSignedLicense(session.licensePayload);
         setLicenseIntegrityValid(true);
@@ -533,24 +751,70 @@ export default function App() {
     [isOnline, loadStorageData],
   );
 
-  const handleLaunchPlugin = useCallback((plugin: GamePluginDefinition) => {
-    setActivePlugin(plugin);
-    setMode('ifp_stage');
-  }, []);
+  // Direct 1-click launch from Game-First Home (auto-selects a compatible pack so Lobby is immediately playable)
+  const handleQuickPlayPlugin = useCallback(
+    (plugin: GamePluginDefinition) => {
+      const currentPack =
+        packs.find((p) => p.id === selectedPackId) ?? packs[0] ?? null;
+      const currentCompatible =
+        currentPack !== null &&
+        checkPluginCompatibility(plugin, currentPack).compatible;
+
+      if (!currentCompatible) {
+        const firstCompatible = packs.find(
+          (p) => checkPluginCompatibility(plugin, p).compatible,
+        );
+        if (firstCompatible) {
+          setSelectedPackId(firstCompatible.id);
+        }
+      }
+
+      setStageOrigin('home');
+      setActivePlugin(plugin);
+      setMode('ifp_stage');
+      void recordGamePlayLaunch(plugin.id, isOnline).then((res) => {
+        setGamePlayStats(res.stats);
+      });
+    },
+    [isOnline, packs, selectedPackId],
+  );
+
+  const handleLaunchPlugin = useCallback(
+    (plugin: GamePluginDefinition) => {
+      setStageOrigin('ifp_hub');
+      setActivePlugin(plugin);
+      setMode('ifp_stage');
+      void recordGamePlayLaunch(plugin.id, isOnline).then((res) => {
+        setGamePlayStats(res.stats);
+      });
+    },
+    [isOnline],
+  );
+
+  const handleCreatePackFromLobby = useCallback(() => {
+    hybridAudioPlayer.stop();
+    if (isAuthenticated && hasTeacherWorkspaceAccess) {
+      setActivePlugin(null);
+    }
+    handleOpenHomeFeature('ai_builder');
+  }, [handleOpenHomeFeature, isAuthenticated, hasTeacherWorkspaceAccess]);
 
   const handleExitPluginToHub = useCallback(() => {
     hybridAudioPlayer.stop();
     setActivePlugin(null);
-    setMode('ifp_hub');
-  }, []);
+    setMode(stageOrigin === 'home' ? 'gateway' : 'ifp_hub');
+  }, [stageOrigin]);
 
-  // Synchronized 2-second long-press exit: revokes active IFP session on server,
-  // purges ephemeral private teacher packs from shared IFP IndexedDB, and returns to QR/PIN gate cleanly
+  // Synchronized 2-second long-press exit:
+  // - On shared school board (QR/PIN): revokes server session, purges ephemeral packs, returns cleanly to QR/PIN gate.
+  // - On teacher's own laptop (from Ruang Guru): returns smoothly back to Ruang Guru.
   const handleExitTeachingMode = useCallback(() => {
     hybridAudioPlayer.stop();
     setCompanionSpeakerEnabled(false);
     const current = activeIFPSession;
-    if (current && !current.isLocalPreview && isOnline) {
+    const isPairedPublicBoard = Boolean(current && !current.isLocalPreview);
+
+    if (isPairedPublicBoard && current && isOnline) {
       void revokeIFPSessionViaRpc(
         current.sessionId,
         current.pairingSecret,
@@ -560,6 +824,12 @@ export default function App() {
     setActiveIFPSession(null);
     setActivePlugin(null);
     setIfpSyncNotice(null);
+
+    if (ifpHubOrigin === 'prep' && !isPairedPublicBoard) {
+      setMode('prep');
+      return;
+    }
+
     setIfpExitNotice(
       'Sesi mengajar selesai. Data privat guru dibersihkan dan layar kembali ke gerbang QR/PIN tanpa jejak login.',
     );
@@ -567,7 +837,7 @@ export default function App() {
     void purgeEphemeralIfpTeacherPacks()
       .then(() => loadStorageData())
       .catch(() => {});
-  }, [activeIFPSession, isOnline, loadStorageData]);
+  }, [activeIFPSession, ifpHubOrigin, isOnline, loadStorageData]);
 
   const handleCompanionAudioDispatch = useCallback(
     async (payload: CompanionAudioTriggerPayload): Promise<boolean> => {
@@ -599,24 +869,121 @@ export default function App() {
     [packs],
   );
 
-  // Honest identity on IFP header: real paired teacher when connected, honest guest trial before pairing
+  // Tahap 3D: Refresh Admin-curated public packs for Siswa/Umum/Guest whenever online/auth/tier changes
+  useEffect(() => {
+    let active = true;
+    void fetchPublicStudentPacks(isOnline).then((res) => {
+      if (active) {
+        setPublicStudentPacks(res.packs);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [isOnline, isAuthenticated, licenseEvaluation.effectiveTier]);
+
+  const isPairedPublicBoardSession = Boolean(
+    activeIFPSession && !activeIFPSession.isLocalPreview,
+  );
+
+  // Tahap 3D: Role-aware Question Pack Catalog for Game Lobbies (Siswa/Umum vs Guru/Admin)
+  const stagePackCatalog = useMemo(
+    () =>
+      buildStagePackCatalog({
+        localPacks: packs,
+        publicStudentPacks,
+        role: currentUserRole,
+        isAuthenticated,
+        isPairedIfpSession: isPairedPublicBoardSession,
+        userTier: licenseEvaluation.effectiveTier,
+        allowLocalTeacherPreview:
+          !isSupabaseConfigured && stageOrigin === 'ifp_hub',
+      }),
+    [
+      packs,
+      publicStudentPacks,
+      currentUserRole,
+      isAuthenticated,
+      isPairedPublicBoardSession,
+      licenseEvaluation.effectiveTier,
+      stageOrigin,
+    ],
+  );
+
+  const handleSelectStagePack = useCallback(
+    (packId: string) => {
+      const locked = stagePackCatalog.lockedPacksById[packId];
+      if (locked) {
+        setLockedStagePackModal(locked);
+        return;
+      }
+
+      const existsLocally = packs.some((p) => p.id === packId);
+      if (existsLocally) {
+        setSelectedPackId(packId);
+        return;
+      }
+
+      const publicEntry = publicStudentPacks.find((p) => p.id === packId);
+      if (publicEntry) {
+        void (async () => {
+          try {
+            await cachePublicStudentPackToLocal(publicEntry);
+            await loadStorageData();
+          } catch {
+            // Non-fatal fallback
+          }
+          setSelectedPackId(packId);
+        })();
+        return;
+      }
+
+      setSelectedPackId(packId);
+    },
+    [stagePackCatalog.lockedPacksById, packs, publicStudentPacks, loadStorageData],
+  );
+
+  // Honest identity on IFP header: real paired teacher when connected, player identity for Siswa/Umum, or guest trial
   const stageTeacherProfile: LocalTeacherProfile =
-    activeIFPSession && !activeIFPSession.isLocalPreview
+    isPairedPublicBoardSession && activeIFPSession
       ? {
           teacherName: activeIFPSession.teacherName,
           schoolName: activeIFPSession.schoolName,
           activeClassName: activeIFPSession.activeClassName,
         }
       : isLoggedInTeacher
-        ? effectiveTeacherProfile
+        ? !hasTeacherWorkspaceAccess && currentUserRole
+          ? {
+              ...effectiveTeacherProfile,
+              activeClassName:
+                effectiveTeacherProfile.gradeLevel?.trim() ||
+                getRoleLabel(currentUserRole),
+            }
+          : effectiveTeacherProfile
         : {
-            teacherName: 'Mode Uji Coba Kelas',
-            schoolName: 'Layar Kelas Siap Dihubungkan',
-            activeClassName: 'Siap Mengajar',
+            teacherName: 'Mode Bermain',
+            schoolName: 'SapaDidik Play',
+            activeClassName: 'Siap Bermain',
           };
 
-  const activePack =
-    packs.find((pack) => pack.id === selectedPackId) ?? packs[0] ?? null;
+  const stageActivePack = useMemo(() => {
+    const selectedAllowed = stagePackCatalog.selectablePacks.find(
+      (pack) =>
+        pack.id === selectedPackId &&
+        !stagePackCatalog.lockedPacksById[pack.id],
+    );
+    if (selectedAllowed) return selectedAllowed;
+
+    if (stagePackCatalog.defaultPlayablePackId) {
+      return (
+        stagePackCatalog.selectablePacks.find(
+          (pack) => pack.id === stagePackCatalog.defaultPlayablePackId,
+        ) ?? null
+      );
+    }
+
+    return packs[0] ?? null;
+  }, [stagePackCatalog, selectedPackId, packs]);
 
   if (!isReady) {
     return (
@@ -649,14 +1016,18 @@ export default function App() {
           remoteConfig={remoteConfig}
           teacherProfile={effectiveTeacherProfile}
           isAuthenticated={isLoggedInTeacher}
+          userRole={currentUserRole ?? 'teacher'}
           userTier={licenseEvaluation.effectiveTier}
           isOnline={isOnline}
           isRootAdmin={isRootAdmin}
           packCount={packs.length}
           totalQuestionCount={totalQuestionCount}
           pluginCount={gamePluginRegistry.getAll().length}
+          playStats={gamePlayStats}
           onEnterTeacherPrep={() => setMode('prep')}
-          onEnterIFPGate={() => handleEnterTeachingMode()}
+          onEnterIFPGate={handleEnterIFPGate}
+          onQuickPlayPlugin={handleQuickPlayPlugin}
+          onOpenFeature={handleOpenHomeFeature}
         />
       )}
 
@@ -693,6 +1064,9 @@ export default function App() {
           remoteConfig={remoteConfig}
           onSaveRemoteConfig={handleSaveRemoteConfig}
           isRootAdmin={isRootAdmin}
+          externalBankSoalNav={externalBankSoalNav}
+          authGateNotice={pendingAuthIntent?.reason ?? null}
+          onDismissAuthGateNotice={() => setPendingAuthIntent(null)}
         />
       )}
 
@@ -737,14 +1111,16 @@ export default function App() {
         <IFPTeachingStage
           stageTitle={activePlugin.name}
           stageSubtitle={
-            activePack ? `Paket: ${activePack.title}` : 'Layar Mengajar Kelas'
+            stageActivePack
+              ? `Materi: ${stageActivePack.title}`
+              : 'Layar Permainan Interaktif'
           }
           teacherProfile={stageTeacherProfile}
           isOnline={isOnline}
           childTouchZone={childTouchZone}
           onToggleChildTouchZone={() => setChildTouchZone((prev) => !prev)}
           onExitStage={handleExitPluginToHub}
-          exitLabel="Selesai Mengajar & Keluar"
+          exitLabel={stageOrigin === 'home' ? 'Kembali' : 'Kembali ke Game'}
           companionSpeakerEnabled={companionSpeakerEnabled}
           onToggleCompanionSpeaker={
             activeIFPSession
@@ -753,7 +1129,7 @@ export default function App() {
           }
         >
           <activePlugin.component
-            activePack={activePack}
+            activePack={stageActivePack}
             childTouchZone={childTouchZone}
             isOnline={isOnline}
             teacherProfile={stageTeacherProfile}
@@ -761,6 +1137,13 @@ export default function App() {
             onDataMutated={loadStorageData}
             companionSpeakerActive={companionSpeakerEnabled}
             onCompanionAudioDispatch={handleCompanionAudioDispatch}
+            availablePacks={stagePackCatalog.selectablePacks}
+            onSelectPack={handleSelectStagePack}
+            onCreateNewPack={
+              stagePackCatalog.canCreateNewPack
+                ? handleCreatePackFromLobby
+                : undefined
+            }
             onExitToHub={handleExitPluginToHub}
           />
         </IFPTeachingStage>
@@ -771,6 +1154,110 @@ export default function App() {
         onClose={() => setConnectIFPOpen(false)}
         isAuthenticated={isAuthenticated}
       />
+
+      <AuthModal
+        open={authModalState.open}
+        isOnline={isOnline}
+        initialMode={authModalState.initialMode}
+        reasonBanner={authModalState.reason}
+        onClose={() =>
+          setAuthModalState((prev) => ({...prev, open: false, reason: null}))
+        }
+        onAuthSuccess={syncAuthAndServerState}
+      />
+
+      <PlayerProfileModal
+        open={playerProfileModalState.open}
+        initialTab={playerProfileModalState.initialTab}
+        isOnline={isOnline}
+        authEmail={authEmail}
+        signedLicense={signedLicense}
+        licenseEvaluation={licenseEvaluation}
+        profile={effectiveTeacherProfile}
+        remoteConfig={remoteConfig}
+        onSaveProfile={handleSaveTeacherProfile}
+        onAuthStateChanged={syncAuthAndServerState}
+        onClose={() =>
+          setPlayerProfileModalState((prev) => ({...prev, open: false}))
+        }
+      />
+
+      {lockedStagePackModal && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Lisensi paket soal dibutuhkan"
+          data-testid="stage-pack-license-modal"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setLockedStagePackModal(null);
+          }}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F1B2D]/55 p-4 backdrop-blur-[2px]"
+        >
+          <div className="w-full max-w-md rounded-2xl border border-[#DFDCD4] bg-white p-6 shadow-xl">
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-2.5">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#FEF7E6] text-[#B45309]">
+                  <Lock className="h-5 w-5" aria-hidden="true" />
+                </div>
+                <div>
+                  <h2 className="font-display text-lg font-extrabold text-[#151B26]">
+                    Paket Soal Khusus Lisensi
+                  </h2>
+                  <p className="text-xs font-semibold text-[#5F6A7B]">
+                    {lockedStagePackModal.title}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setLockedStagePackModal(null)}
+                aria-label="Tutup"
+                className="flex h-9 w-9 items-center justify-center rounded-xl text-[#5F6A7B] hover:bg-[#EFECE6] hover:text-[#151B26]"
+              >
+                <X className="h-4 w-4" aria-hidden="true" />
+              </button>
+            </div>
+
+            <p className="mt-4 text-sm leading-relaxed text-[#3D4756]">
+              Paket soal ini disediakan untuk pengguna dengan lisensi{' '}
+              <strong className="text-[#151B26]">
+                {TIER_LABELS[lockedStagePackModal.minTier]}
+              </strong>{' '}
+              atau lebih tinggi. Masukkan Kode Aktivasi untuk langsung
+              memainkannya.
+            </p>
+
+            <div className="mt-5 flex flex-col gap-2.5">
+              <button
+                type="button"
+                data-testid="stage-pack-license-activate-btn"
+                onClick={() => {
+                  setLockedStagePackModal(null);
+                  handleOpenHomeFeature('langganan');
+                }}
+                className="sdp-pressable flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-[#1B4FD8] px-4 text-sm font-extrabold text-white hover:bg-[#163FB0]"
+              >
+                <KeyRound className="h-4 w-4" aria-hidden="true" />
+                <span>Masukkan Kode Lisensi</span>
+              </button>
+
+              {remoteConfig.checkoutUrl && (
+                <a
+                  href={remoteConfig.checkoutUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="sdp-pressable flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl border border-[#DFDCD4] bg-white px-4 text-sm font-bold text-[#151B26] hover:bg-[#F9F8F5]"
+                >
+                  <span>
+                    Beli Lisensi {TIER_LABELS[lockedStagePackModal.minTier]}
+                  </span>
+                  <ExternalLink className="h-4 w-4" aria-hidden="true" />
+                </a>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
 
       <OfflineBanner
         isOnline={isOnline}

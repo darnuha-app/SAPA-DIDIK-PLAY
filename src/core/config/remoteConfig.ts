@@ -1,5 +1,10 @@
-import type {GameCatalogOverride, SubscriptionTier} from './tierLogic';
-import {normalizeTier} from './tierLogic';
+import {
+  EDUCATION_LEVELS,
+  normalizeTier,
+  type EducationLevel,
+  type GameCatalogOverride,
+  type SubscriptionTier,
+} from './tierLogic';
 import type {EducationPhase} from '../storage/schema';
 
 export const MIN_OFFLINE_GRACE_DAYS = 1;
@@ -165,8 +170,27 @@ function sanitizeGameOverrides(
         ) as EducationPhase[])
       : undefined;
 
+    const educationLevels = Array.isArray(obj.educationLevels)
+      ? Array.from(
+          new Set(
+            obj.educationLevels.filter((lvl) =>
+              EDUCATION_LEVELS.includes(lvl as EducationLevel),
+            ) as EducationLevel[],
+          ),
+        )
+      : undefined;
+
     const minTier: SubscriptionTier | undefined =
       typeof obj.minTier === 'string' ? normalizeTier(obj.minTier) : undefined;
+
+    const publishedAtRaw =
+      typeof obj.publishedAt === 'string' ? obj.publishedAt.trim() : '';
+    const publishedAt =
+      publishedAtRaw &&
+      publishedAtRaw.length <= 40 &&
+      !Number.isNaN(Date.parse(publishedAtRaw))
+        ? publishedAtRaw
+        : undefined;
 
     result[gameId] = {
       title: typeof obj.title === 'string' ? obj.title.trim() : undefined,
@@ -180,6 +204,10 @@ function sanitizeGameOverrides(
         supportedPhases && supportedPhases.length > 0
           ? supportedPhases
           : undefined,
+      educationLevels:
+        educationLevels && educationLevels.length > 0
+          ? educationLevels
+          : undefined,
       displayOrder:
         typeof obj.displayOrder === 'number' &&
         Number.isFinite(obj.displayOrder)
@@ -187,6 +215,8 @@ function sanitizeGameOverrides(
           : undefined,
       status,
       minTier,
+      isNew: typeof obj.isNew === 'boolean' ? obj.isNew : undefined,
+      publishedAt,
     };
   }
 

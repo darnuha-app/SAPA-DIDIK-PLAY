@@ -9,6 +9,31 @@ import type {
 } from '../storage/schema';
 import type {PersistentStorageStatus} from '../storage/persistence';
 
+export const PLAY_MODES = [
+  'solo',
+  'vs_bot',
+  'local_teams',
+  'online_match',
+] as const;
+
+export type PlayMode = (typeof PLAY_MODES)[number];
+
+export const DEFAULT_PLAY_MODES: readonly PlayMode[] = ['local_teams'];
+
+export const PLAY_MODE_LABELS: Record<PlayMode, string> = {
+  solo: 'Main Sendiri (Solo)',
+  vs_bot: 'Lawan Komputer (Bot)',
+  local_teams: 'Tim di Layar Kelas',
+  online_match: 'Tanding Online',
+};
+
+export const PLAY_MODE_SHORT_LABELS: Record<PlayMode, string> = {
+  solo: 'Solo',
+  vs_bot: 'Lawan Bot',
+  local_teams: 'Tim Kelas',
+  online_match: 'Online',
+};
+
 export interface GameStagePluginProps {
   activePack: QuestionPackRecord | null;
   childTouchZone: boolean;
@@ -20,8 +45,16 @@ export interface GameStagePluginProps {
   onCompanionAudioDispatch?: (
     payload: CompanionAudioTriggerPayload,
   ) => Promise<boolean>;
-  /** Returns cleanly to IFP Game Hub (e.g. from Podium "Ganti Paket" or incompatible pack state) */
+  /** Optional list of local/cached packs so the game lobby can switch packs directly */
+  availablePacks?: QuestionPackRecord[];
+  /** Optional callback to switch active pack directly inside the game lobby */
+  onSelectPack?: (packId: string) => void;
+  /** Optional callback to open question pack creation (routes to Ruang Guru / Login if required) */
+  onCreateNewPack?: () => void;
+  /** Returns cleanly to Game Hub or Home (e.g. from Podium "Ganti Paket" or incompatible pack state) */
   onExitToHub?: () => void;
+  /** Optional initial play mode requested by the shell or lobby (defaults to plugin's defaultPlayMode) */
+  initialPlayMode?: PlayMode;
 }
 
 export interface GamePluginDefinition {
@@ -31,6 +64,10 @@ export interface GamePluginDefinition {
   supportedPhases: EducationPhase[];
   supportedQuestionTypes: QuestionType[];
   category: 'diagnostik' | 'kuis' | 'eksplorasi' | 'kolaborasi';
+  /** Optional play modes supported by this plugin; defaults to ['local_teams'] when omitted */
+  supportedPlayModes?: PlayMode[];
+  /** Optional preferred initial play mode; defaults to first entry in supportedPlayModes */
+  defaultPlayMode?: PlayMode;
   minTier?: SubscriptionTier;
   iconEmoji?: string;
   iconSvgId?: string;
@@ -50,5 +87,6 @@ export interface PluginCompatibilityResult {
 export interface PluginFilterCriteria {
   phase?: EducationPhase | 'ALL';
   questionType?: QuestionType | 'ALL';
+  playMode?: PlayMode | 'ALL';
   pack?: QuestionPackRecord | null;
 }

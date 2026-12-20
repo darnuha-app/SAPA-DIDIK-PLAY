@@ -542,3 +542,162 @@ export async function copySharedLibraryEntryToMyBankSoal(params: {
   await queuePackForCloudSync(copied);
   return copied;
 }
+
+export interface PublicStudentPackEntry extends SharedLibraryCatalogEntry {
+  audienceScope: 'public_all';
+  minTier: 'free' | 'plus' | 'pro' | 'platinum';
+  unlocked: boolean;
+}
+
+/**
+ * Fetches curated packs that Root Admin opened for Siswa & Umum (`audience_scope = 'public_all'`),
+ * along with server-enforced `unlocked` status against the caller's license tier.
+ */
+export async function fetchPublicStudentPacks(
+  isOnline: boolean,
+): Promise<{packs: PublicStudentPackEntry[]; fromServer: boolean}> {
+  if (!isOnline || !isSupabaseConfigured) {
+    const fallback: PublicStudentPackEntry[] = PREVIEW_SHARED_LIBRARY_CATALOG.filter(
+      (entry) => entry.visibility === 'official',
+    ).map((entry) => ({
+      ...entry,
+      audienceScope: 'public_all',
+      minTier: 'free',
+      unlocked: true,
+    }));
+    return {packs: fallback, fromServer: false};
+  }
+
+  const client = getSupabaseClient();
+  if (!client) {
+    return {packs: [], fromServer: false};
+  }
+
+  try {
+    const {data, error} = await client.rpc('get_public_student_packs');
+    if (error || !data || !data.ok || !Array.isArray(data.packs)) {
+      return {packs: [], fromServer: false};
+    }
+
+    const mapped: PublicStudentPackEntry[] = (
+      data.packs as Array<{
+        pack: CloudPackRow & {min_tier?: string};
+        unlocked?: boolean;
+        required_tier?: string;
+        items?: CloudQuestionItemRow[];
+      }>
+    ).map((bundle) => {
+      const rawTier = bundle.required_tier ?? bundle.pack.min_tier;
+      const minTier: PublicStudentPackEntry['minTier'] =
+        rawTier === 'plus' || rawTier === 'pro' || rawTier === 'platinum'
+          ? rawTier
+          : 'free';
+      const items = (bundle.items ?? []).map(cloudItemRowToUniversal);
+      return {
+        id: bundle.pack.id,
+        title: bundle.pack.title,
+        level: bundle.pack.level as EducationLevel,
+        phase: bundle.pack.phase as EducationPhase,
+        kelas: bundle.pack.kelas ?? '',
+        subject: bundle.pack.subject ?? 'Umum',
+        bahasa: bundle.pack.bahasa ?? 'id-ID',
+        visibility:
+          bundle.pack.visibility === 'official'
+            ? 'official'
+            : 'community_curated',
+        authorLabel: bundle.pack.author_label ?? 'SapaDidik',
+        voiceLabel: bundle.pack.voice_label ?? '',
+        supportedTypes:
+          (bundle.pack.supported_types as QuestionType[])?.length > 0
+            ? (bundle.pack.supported_types as QuestionType[])
+            : extractSupportedTypes(items),
+        itemCount: Number(bundle.pack.item_count ?? items.length),
+        updatedAt: Date.parse(bundle.pack.updated_at) || Date.now(),
+        fromCloudServer: true,
+        items,
+        rawCloudItems: bundle.items,
+        audienceScope: 'public_all',
+        minTier,
+        unlocked: Boolean(bundle.unlocked),
+      };
+    });
+
+    return {packs: mapped, fromServer: true};
+  } catch {
+    return {packs: [], fromServer: false};
+  }
+}
+
+/**
+ * Caches an unlocked Admin-curated public pack into local IndexedDB (`source: 'library'`, `readOnly: true`)
+ * so any game plugin (Game 01 and 20+ future plugins) can immediately read its questions offline.
+ */
+export async function cachePublicStudentPackToLocal(
+  entry: PublicStudentPackEntry,
+): Promise<QuestionPackRecord> {
+  const audioBlobs: Array<{
+    id: string;
+    mimeType: string;
+    label: string;
+    blob: Blob;
+    storageProvider?: 'supabase' | 'r2';
+    storagePath?: string;
+  }> = [];
+
+  if (entry.rawCloudItems && entry.rawCloudItems.length > 0) {
+    for (const row of entry.rawCloudItems) {
+      if (
+        row.audio_type !== 'blob' ||
+        !row.audio_content ||
+        !row.media_storage_path
+      ) {
+        continue;
+      }
+      const adapter = getActiveMediaStorageAdapter(
+        row.media_storage_provider ?? 'supabase',
+      );
+      const res = await adapter.downloadAudio({
+        storagePath: row.media_storage_path,
+        provider: row.media_storage_provider ?? adapter.provider,
+      });
+      if (res.ok && res.blob) {
+        audioBlobs.push({
+          id: row.audio_content,
+          mimeType: row.media_mime_type || res.blob.type || 'audio/webm',
+          label: row.media_label || 'Audio Paket Publik',
+          blob: res.blob,
+          storageProvider: row.media_storage_provider ?? adapter.provider,
+          storagePath: row.media_storage_path,
+        });
+      }
+    }
+  }
+
+  const record: QuestionPackRecord = {
+    id: entry.id,
+    title: entry.title,
+    level: entry.level,
+    phase: entry.phase,
+    kelas: entry.kelas,
+    subject: entry.subject,
+    bahasa: entry.bahasa,
+    schemaVersion: PACK_SCHEMA_VERSION,
+    source: 'library_cached',
+    supportedTypes: entry.supportedTypes,
+    itemCount: entry.items.length || entry.itemCount,
+    createdAt: entry.updatedAt,
+    updatedAt: entry.updatedAt,
+    visibility: entry.visibility,
+    authorLabel: entry.authorLabel,
+    voiceLabel: entry.voiceLabel,
+    syncStatus: 'synced',
+  };
+
+  return upsertRemotePackToIndexedDb({
+    pack: record,
+    items: entry.items,
+    audioBlobs,
+  });
+}
+
+

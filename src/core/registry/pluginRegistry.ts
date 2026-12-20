@@ -4,11 +4,57 @@ import {
   type QuestionPackRecord,
   type QuestionType,
 } from '../storage/schema';
-import type {
-  GamePluginDefinition,
-  PluginCompatibilityResult,
-  PluginFilterCriteria,
+import {
+  DEFAULT_PLAY_MODES,
+  PLAY_MODES,
+  type GamePluginDefinition,
+  type PlayMode,
+  type PluginCompatibilityResult,
+  type PluginFilterCriteria,
 } from './types';
+
+export function isPlayMode(value: unknown): value is PlayMode {
+  return (
+    typeof value === 'string' &&
+    (PLAY_MODES as readonly string[]).includes(value)
+  );
+}
+
+/**
+ * Resolves a plugin's supported play modes with safe backward-compatibility:
+ * plugins that omit `supportedPlayModes` (such as Game 01 Tug-of-War) cleanly default to ['local_teams'].
+ */
+export function resolvePluginPlayModes(
+  plugin: Pick<GamePluginDefinition, 'supportedPlayModes'>,
+): PlayMode[] {
+  if (!Array.isArray(plugin.supportedPlayModes)) {
+    return [...DEFAULT_PLAY_MODES];
+  }
+  const unique: PlayMode[] = [];
+  for (const mode of plugin.supportedPlayModes) {
+    if (isPlayMode(mode) && !unique.includes(mode)) {
+      unique.push(mode);
+    }
+  }
+  return unique.length > 0 ? unique : [...DEFAULT_PLAY_MODES];
+}
+
+export function resolveDefaultPlayMode(
+  plugin: Pick<GamePluginDefinition, 'supportedPlayModes' | 'defaultPlayMode'>,
+): PlayMode {
+  const supported = resolvePluginPlayModes(plugin);
+  if (plugin.defaultPlayMode && supported.includes(plugin.defaultPlayMode)) {
+    return plugin.defaultPlayMode;
+  }
+  return supported[0];
+}
+
+export function pluginSupportsPlayMode(
+  plugin: Pick<GamePluginDefinition, 'supportedPlayModes'>,
+  mode: PlayMode,
+): boolean {
+  return resolvePluginPlayModes(plugin).includes(mode);
+}
 
 export function checkPluginCompatibility(
   plugin: GamePluginDefinition,
@@ -79,6 +125,13 @@ export function filterPluginsByCriteria(
         criteria.questionType &&
         criteria.questionType !== 'ALL' &&
         !plugin.supportedQuestionTypes.includes(criteria.questionType)
+      ) {
+        return false;
+      }
+      if (
+        criteria.playMode &&
+        criteria.playMode !== 'ALL' &&
+        !pluginSupportsPlayMode(plugin, criteria.playMode)
       ) {
         return false;
       }

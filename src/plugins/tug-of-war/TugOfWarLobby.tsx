@@ -6,6 +6,7 @@ import {
   Clock,
   Hand,
   Play,
+  Plus,
   Repeat,
   Sparkles,
   Users,
@@ -13,7 +14,10 @@ import {
   VolumeX,
   Zap,
 } from 'lucide-react';
-import type {QuestionPackRecord} from '../../core/storage/schema';
+import type {
+  EducationPhase,
+  QuestionPackRecord,
+} from '../../core/storage/schema';
 import {LeftTeamCrest, RightTeamCrest} from './TeamCrests';
 import {
   MAX_TEAM_NAME_LENGTH,
@@ -27,6 +31,9 @@ import {
 
 interface TugOfWarLobbyProps {
   activePack: QuestionPackRecord | null;
+  availablePacks?: QuestionPackRecord[];
+  onSelectPack?: (packId: string) => void;
+  onCreateNewPack?: () => void;
   playableCount: number;
   loadingQuestions: boolean;
   config: TugConfig;
@@ -38,6 +45,19 @@ interface TugOfWarLobbyProps {
   childTouchZone: boolean;
   onStartGame: () => void;
   onExitToHub?: () => void;
+}
+
+const FRIENDLY_PHASE: Record<EducationPhase, string> = {
+  A: 'Kls 1–2',
+  B: 'Kls 3–4',
+  C: 'Kls 5–6',
+  D: 'SMP',
+  E: 'SMA E',
+  F: 'SMA F',
+};
+
+function cleanPackTitle(title: string): string {
+  return title.replace(/\s*\(Fase\s+[A-F]\)\s*$/i, '').trim() || title;
 }
 
 const TEAM_SIZES: readonly TeamSize[] = [3, 4, 5, 6, 7];
@@ -107,6 +127,9 @@ export {LeftTeamCrest, RightTeamCrest};
  */
 export const TugOfWarLobby: React.FC<TugOfWarLobbyProps> = ({
   activePack,
+  availablePacks = [],
+  onSelectPack,
+  onCreateNewPack,
   playableCount,
   loadingQuestions,
   config,
@@ -119,6 +142,13 @@ export const TugOfWarLobby: React.FC<TugOfWarLobbyProps> = ({
   onStartGame,
   onExitToHub,
 }) => {
+  const compatiblePacks = availablePacks.filter((pack) =>
+    pack.supportedTypes.some(
+      (type) => type === 'pilihan_ganda' || type === 'boolean',
+    ),
+  );
+  const selectablePacks =
+    compatiblePacks.length > 0 ? compatiblePacks : availablePacks;
   const canStart = !loadingQuestions && Boolean(activePack) && playableCount > 0;
   const isPhaseA = activePack?.phase === 'A';
 
@@ -158,20 +188,59 @@ export const TugOfWarLobby: React.FC<TugOfWarLobbyProps> = ({
           </h2>
           <p className="mt-2 text-sm leading-relaxed text-[#3D4756]">
             {activePack
-              ? `Paket "${activePack.title}" belum memiliki soal tipe Pilihan Ganda atau Benar / Salah. Silakan pilih paket soal lain yang tersedia di Pilihan Game.`
-              : 'Belum ada paket soal aktif yang dipilih. Silakan kembali ke Pilihan Game untuk memilih paket soal.'}
+              ? `Paket "${cleanPackTitle(activePack.title)}" belum memiliki soal Pilihan Ganda atau Benar / Salah. Pilih paket lain di bawah atau buat paket soal baru.`
+              : 'Belum ada paket soal aktif yang dipilih. Pilih paket di bawah atau buat paket soal baru.'}
           </p>
-          {onExitToHub && (
-            <button
-              type="button"
-              data-testid="tug-back-to-hub-btn"
-              onClick={onExitToHub}
-              className="sdp-pressable mt-6 inline-flex min-h-[58px] items-center justify-center gap-2.5 rounded-2xl bg-[#1B4FD8] px-6 text-base font-extrabold text-white hover:bg-[#163FB0]"
-            >
-              <ArrowLeft className="h-5 w-5 shrink-0" aria-hidden="true" />
-              <span>Pilih Paket Lain di Pilihan Game</span>
-            </button>
+
+          {selectablePacks.length > 0 && onSelectPack && (
+            <div className="mt-5 text-left">
+              <label
+                htmlFor="tug-incompatible-pack-select"
+                className="block text-xs font-bold text-[#3D4756]"
+              >
+                Pilih Paket Soal yang Cocok
+              </label>
+              <select
+                id="tug-incompatible-pack-select"
+                data-testid="lobby-pack-select"
+                value={activePack?.id ?? ''}
+                onChange={(e) => onSelectPack(e.target.value)}
+                className="mt-1.5 min-h-[48px] w-full rounded-xl border-2 border-[#C7D7FE] bg-[#F8FAFC] px-3.5 text-sm font-bold text-[#151B26]"
+              >
+                {selectablePacks.map((pack) => (
+                  <option key={pack.id} value={pack.id}>
+                    {cleanPackTitle(pack.title)} · {FRIENDLY_PHASE[pack.phase]} ·{' '}
+                    {pack.itemCount} soal
+                  </option>
+                ))}
+              </select>
+            </div>
           )}
+
+          <div className="mt-5 flex flex-wrap items-center justify-center gap-2.5">
+            {onCreateNewPack && (
+              <button
+                type="button"
+                data-testid="lobby-create-pack-btn"
+                onClick={onCreateNewPack}
+                className="sdp-pressable inline-flex min-h-[52px] items-center justify-center gap-2 rounded-2xl bg-[#1B4FD8] px-5 text-sm font-extrabold text-white hover:bg-[#163FB0]"
+              >
+                <Plus className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span>Buat Paket Soal Baru</span>
+              </button>
+            )}
+            {onExitToHub && (
+              <button
+                type="button"
+                data-testid="tug-back-to-hub-btn"
+                onClick={onExitToHub}
+                className="sdp-pressable inline-flex min-h-[52px] items-center justify-center gap-2 rounded-2xl border border-[#D2DAE4] bg-white px-5 text-sm font-bold text-[#151B26] hover:bg-[#F3F1EB]"
+              >
+                <ArrowLeft className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span>Kembali</span>
+              </button>
+            )}
+          </div>
         </section>
       </div>
     );
@@ -189,22 +258,62 @@ export const TugOfWarLobby: React.FC<TugOfWarLobbyProps> = ({
       data-testid="tug-lobby"
       className="flex min-h-0 flex-1 flex-col justify-between gap-2.5 overflow-y-auto"
     >
-      {/* Compact Pack Context & Quick Controls Strip */}
-      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-[#D2DAE4] bg-white px-4 py-2.5 sm:px-5">
-        <div className="flex min-w-0 items-center gap-3">
+      {/* Compact Pack Selector & Quick Controls Strip */}
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-[#DFDCD4] bg-white px-4 py-2.5 sm:px-5">
+        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2.5">
           <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#ECFDF5] text-2xl">
             <span aria-hidden="true">🪢</span>
           </div>
-          <div className="min-w-0">
-            <h2 className="font-display truncate text-base font-extrabold text-[#151B26] sm:text-lg">
-              Persiapan Cepat · Tarik Tambang Edukasi
-            </h2>
-            <p className="truncate text-xs font-semibold text-[#5F6A7B]">
-              {loadingQuestions
-                ? 'Memuat daftar soal dari paket aktif...'
-                : `${activePack?.title ?? ''} · Fase ${activePack?.phase ?? '-'} · ${playableCount} soal siap dimainkan`}
-            </p>
-          </div>
+
+          {selectablePacks.length > 0 && onSelectPack ? (
+            <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+              <div className="min-w-[200px] max-w-md flex-1">
+                <label
+                  htmlFor="tug-lobby-pack-select"
+                  className="block text-[11px] font-bold text-[#5F6A7B]"
+                >
+                  Paket Soal Aktif ({loadingQuestions ? 'memuat...' : `${playableCount} soal siap`})
+                </label>
+                <select
+                  id="tug-lobby-pack-select"
+                  data-testid="lobby-pack-select"
+                  value={activePack?.id ?? ''}
+                  onChange={(e) => onSelectPack(e.target.value)}
+                  className="mt-0.5 min-h-[40px] w-full rounded-xl border border-[#C7D7FE] bg-[#F8FAFC] px-3 text-xs font-extrabold text-[#151B26] focus:border-[#1B4FD8] focus:outline-none sm:text-sm"
+                >
+                  {selectablePacks.map((pack) => (
+                    <option key={pack.id} value={pack.id}>
+                      {cleanPackTitle(pack.title)} · {FRIENDLY_PHASE[pack.phase]} ·{' '}
+                      {pack.itemCount} soal
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {onCreateNewPack && (
+                <button
+                  type="button"
+                  data-testid="lobby-create-pack-btn"
+                  onClick={onCreateNewPack}
+                  className="sdp-pressable mt-3.5 inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-xl border border-[#C7D7FE] bg-[#EEF3FF] px-3 text-xs font-extrabold text-[#1B4FD8] hover:bg-[#E0E9FF] whitespace-nowrap"
+                >
+                  <Plus className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  <span>Buat Paket Baru</span>
+                </button>
+              )}
+            </div>
+          ) : (
+            <div className="min-w-0">
+              <h2 className="font-display truncate text-base font-extrabold text-[#151B26] sm:text-lg">
+                Persiapan Cepat · Tarik Tambang Edukasi
+              </h2>
+              <p className="truncate text-xs font-semibold text-[#5F6A7B]">
+                {loadingQuestions
+                  ? 'Memuat daftar soal dari paket aktif...'
+                  : `${cleanPackTitle(activePack?.title ?? '')} · ${activePack ? FRIENDLY_PHASE[activePack.phase] : '-'} · ${playableCount} soal siap dimainkan`}
+              </p>
+            </div>
+          )}
         </div>
 
         <div className="flex flex-wrap items-center gap-2">

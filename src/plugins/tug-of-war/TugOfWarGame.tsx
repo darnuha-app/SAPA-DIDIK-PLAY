@@ -97,6 +97,9 @@ export const TugOfWarGame: React.FC<GameStagePluginProps> = ({
   onDataMutated,
   companionSpeakerActive = false,
   onCompanionAudioDispatch,
+  availablePacks,
+  onSelectPack,
+  onCreateNewPack,
   onExitToHub,
 }) => {
   const [rawRecords, setRawRecords] = useState<QuestionItemRecord[]>([]);
@@ -557,6 +560,9 @@ export const TugOfWarGame: React.FC<GameStagePluginProps> = ({
     return (
       <TugOfWarLobby
         activePack={activePack}
+        availablePacks={availablePacks}
+        onSelectPack={onSelectPack}
+        onCreateNewPack={onCreateNewPack}
         playableCount={playableQuestions.length}
         loadingQuestions={loadingQuestions}
         config={config}

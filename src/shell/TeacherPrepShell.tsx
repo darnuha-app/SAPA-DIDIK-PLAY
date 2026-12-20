@@ -6,6 +6,7 @@ import {
   BookOpenCheck,
   CreditCard,
   ExternalLink,
+  FileCode2,
   Gamepad2,
   HardDrive,
   Home,
@@ -119,6 +120,9 @@ interface TeacherPrepShellProps {
     nextConfig: AppRemoteConfig,
   ) => Promise<{ok: boolean; error?: string; savedToServer?: boolean}>;
   isRootAdmin: boolean;
+  externalBankSoalNav?: {view: 'list' | 'ai_builder'; nonce: number} | null;
+  authGateNotice?: string | null;
+  onDismissAuthGateNotice?: () => void;
 }
 
 const ADMIN_SUB_MENUS: Array<{
@@ -130,6 +134,7 @@ const ADMIN_SUB_MENUS: Array<{
   {id: 'curation', label: 'Kurasi Soal', icon: BookOpenCheck},
   {id: 'catalog_promo', label: 'Katalog Game', icon: Gamepad2},
   {id: 'core_branding', label: 'Sistem & Merek', icon: Palette},
+  {id: 'prompt_vault', label: 'Pusat Prompt', icon: FileCode2},
 ];
 
 function getTeacherInitials(name: string, isLoggedIn: boolean): string {
@@ -175,6 +180,9 @@ export const TeacherPrepShell: React.FC<TeacherPrepShellProps> = ({
   remoteConfig,
   onSaveRemoteConfig,
   isRootAdmin,
+  externalBankSoalNav = null,
+  authGateNotice = null,
+  onDismissAuthGateNotice,
 }) => {
   const [checkingUpdate, setCheckingUpdate] = useState(false);
   const [logoImgFailed, setLogoImgFailed] = useState(false);
@@ -197,11 +205,17 @@ export const TeacherPrepShell: React.FC<TeacherPrepShellProps> = ({
   const [inspector, setInspector] = useState<InspectorState | null>(null);
   const [inspectorOpen, setInspectorOpen] = useState(false);
 
-  // One-shot navigation hint for Bank Soal (e.g. from Beranda "Buat Soal AI")
+  // One-shot navigation hint for Bank Soal (e.g. from Beranda or Home "Buat Soal AI")
   const [bankSoalNavRequest, setBankSoalNavRequest] = useState<{
     view: 'list' | 'ai_builder';
     nonce: number;
   } | null>(null);
+
+  useEffect(() => {
+    if (externalBankSoalNav) {
+      setBankSoalNavRequest(externalBankSoalNav);
+    }
+  }, [externalBankSoalNav]);
 
   // Perpustakaan copy toast feedback
   const [libraryCopyToast, setLibraryCopyToast] = useState<string | null>(null);
@@ -904,6 +918,26 @@ export const TeacherPrepShell: React.FC<TeacherPrepShellProps> = ({
 
         {/* Main Workspace Viewport */}
         <main className="mx-auto w-full max-w-[1360px] flex-1 px-3 pb-24 pt-4 sm:px-5 md:pb-8 lg:px-6 lg:pt-5">
+          {authGateNotice && (
+            <div
+              role="status"
+              data-testid="auth-gate-notice"
+              className="mb-4 flex items-center justify-between gap-3 rounded-xl border border-[#BFDBFE] bg-[#EEF3FF] px-4 py-3 text-xs font-semibold text-[#1E3A8A]"
+            >
+              <span>{authGateNotice}</span>
+              {onDismissAuthGateNotice && (
+                <button
+                  type="button"
+                  aria-label="Tutup pemberitahuan"
+                  onClick={onDismissAuthGateNotice}
+                  className="shrink-0 rounded-lg p-1 text-[#1E3A8A] hover:bg-[#DBEAFE]"
+                >
+                  <X className="h-3.5 w-3.5" aria-hidden="true" />
+                </button>
+              )}
+            </div>
+          )}
+
           {/* PAGE 1: BERANDA (PMM-Style Calm Hub, Zero Cheesy Greetings) */}
           {activeTab === 'beranda' && (
             <div className="space-y-4" data-testid="beranda-page">

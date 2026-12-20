@@ -11,6 +11,13 @@ import {
   normalizeLicenseCode,
   type SignedLicensePayload,
 } from './licenseGrace';
+import {
+  resolveLoginIdentifierToEmail,
+  sanitizeSignupRole,
+  usernameToInternalEmail,
+  validateUsername,
+  type SelfSignupRole,
+} from './roleLogic';
 import {getSupabaseClient, isSupabaseConfigured} from './supabaseClient';
 import type {LocalTeacherProfile} from '../storage/schema';
 
@@ -81,20 +88,66 @@ function unconfiguredError(): ActionResult<never> {
   };
 }
 
+export async function checkUsernameAvailabilityViaRpc(
+  rawUsername: string,
+): Promise<{available: boolean; normalized: string; reason: string | null}> {
+  const localCheck = validateUsername(rawUsername);
+  if (!localCheck.valid) {
+    return {
+      available: false,
+      normalized: localCheck.normalized,
+      reason: localCheck.error,
+    };
+  }
+
+  const client = getSupabaseClient();
+  if (!client) {
+    return {available: true, normalized: localCheck.normalized, reason: null};
+  }
+
+  try {
+    const {data, error} = await client.rpc('check_username_available', {
+      p_username: localCheck.normalized,
+    });
+    if (error || !data || typeof data !== 'object') {
+      return {available: true, normalized: localCheck.normalized, reason: null};
+    }
+    const res = data as {
+      available?: boolean;
+      normalized?: string;
+      reason?: string | null;
+    };
+    return {
+      available: Boolean(res.available),
+      normalized: res.normalized ?? localCheck.normalized,
+      reason: res.reason ?? null,
+    };
+  } catch {
+    return {available: true, normalized: localCheck.normalized, reason: null};
+  }
+}
+
 export async function signInTeacherWithEmail(
-  email: string,
+  identifier: string,
   password: string,
 ): Promise<ActionResult<{userId: string; email: string}>> {
   const client = getSupabaseClient();
   if (!client) return unconfiguredError();
 
-  const cleanEmail = email.trim();
-  if (!cleanEmail || !password) {
-    return {ok: false, error: 'Email dan kata sandi wajib diisi.'};
+  if (!identifier.trim() || !password) {
+    return {ok: false, error: 'Username/email dan kata sandi wajib diisi.'};
+  }
+
+  const resolved = resolveLoginIdentifierToEmail(identifier);
+  if (!resolved.ok) {
+    return {
+      ok: false,
+      error: resolved.error ?? 'Format username atau email tidak valid.',
+    };
   }
 
   const {data, error} = await client.auth.signInWithPassword({
-    email: cleanEmail,
+    email: resolved.email,
     password,
   });
 
@@ -103,14 +156,84 @@ export async function signInTeacherWithEmail(
       ok: false,
       error:
         error?.message === 'Invalid login credentials'
-          ? 'Email atau kata sandi salah. Periksa kembali kredensial Anda.'
-          : error?.message ?? 'Gagal masuk ke akun guru.',
+          ? 'Username/email atau kata sandi salah. Periksa kembali kredensial Anda.'
+          : error?.message ?? 'Gagal masuk ke akun.',
     };
   }
 
   return {
     ok: true,
-    data: {userId: data.user.id, email: data.user.email ?? cleanEmail},
+    data: {userId: data.user.id, email: data.user.email ?? resolved.email},
+  };
+}
+
+export const signInWithUsernameOrEmail = signInTeacherWithEmail;
+
+export async function signUpWithUsername(params: {
+  fullName: string;
+  username: string;
+  password: string;
+  role: SelfSignupRole;
+}): Promise<ActionResult<{needsEmailConfirm: boolean}>> {
+  const client = getSupabaseClient();
+  if (!client) return unconfiguredError();
+
+  const fullName = params.fullName.trim();
+  if (fullName.length < 2) {
+    return {ok: false, error: 'Masukkan nama lengkap minimal 2 karakter.'};
+  }
+
+  const userCheck = validateUsername(params.username);
+  if (!userCheck.valid) {
+    return {ok: false, error: userCheck.error ?? 'Username tidak valid.'};
+  }
+
+  if (params.password.length < 6) {
+    return {ok: false, error: 'Kata sandi minimal 6 karakter.'};
+  }
+
+  const avail = await checkUsernameAvailabilityViaRpc(userCheck.normalized);
+  if (!avail.available) {
+    return {
+      ok: false,
+      error: avail.reason ?? 'Username sudah digunakan akun lain.',
+    };
+  }
+
+  // Strictly sanitize signup role — never permits root_admin escalation
+  const safeRole = sanitizeSignupRole(params.role, 'student');
+  const internalEmail = usernameToInternalEmail(userCheck.normalized);
+
+  const {data, error} = await client.auth.signUp({
+    email: internalEmail,
+    password: params.password,
+    options: {
+      data: {
+        role: safeRole,
+        username: userCheck.normalized,
+        full_name: fullName,
+        teacher_name: fullName,
+      },
+    },
+  });
+
+  if (error) {
+    const lower = error.message.toLowerCase();
+    if (lower.includes('already registered') || lower.includes('exists')) {
+      return {
+        ok: false,
+        error: 'Username ini sudah terdaftar. Silakan masuk atau pilih username lain.',
+      };
+    }
+    return {ok: false, error: error.message};
+  }
+
+  return {
+    ok: true,
+    data: {needsEmailConfirm: !data.session},
+    message: data.session
+      ? 'Akun berhasil dibuat dan langsung masuk.'
+      : 'Akun berhasil dibuat! Silakan masuk menggunakan username dan kata sandi Anda.',
   };
 }
 
@@ -136,6 +259,7 @@ export async function signUpTeacherWithEmail(params: {
     password: params.password,
     options: {
       data: {
+        role: 'teacher',
         teacher_name: params.teacherName.trim() || 'Guru SapaDidik',
         school_name: params.schoolName.trim() || 'Sekolah Belum Diatur',
       },
@@ -253,6 +377,50 @@ export async function redeemLicenseCodeViaRpc(
   };
 }
 
+export async function fetchExtendedProfileFromServer(): Promise<
+  Partial<LocalTeacherProfile> | null
+> {
+  const client = getSupabaseClient();
+  if (!client) return null;
+
+  const {
+    data: {user},
+  } = await client.auth.getUser();
+  if (!user) return null;
+
+  const {data, error} = await client
+    .from('profiles')
+    .select(
+      'username, teacher_name, school_name, active_class_name, hobbies, grade_level, city_or_region',
+    )
+    .eq('id', user.id)
+    .maybeSingle();
+
+  if (error || !data) {
+    return null;
+  }
+
+  const row = data as {
+    username?: string | null;
+    teacher_name?: string | null;
+    school_name?: string | null;
+    active_class_name?: string | null;
+    hobbies?: string | null;
+    grade_level?: string | null;
+    city_or_region?: string | null;
+  };
+
+  return {
+    username: row.username ?? undefined,
+    teacherName: row.teacher_name ?? undefined,
+    schoolName: row.school_name ?? undefined,
+    activeClassName: row.active_class_name ?? undefined,
+    hobbies: row.hobbies ?? '',
+    gradeLevel: row.grade_level ?? '',
+    cityOrRegion: row.city_or_region ?? '',
+  };
+}
+
 export async function updateTeacherProfileOnServer(
   profile: LocalTeacherProfile,
 ): Promise<ActionResult> {
@@ -263,20 +431,37 @@ export async function updateTeacherProfileOnServer(
     data: {user},
   } = await client.auth.getUser();
   if (!user) {
-    return {ok: false, error: 'Sesi guru belum aktif.'};
+    return {ok: false, error: 'Sesi akun belum aktif.'};
   }
+
+  const extendedPayload = {
+    teacher_name: profile.teacherName,
+    school_name: profile.schoolName,
+    active_class_name: profile.activeClassName,
+    hobbies: (profile.hobbies ?? '').trim(),
+    grade_level: (profile.gradeLevel ?? '').trim(),
+    city_or_region: (profile.cityOrRegion ?? '').trim(),
+  };
 
   const {error} = await client
     .from('profiles')
-    .update({
-      teacher_name: profile.teacherName,
-      school_name: profile.schoolName,
-      active_class_name: profile.activeClassName,
-    })
+    .update(extendedPayload)
     .eq('id', user.id);
 
   if (error) {
-    return {ok: false, error: 'Gagal menyimpan profil ke server.'};
+    // Graceful fallback if Section 23 extended columns have not been migrated on Supabase yet
+    const {error: fallbackError} = await client
+      .from('profiles')
+      .update({
+        teacher_name: profile.teacherName,
+        school_name: profile.schoolName,
+        active_class_name: profile.activeClassName,
+      })
+      .eq('id', user.id);
+
+    if (fallbackError) {
+      return {ok: false, error: 'Gagal menyimpan profil ke server.'};
+    }
   }
   return {ok: true};
 }
