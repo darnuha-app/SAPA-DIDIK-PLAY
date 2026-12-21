@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {DEFAULT_PROMPT_CONFIG, PROMPT_CONTRACT_VERSION} from './promptBuilder';
+import {
+  buildFullAiPrompt,
+  DEFAULT_PROMPT_CONFIG,
+  PROMPT_CONTRACT_VERSION,
+} from './promptBuilder';
 import {
   deriveTemplateSyncBadge,
   duplicatePromptTemplate,
@@ -189,3 +193,26 @@ test('deriveTemplateSyncBadge renders clear Indonesian sync status for Guest, Of
     'Tersinkron',
   );
 });
+
+test('Legacy v1.0 saved templates remain loadable and automatically compile against latest Kontrak Soal v1.1', () => {
+  const legacyTemplate: PromptTemplateRecord = {
+    id: 'legacy-v10',
+    name: 'Template Lama v1.0',
+    config: {...DEFAULT_PROMPT_CONFIG, fase: 'D', mapel: 'IPA'},
+    customBlockA: null,
+    contractVersion: 'v1.0',
+    createdAt: 1000,
+    updatedAt: 1000,
+    deletedAt: null,
+  };
+
+  const visible = getVisiblePromptTemplates([legacyTemplate]);
+  assert.equal(visible.length, 1);
+  assert.equal(visible[0].contractVersion, 'v1.0');
+
+  const compiledPrompt = buildFullAiPrompt(visible[0].config, visible[0].customBlockA ?? undefined);
+  assert.equal(PROMPT_CONTRACT_VERSION, 'v1.1');
+  assert.match(compiledPrompt, /KONTRAK SOAL v1\.1/);
+  assert.ok(compiledPrompt.includes('```json'));
+});
+

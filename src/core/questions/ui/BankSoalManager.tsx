@@ -1032,14 +1032,14 @@ export const BankSoalManager: React.FC<BankSoalManagerProps> = ({
               </span>
               <span className="min-w-0">
                 <span className="block text-sm font-extrabold">
-                  Tempel &amp; Cek Hasil AI
+                  Unggah / Tempel Hasil AI
                 </span>
                 <span
                   className={`block truncate text-[11px] font-medium ${
                     aiSubStep === 'import' ? 'text-white/85' : 'text-[#5F6A7B]'
                   }`}
                 >
-                  Rapikan jawaban AI &amp; simpan otomatis ke Bank Soal
+                  Unggah file (.json/.txt/.md) atau tempel jawaban AI &amp; simpan
                 </span>
               </span>
             </button>

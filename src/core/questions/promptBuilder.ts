@@ -18,7 +18,7 @@ import {defaultKelasForPhase, inferLevelFromPhase} from './universalSchema';
  * template Blok B (`DEFAULT_BLOCK_B_RULES_TEMPLATE`) WAJIB ikut diperbarui dan
  * `PROMPT_CONTRACT_VERSION` WAJIB dinaikkan (`v1.0` -> `v1.1` -> `v2.0`).
  */
-export const PROMPT_CONTRACT_VERSION = 'v1.0';
+export const PROMPT_CONTRACT_VERSION = 'v1.1';
 
 export const PROMPT_CONTRACT_MAINTENANCE_NOTE =
   'Aturan Pemeliharaan: Setiap kali skema atau validator soal berubah di masa depan, template Blok B wajib diperbarui dan versinya wajib dinaikkan (v1.0 → v1.1 → v2.0).';
@@ -893,7 +893,7 @@ export function buildEditablePedagogyBlock(config: PromptBuilderConfig): string 
 
 export const DEFAULT_BLOCK_B_RULES_TEMPLATE = [
   `=== BLOK B: SYSTEM CONTRACT — KONTRAK SOAL ${PROMPT_CONTRACT_VERSION} (TERKUNCI — WAJIB DIPATUHI AI) ===`,
-  '1. KELUARAN JSON MURNI: Keluarkan HANYA 1 objek JSON valid tanpa teks pengantar, tanpa teks penutup, tanpa komentar, tanpa trailing comma, dan tanpa penjelasan tambahan di luar JSON.',
+  '1. KELUARAN JSON MURNI DALAM 1 BLOK KODE MARKDOWN: Bungkus seluruh objek JSON valid di dalam TEPAT 1 blok kode markdown berlabel ```json ... ``` tanpa teks pengantar, tanpa teks penutup, tanpa komentar, tanpa trailing comma, dan tanpa penjelasan tambahan di luar blok (agar guru langsung mendapat tombol 1-klik Salin atau Unduh yang rapi).',
   '2. RUMUS MATEMATIKA & SAINS (LATEX / KATEX): Setiap simbol/rumus wajib ditulis dalam format LaTeX diapit tanda $ ... $ (sebaris) atau $$ ... $$ (blok) dengan DOUBLE-BACKSLASH agar aman di-parse JSON (contoh benar: "$\\\\frac{1}{2}$", "$3 \\\\times 4 = 12$", "$\\\\sqrt{16}$", "$\\\\neq$", "$\\\\beta$", "$\\\\rho$").',
   '{{MEDIA_RULE}}',
   '4. VALIDASI 6 TIPE SOAL RESMI (DILARANG MEMBUAT NAMA TIPE BARU): Hanya gunakan kode "tipe" resmi: "pilihan_ganda" | "boolean" | "pair" | "sequence" | "group" | "media_clue". {{TYPE_RULE}}',

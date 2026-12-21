@@ -6,6 +6,91 @@ import {
   type UniversalQuestionItem,
 } from './universalSchema';
 
+export const MAX_AI_TEXT_IMPORT_BYTES = 2 * 1024 * 1024; // 2 MB safe cap for AI text exports
+export const ALLOWED_AI_TEXT_EXTENSIONS = ['.json', '.txt', '.md'] as const;
+
+export interface AiTextImportFileCheck {
+  valid: boolean;
+  error?: string;
+}
+
+/**
+ * Validates file metadata before reading an uploaded AI question export (.json, .txt, .md).
+ */
+export function validateAiTextImportFile(file: {
+  name: string;
+  size: number;
+  type?: string;
+}): AiTextImportFileCheck {
+  const lowerName = (file.name ?? '').trim().toLowerCase();
+  const hasAllowedExt = ALLOWED_AI_TEXT_EXTENSIONS.some((ext) =>
+    lowerName.endsWith(ext),
+  );
+  if (!hasAllowedExt) {
+    return {
+      valid: false,
+      error:
+        'Format file belum didukung. Gunakan file teks berekstensi .json, .txt, atau .md dari hasil AI.',
+    };
+  }
+  if (!Number.isFinite(file.size) || file.size <= 0) {
+    return {
+      valid: false,
+      error:
+        'File yang dipilih kosong (0 byte). Pastikan file berisi hasil soal dari AI.',
+    };
+  }
+  if (file.size > MAX_AI_TEXT_IMPORT_BYTES) {
+    return {
+      valid: false,
+      error:
+        'Ukuran file melebihi batas aman 2 MB. Pastikan Anda mengunggah file teks hasil soal AI (.json, .txt, atau .md).',
+    };
+  }
+  return {valid: true};
+}
+
+/**
+ * Guards against empty or binary files (e.g., PDF/image renamed to .txt) before sanitization.
+ */
+export function validateAiTextImportContent(
+  rawText: string,
+): AiTextImportFileCheck {
+  if (!rawText || !rawText.trim()) {
+    return {
+      valid: false,
+      error:
+        'Isi file masih kosong. Pastikan file berisi teks JSON soal dari AI.',
+    };
+  }
+
+  // Detect null bytes or excessive non-printable control chars in first 4096 chars
+  const sample = rawText.slice(0, 4096);
+  let suspectControlCount = 0;
+  for (let i = 0; i < sample.length; i += 1) {
+    const code = sample.charCodeAt(i);
+    if (code === 0) {
+      return {
+        valid: false,
+        error:
+          'File ini tampak bukan file teks biasa (terdeteksi data biner). Unggah file .json, .txt, atau .md yang berisi teks hasil AI.',
+      };
+    }
+    if (code < 32 && code !== 9 && code !== 10 && code !== 13) {
+      suspectControlCount += 1;
+    }
+  }
+  if (sample.length > 0 && suspectControlCount / sample.length > 0.05) {
+    return {
+      valid: false,
+      error:
+        'File ini tidak terbaca sebagai teks valid. Pastikan Anda mengunggah file teks biasa (.json, .txt, atau .md).',
+    };
+  }
+
+  return {valid: true};
+}
+
 export interface SkippedItemReport {
   itemNumber: number;
   reason: string;
@@ -57,8 +142,12 @@ function extractJsonBoundary(input: string): {
   let text = input.trim();
   let strippedProse = false;
 
-  // Prefer fenced JSON block if present and well-delimited
-  const fenceMatch = text.match(/```(?:json)?\s*([\s\S]*?)```/i);
+  // Prefer explicit ```json fenced block first (Kontrak Soal v1.1), then generic ``` block
+  const explicitJsonFence = text.match(/```json\s*([\s\S]*?)```/i);
+  const genericFence = explicitJsonFence
+    ? null
+    : text.match(/```(?:[a-z0-9_-]*)\s*([\s\S]*?)```/i);
+  const fenceMatch = explicitJsonFence ?? genericFence;
   if (fenceMatch && fenceMatch[1]) {
     text = fenceMatch[1].trim();
     strippedProse = true;

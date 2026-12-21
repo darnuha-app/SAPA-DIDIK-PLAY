@@ -1330,6 +1330,10 @@ export const TeacherPrepShell: React.FC<TeacherPrepShellProps> = ({
               activeSubTab={adminSubTab}
               onChangeSubTab={handleChangeAdminSubTab}
               onInspect={handleInspect}
+              onOpenPromptBuilder={() => {
+                setBankSoalNavRequest({view: 'ai_builder', nonce: Date.now()});
+                handleSwitchTab('bank_soal');
+              }}
             />
           )}
 

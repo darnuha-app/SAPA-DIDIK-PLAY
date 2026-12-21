@@ -153,8 +153,8 @@ Susun 1 paket soal edukatif berbahasa Indonesia yang siap diimpor langsung ke **
 
 > **${PROMPT_CONTRACT_MAINTENANCE_NOTE}**
 
-## 1. ATURAN OUTPUT JSON KETAT
-- Keluarkan **HANYA 1 blok JSON murni** (tanpa teks pembuka/penutup dan tanpa trailing comma).
+## 1. ATURAN OUTPUT JSON KETAT (KONTRAK SOAL ${PROMPT_CONTRACT_VERSION})
+- Bungkus seluruh objek JSON valid di dalam **TEPAT 1 blok kode markdown berlabel \`\`\`json ... \`\`\`** tanpa teks pembuka/penutup di luar blok dan tanpa trailing comma (agar tombol Salin/Unduh di AI langsung rapi).
 - **Aturan Rumus Matematika/IPA (KaTeX):**
   - Gunakan \`$...$\` untuk rumus sebaris dan \`$$...$$\` untuk rumus blok.
   - **WAJIB double backslash (\`\\\\\`)** untuk setiap perintah LaTeX di dalam string JSON agar tidak rusak saat di-parse:

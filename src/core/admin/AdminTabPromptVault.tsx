@@ -8,10 +8,12 @@ import {
   Plus,
   RotateCcw,
   Save,
+  Sparkles,
   Trash2,
   X,
 } from 'lucide-react';
 import type {InspectorState} from '../../shell/InspectorPanel';
+import {PROMPT_CONTRACT_VERSION} from '../questions/promptBuilder';
 import {
   BUILTIN_SYSTEM_PROMPTS,
   PROMPT_CATEGORY_LABELS,
@@ -30,6 +32,7 @@ import {
 interface AdminTabPromptVaultProps {
   isOnline: boolean;
   onInspect?: (inspector: InspectorState | null, openPanel?: boolean) => void;
+  onOpenPromptBuilder?: () => void;
 }
 
 type CategoryFilter = 'all' | PromptVaultCategory;
@@ -68,6 +71,7 @@ async function copyPromptToClipboard(text: string): Promise<boolean> {
 export const AdminTabPromptVault: React.FC<AdminTabPromptVaultProps> = ({
   isOnline,
   onInspect,
+  onOpenPromptBuilder,
 }) => {
   const [items, setItems] = useState<PromptVaultItem[]>(() =>
     mergePromptVaultWithDefaults([]),
@@ -608,9 +612,9 @@ export const AdminTabPromptVault: React.FC<AdminTabPromptVaultProps> = ({
 
       <section className="overflow-hidden rounded-2xl border border-[#DFDCD4] bg-white">
         {/* Header Bar */}
-        <div className="flex flex-col justify-between gap-3 border-b border-[#EFECE6] bg-[#F9F8F5] px-4 py-3 sm:flex-row sm:items-center">
+        <div className="flex flex-col justify-between gap-3 border-b border-[#EFECE6] bg-[#F9F8F5] px-4 py-3 lg:flex-row lg:items-center">
           <div className="min-w-0">
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <FileCode2
                 className="h-4 w-4 shrink-0 text-[#1B4FD8]"
                 aria-hidden="true"
@@ -618,6 +622,12 @@ export const AdminTabPromptVault: React.FC<AdminTabPromptVaultProps> = ({
               <h2 className="font-display truncate text-sm font-extrabold text-[#151B26]">
                 Pusat Master Prompt ({items.length})
               </h2>
+              <span
+                data-testid="prompt-vault-contract-badge"
+                className="rounded-md border border-[#C7D7FE] bg-[#EEF3FF] px-2 py-0.5 text-[10px] font-extrabold text-[#1B4FD8]"
+              >
+                Kontrak Soal {PROMPT_CONTRACT_VERSION}
+              </span>
             </div>
             <p className="mt-0.5 text-[11px] font-medium text-[#5F6A7B]">
               Brankas prompt privat khusus Root Admin ·{' '}
@@ -627,15 +637,29 @@ export const AdminTabPromptVault: React.FC<AdminTabPromptVaultProps> = ({
             </p>
           </div>
 
-          <button
-            type="button"
-            data-testid="prompt-add-custom-btn"
-            onClick={openCreateInspector}
-            className="sdp-pressable inline-flex min-h-[40px] shrink-0 items-center justify-center gap-1.5 rounded-xl bg-[#1B4FD8] px-3.5 text-xs font-extrabold text-white hover:bg-[#163FB0] whitespace-nowrap"
-          >
-            <Plus className="h-4 w-4 shrink-0" aria-hidden="true" />
-            <span>Tambah Prompt Kustom</span>
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            {onOpenPromptBuilder && (
+              <button
+                type="button"
+                data-testid="prompt-vault-open-builder-btn"
+                onClick={onOpenPromptBuilder}
+                className="sdp-pressable inline-flex min-h-[40px] shrink-0 items-center justify-center gap-1.5 rounded-xl border border-[#C7D7FE] bg-[#EEF3FF] px-3 text-xs font-extrabold text-[#1B4FD8] hover:bg-[#1B4FD8] hover:text-white whitespace-nowrap"
+              >
+                <Sparkles className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <span>Buka Form Pembuat Soal (7 Dropdown)</span>
+              </button>
+            )}
+
+            <button
+              type="button"
+              data-testid="prompt-add-custom-btn"
+              onClick={openCreateInspector}
+              className="sdp-pressable inline-flex min-h-[40px] shrink-0 items-center justify-center gap-1.5 rounded-xl bg-[#1B4FD8] px-3.5 text-xs font-extrabold text-white hover:bg-[#163FB0] whitespace-nowrap"
+            >
+              <Plus className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span>Tambah Prompt Kustom</span>
+            </button>
+          </div>
         </div>
 
         {/* Category Filter Strip */}

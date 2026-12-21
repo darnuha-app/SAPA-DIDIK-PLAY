@@ -33,6 +33,7 @@ interface RootAdminDashboardProps {
   activeSubTab?: AdminSubTab;
   onChangeSubTab?: (tab: AdminSubTab) => void;
   onInspect?: (inspector: InspectorState | null, openPanel?: boolean) => void;
+  onOpenPromptBuilder?: () => void;
 }
 
 const ADMIN_TABS: Array<{
@@ -59,6 +60,7 @@ export const RootAdminDashboard: React.FC<RootAdminDashboardProps> = ({
   activeSubTab,
   onChangeSubTab,
   onInspect,
+  onOpenPromptBuilder,
 }) => {
   const [internalTab, setInternalTab] = useState<AdminSubTab>('daily_cs');
   const currentTab = activeSubTab ?? internalTab;
@@ -152,7 +154,11 @@ export const RootAdminDashboard: React.FC<RootAdminDashboardProps> = ({
         />
       )}
       {currentTab === 'prompt_vault' && (
-        <AdminTabPromptVault isOnline={isOnline} onInspect={onInspect} />
+        <AdminTabPromptVault
+          isOnline={isOnline}
+          onInspect={onInspect}
+          onOpenPromptBuilder={onOpenPromptBuilder}
+        />
       )}
     </div>
   );
