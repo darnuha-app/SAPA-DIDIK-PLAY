@@ -30,9 +30,11 @@ export interface UniversalPackMetadata {
   bahasa: string;
 }
 
+export type QuestionDifficulty = 'easy' | 'medium' | 'hard';
+
 /**
  * Uniform question item envelope shared by all 6 base question types.
- * Keeps raw LaTeX and media/TTS metadata intact for Stage 1C-2 renderers.
+ * Keeps raw LaTeX, media/TTS, and optional difficulty/hint metadata intact.
  */
 export interface UniversalItemEnvelope {
   id: string;
@@ -44,6 +46,10 @@ export interface UniversalItemEnvelope {
   audio_content: string;
   enable_tts: boolean;
   pembahasan: string;
+  /** Optional difficulty tier ('easy' | 'medium' | 'hard') used by progressive games like Puncak Juara Ilmu */
+  difficulty?: QuestionDifficulty;
+  /** Optional short non-spoiler hint shown by teacher/lifeline assist */
+  hint?: string;
 }
 
 export interface PilihanGandaItem extends UniversalItemEnvelope {
@@ -174,6 +180,25 @@ export function normalizeAudioType(value: unknown): AudioType {
   return 'none';
 }
 
+export function normalizeQuestionDifficulty(
+  value: unknown,
+): QuestionDifficulty | undefined {
+  const raw = asTrimmedString(value).toLowerCase();
+  if (raw === 'easy' || raw === 'mudah' || raw === 'dasar') return 'easy';
+  if (raw === 'medium' || raw === 'sedang' || raw === 'menengah') {
+    return 'medium';
+  }
+  if (
+    raw === 'hard' ||
+    raw === 'sulit' ||
+    raw === 'tinggi' ||
+    raw === 'hots'
+  ) {
+    return 'hard';
+  }
+  return undefined;
+}
+
 export function normalizePhase(value: unknown): EducationPhase {
   const cleaned = asTrimmedString(value)
     .toUpperCase()
@@ -302,6 +327,10 @@ export function validateUniversalItem(
         ? raw.enableTts
         : audio_type === 'tts';
   const pembahasan = asTrimmedString(raw.pembahasan ?? raw.explanation);
+  const difficulty = normalizeQuestionDifficulty(
+    raw.difficulty ?? raw.tingkat_kesulitan,
+  );
+  const hint = asTrimmedString(raw.hint ?? raw.petunjuk_singkat);
 
   const envelope: UniversalItemEnvelope = {
     id,
@@ -313,6 +342,8 @@ export function validateUniversalItem(
     audio_content,
     enable_tts,
     pembahasan,
+    ...(difficulty ? {difficulty} : {}),
+    ...(hint ? {hint} : {}),
   };
 
   switch (rawTipe) {
@@ -655,6 +686,13 @@ export function universalItemToRecord(
       break;
   }
 
+  if (item.difficulty) {
+    payload.difficulty = item.difficulty;
+  }
+  if (item.hint) {
+    payload.hint = item.hint;
+  }
+
   return {
     id: item.id,
     packId,
@@ -683,6 +721,12 @@ export function universalItemToRecord(
 export function recordToUniversalItem(
   record: QuestionItemRecord,
 ): UniversalQuestionItem {
+  const p = record.payload ?? {};
+  const payloadDifficulty = normalizeQuestionDifficulty(
+    p.difficulty ?? p.tingkat_kesulitan,
+  );
+  const payloadHint = asTrimmedString(p.hint ?? p.petunjuk_singkat);
+
   const base: UniversalItemEnvelope = {
     id: record.id,
     tipe: record.questionType,
@@ -693,9 +737,9 @@ export function recordToUniversalItem(
     audio_content: record.audioContent ?? record.mediaRefs[0] ?? '',
     enable_tts: record.enableTts ?? record.audioType === 'tts',
     pembahasan: record.pembahasan ?? '',
+    ...(payloadDifficulty ? {difficulty: payloadDifficulty} : {}),
+    ...(payloadHint ? {hint: payloadHint} : {}),
   };
-
-  const p = record.payload ?? {};
 
   switch (record.questionType) {
     case 'pilihan_ganda': {

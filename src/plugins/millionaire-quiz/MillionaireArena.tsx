@@ -1,14 +1,24 @@
-import React, {useState} from 'react';
+import React from 'react';
 import {
+  AlertTriangle,
   ArrowRight,
   Check,
+  Clock,
   Compass,
   Flag,
   HelpCircle,
   Layers,
+  Lightbulb,
   Lock,
+  Pause,
+  Play,
+  RefreshCw,
   Shield,
+  Sparkles,
   Star,
+  Users,
+  Volume2,
+  VolumeX,
   X,
 } from 'lucide-react';
 import {
@@ -18,72 +28,95 @@ import {
   stripLatexForSpeech,
   type CompanionAudioTriggerPayload,
 } from '../../sdk';
+import {AskClassModal} from './AskClassModal';
 import {
   formatAltitudeMdpl,
+  getAskClassAvailability,
   getCurrentQuestion,
   getCurrentRung,
   getFiftyFiftyAvailability,
+  getHintOrSwapAvailability,
   getSecuredSafeHavenAltitude,
   type MillionaireGameState,
 } from './engine';
 import {MountainLadderSvg} from './MountainLadderSvg';
 
-/** Reserved render slots for Tahap 6B V1.1 controls (Timer, Ask Class, Hint/Swap, Reduced Motion) */
-export interface MillionaireArenaExtensionSlots {
-  headerTimerSlot?: React.ReactNode;
-  extraLifelinesSlot?: React.ReactNode;
-  footerControlSlot?: React.ReactNode;
-}
-
 interface MillionaireArenaProps {
   gameState: MillionaireGameState;
   isOnline: boolean;
   childTouchZone: boolean;
+  sfxEnabled: boolean;
+  reducedMotion: boolean;
+  drawerOpen: boolean;
+  walkAwayDialogOpen: boolean;
   companionSpeakerActive?: boolean;
   onCompanionAudioDispatch?: (
     payload: CompanionAudioTriggerPayload,
   ) => Promise<boolean>;
+  onDrawerOpenChange: (open: boolean) => void;
+  onWalkAwayDialogOpenChange: (open: boolean) => void;
   onSelectOption: (optionIndex: number) => void;
   onLockAnswer: () => void;
   onAdvanceNext: () => void;
   onUseFiftyFifty: () => void;
+  onOpenAskClass: () => void;
+  onAdjustAskClassVote: (optionIndex: number, delta: number) => void;
+  onSimulateAskClass: () => void;
+  onCloseAskClass: () => void;
+  onUseHintOrSwap: () => void;
+  onTogglePause: () => void;
+  onToggleSfx: () => void;
+  onToggleReducedMotion: () => void;
   onConfirmWalkAway: () => void;
-  /** Clean extension slots reserved for Tahap 6B without modifying 6A structure */
-  v11Slots?: MillionaireArenaExtensionSlots;
 }
 
 /**
- * Multi-Device Mountain Summit Quiz Arena (`100dvh`, `clamp()`, >= 7:1 Anti-Glare Contrast).
- * - Mobile (< 640px): Compact Pos/MDPL header badge + "Tangga" drawer + stacked >= 52px options.
- * - Laptop (1024-1440px): ~72% Question/2x2 Options + ~28% Mountain SVG Ladder & Lifelines rail.
- * - IFP (>= 1440px): Jumbo classroom typography + >= 76-96px lower-zone touch options.
+ * Multi-Device Mountain Summit Quiz Arena (Tahap 6B V1.1 Lengkap).
+ * - Mobile (< 640px): Compact Pos/MDPL + Timer + 3-Lifeline strip + "Tangga" drawer + stacked >= 54px options.
+ * - Tablet (640-1023px): 2x2 options + compact 3-Lifeline strip + "Tangga" drawer.
+ * - Laptop (1024-1439px): ~72% Question/2x2 Options + ~28% 3 Lifelines & Mountain SVG Ladder rail.
+ * - IFP (>= 1440px): Jumbo classroom typography + >= 84px lower-zone touch options.
  */
 export const MillionaireArena: React.FC<MillionaireArenaProps> = ({
   gameState,
   isOnline,
   childTouchZone,
+  sfxEnabled,
+  reducedMotion,
+  drawerOpen,
+  walkAwayDialogOpen,
   companionSpeakerActive = false,
   onCompanionAudioDispatch,
+  onDrawerOpenChange,
+  onWalkAwayDialogOpenChange,
   onSelectOption,
   onLockAnswer,
   onAdvanceNext,
   onUseFiftyFifty,
+  onOpenAskClass,
+  onAdjustAskClassVote,
+  onSimulateAskClass,
+  onCloseAskClass,
+  onUseHintOrSwap,
+  onTogglePause,
+  onToggleSfx,
+  onToggleReducedMotion,
   onConfirmWalkAway,
-  v11Slots,
 }) => {
-  const [drawerOpen, setDrawerOpen] = useState(false);
-  const [walkAwayDialogOpen, setWalkAwayDialogOpen] = useState(false);
-
   const question = getCurrentQuestion(gameState);
   const rung = getCurrentRung(gameState);
   if (!question || !rung) return null;
 
   const isRevealing = gameState.phase === 'revealing';
   const isCorrectWait = gameState.phase === 'correct_wait';
+  const isPaused = gameState.phase === 'paused';
   const isPlaying = gameState.phase === 'playing';
-  const isLockedInteraction = !isPlaying;
+  const isLockedInteraction = !isPlaying || gameState.askClassOpen;
 
   const fiftyFifty = getFiftyFiftyAvailability(gameState);
+  const askClass = getAskClassAvailability(gameState);
+  const hintOrSwap = getHintOrSwapAvailability(gameState);
+
   const securedSafeHaven = getSecuredSafeHavenAltitude(
     gameState.ladder,
     gameState.reachedLevel,
@@ -97,13 +130,43 @@ export const MillionaireArena: React.FC<MillionaireArenaProps> = ({
       ? question.options[gameState.selectedOptionIndex] ?? null
       : null;
 
+  const hasTimer = gameState.remainingTimerMs !== null;
+  const remainingSec = hasTimer
+    ? Math.ceil((gameState.remainingTimerMs ?? 0) / 1000)
+    : 0;
+  const timerPausedByState =
+    isPaused || gameState.askClassOpen || walkAwayDialogOpen;
+  const isTimerDanger = hasTimer && remainingSec <= 5 && !timerPausedByState;
+  const isTimerWarning =
+    hasTimer && remainingSec <= 10 && remainingSec > 5 && !timerPausedByState;
+
+  const hintButtonTitle = hintOrSwap.used
+    ? 'Petunjuk / Ganti'
+    : hintOrSwap.mode === 'hint'
+      ? 'Petunjuk Soal'
+      : hintOrSwap.mode === 'swap'
+        ? 'Ganti Soal'
+        : 'Petunjuk / Ganti';
+
+  const hintButtonSubtitle = hintOrSwap.used
+    ? 'Terpakai (✕)'
+    : hintOrSwap.mode === 'hint'
+      ? 'Tampilkan petunjuk singkat'
+      : hintOrSwap.mode === 'swap'
+        ? `Tukar soal (${gameState.reserveQuestions.length} cadangan)`
+        : hintOrSwap.reason ?? '(Habis)';
+
+  const canTogglePause =
+    (isPlaying || isPaused) && !gameState.askClassOpen && !walkAwayDialogOpen;
+
   return (
     <div
       data-testid="mq-arena"
       data-phase={gameState.phase}
+      data-reduced-motion={reducedMotion ? 'true' : 'false'}
       className="relative flex min-h-0 flex-1 flex-col overflow-hidden rounded-3xl bg-gradient-to-b from-[#091224] via-[#0F1E3A] to-[#162C52] text-white"
     >
-      {/* Subtle Starfield + Distant Mountain Horizon (Zero Glare, Pure Vector) */}
+      {/* Subtle Mountain Horizon Vector Backdrop (Zero Glare) */}
       <svg
         viewBox="0 0 1200 180"
         preserveAspectRatio="none"
@@ -121,7 +184,7 @@ export const MillionaireArena: React.FC<MillionaireArenaProps> = ({
         <div className="flex min-w-0 items-center gap-2 sm:gap-3">
           <div
             data-testid="mq-hud-pos"
-            className="inline-flex items-center gap-2 rounded-xl border border-[#3B5B8C] bg-[#132342] px-2.5 py-1.5 sm:px-3.5"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-[#3B5B8C] bg-[#132342] px-2.5 py-1.5 sm:gap-2 sm:px-3.5"
           >
             {rung.isSummit ? (
               <Flag className="h-4 w-4 shrink-0 text-[#FBBF24]" aria-hidden="true" />
@@ -149,51 +212,73 @@ export const MillionaireArena: React.FC<MillionaireArenaProps> = ({
           </span>
         </div>
 
-        {/* Center Optional Slot for Tahap 6B Timer */}
-        {v11Slots?.headerTimerSlot}
+        {/* Center: Optional Deterministic Countdown Timer */}
+        {hasTimer && (
+          <div
+            data-testid="mq-hud-timer"
+            data-paused={timerPausedByState ? 'true' : 'false'}
+            role="timer"
+            aria-label={`Sisa waktu ${remainingSec} detik`}
+            className={`inline-flex items-center gap-1.5 rounded-xl border-2 px-2.5 py-1 font-mono text-xs font-extrabold tabular-nums sm:px-3.5 sm:py-1.5 sm:text-sm min-[1440px]:text-base! ${
+              timerPausedByState
+                ? 'border-[#64748B] bg-[#1E293B] text-[#CBD5E1]'
+                : isTimerDanger
+                  ? `border-[#EF4444] bg-[#450A0A] text-[#FECACA] ${reducedMotion ? '' : 'animate-pulse'}`
+                  : isTimerWarning
+                    ? 'border-[#F59E0B] bg-[#452809] text-[#FEF3C7]'
+                    : 'border-[#38BDF8] bg-[#0C2547] text-[#E0F2FE]'
+            }`}
+          >
+            {isTimerDanger ? (
+              <AlertTriangle className="h-4 w-4 shrink-0 text-[#F87171]" aria-hidden="true" />
+            ) : (
+              <Clock className="h-4 w-4 shrink-0" aria-hidden="true" />
+            )}
+            <span>{remainingSec} dtk</span>
+            {timerPausedByState && (
+              <span className="font-sans text-[10px] font-bold uppercase tracking-wide text-[#94A3B8]">
+                (Jeda)
+              </span>
+            )}
+          </div>
+        )}
 
-        {/* Right: Mobile/Tablet Ladder Drawer Button + Compact Lifelines/WalkAway on <lg */}
+        {/* Right: Pause + Mobile Ladder Drawer + Walk Away */}
         <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+          {/* Pause Button */}
+          <button
+            type="button"
+            data-testid="mq-pause-btn"
+            aria-label={isPaused ? 'Lanjutkan permainan' : 'Jeda permainan'}
+            disabled={!canTogglePause}
+            onClick={onTogglePause}
+            className="sdp-pressable inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border-2 border-[#3B5B8C] bg-[#132342] px-2.5 text-xs font-extrabold text-white hover:bg-[#1E3A66] disabled:cursor-not-allowed disabled:opacity-45 whitespace-nowrap sm:px-3 min-[1440px]:min-h-[48px]! min-[1440px]:text-sm!"
+          >
+            {isPaused ? (
+              <Play className="h-4 w-4 text-[#34D399]" aria-hidden="true" />
+            ) : (
+              <Pause className="h-4 w-4 text-[#93C5FD]" aria-hidden="true" />
+            )}
+            <span className="hidden sm:inline">{isPaused ? 'Lanjut' : 'Jeda'}</span>
+          </button>
+
           {/* Mobile / Tablet Ladder Drawer Toggle (< lg) */}
           <button
             type="button"
             data-testid="mq-open-ladder-drawer-btn"
-            onClick={() => setDrawerOpen(true)}
-            className="sdp-pressable inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border-2 border-[#3B5B8C] bg-[#15284A] px-3 text-xs font-extrabold text-white hover:bg-[#1E3A66] whitespace-nowrap lg:hidden"
+            onClick={() => onDrawerOpenChange(true)}
+            className="sdp-pressable inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border-2 border-[#3B5B8C] bg-[#15284A] px-2.5 text-xs font-extrabold text-white hover:bg-[#1E3A66] whitespace-nowrap sm:px-3 lg:hidden"
           >
             <Layers className="h-4 w-4 text-[#FBBF24]" aria-hidden="true" />
             <span>Tangga</span>
           </button>
 
-          {/* Lifeline 50:50 on Mobile/Tablet header (< lg); Desktop/IFP places it in right rail too */}
-          <button
-            type="button"
-            data-testid="mq-lifeline-5050-mobile"
-            disabled={!fiftyFifty.available}
-            title={fiftyFifty.reason ?? 'Kompas 50:50 — Hapus 2 opsi salah'}
-            onClick={onUseFiftyFifty}
-            className={`sdp-pressable inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border-2 px-2.5 text-xs font-extrabold whitespace-nowrap lg:hidden ${
-              fiftyFifty.used
-                ? 'cursor-not-allowed border-[#475569] bg-[#1E293B] text-[#94A3B8] line-through'
-                : !fiftyFifty.available
-                  ? 'cursor-not-allowed border-[#334155] bg-[#152238] text-[#94A3B8]'
-                  : 'border-[#F59E0B] bg-[#2D220D] text-[#FEF3C7] hover:bg-[#3F2F12]'
-            }`}
-          >
-            {fiftyFifty.used ? (
-              <X className="h-3.5 w-3.5 text-[#F87171]" aria-hidden="true" />
-            ) : (
-              <Compass className="h-3.5 w-3.5 text-[#FBBF24]" aria-hidden="true" />
-            )}
-            <span>50:50</span>
-          </button>
-
-          {/* Safe Walk Away Button (Always accessible when playing, locked during reveal) */}
+          {/* Safe Walk Away Button */}
           <button
             type="button"
             data-testid="mq-walkaway-btn"
             disabled={isLockedInteraction}
-            onClick={() => setWalkAwayDialogOpen(true)}
+            onClick={() => onWalkAwayDialogOpenChange(true)}
             className="sdp-pressable inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border-2 border-[#3B5B8C] bg-[#132342] px-2.5 text-xs font-extrabold text-[#E2E8F0] hover:border-[#60A5FA] hover:bg-[#1B325C] disabled:cursor-not-allowed disabled:opacity-45 whitespace-nowrap sm:px-3.5 min-[1440px]:min-h-[48px]! min-[1440px]:text-sm!"
           >
             <Shield className="h-3.5 w-3.5 text-[#34D399]" aria-hidden="true" />
@@ -203,22 +288,107 @@ export const MillionaireArena: React.FC<MillionaireArenaProps> = ({
         </div>
       </div>
 
-      {/* Main Split Stage: ~72% Question & Options (Left/Center) + ~28% Mountain Ladder & Lifelines (Right on lg+) */}
-      <div className="relative z-10 flex min-h-0 flex-1 flex-col gap-3 p-3 sm:p-4 lg:flex-row lg:gap-4 min-[1440px]:gap-6! min-[1440px]:p-6!">
+      {/* Mobile / Tablet Compact 3-Lifeline Bar (< lg) — zero overflow on 390px */}
+      <div
+        data-testid="mq-mobile-lifelines"
+        className="relative z-10 grid shrink-0 grid-cols-3 gap-1.5 border-b border-[#1E3356] bg-[#0D1930] px-3 py-2 sm:gap-2 sm:px-4 lg:hidden"
+      >
+        <button
+          type="button"
+          data-testid="mq-lifeline-5050-mobile"
+          disabled={!fiftyFifty.available}
+          title={fiftyFifty.reason ?? 'Kompas 50:50 — Hapus 2 opsi salah'}
+          onClick={onUseFiftyFifty}
+          className={`sdp-pressable flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl border-2 px-2 text-xs font-extrabold ${
+            fiftyFifty.used
+              ? 'cursor-not-allowed border-[#475569] bg-[#1E293B] text-[#94A3B8] line-through'
+              : !fiftyFifty.available
+                ? 'cursor-not-allowed border-[#334155] bg-[#152238] text-[#94A3B8]'
+                : 'border-[#F59E0B] bg-[#2D220D] text-[#FEF3C7] hover:bg-[#3F2F12]'
+          }`}
+        >
+          {fiftyFifty.used ? (
+            <X className="h-3.5 w-3.5 shrink-0 text-[#F87171]" aria-hidden="true" />
+          ) : (
+            <Compass className="h-3.5 w-3.5 shrink-0 text-[#FBBF24]" aria-hidden="true" />
+          )}
+          <span className="truncate">50:50</span>
+        </button>
+
+        <button
+          type="button"
+          data-testid="mq-lifeline-ask-mobile"
+          disabled={!askClass.available}
+          title={askClass.reason ?? 'Tanya Kelas — Diskusi Regu'}
+          onClick={onOpenAskClass}
+          className={`sdp-pressable flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl border-2 px-2 text-xs font-extrabold ${
+            askClass.used
+              ? 'cursor-not-allowed border-[#475569] bg-[#1E293B] text-[#94A3B8] line-through'
+              : !askClass.available
+                ? 'cursor-not-allowed border-[#334155] bg-[#152238] text-[#94A3B8]'
+                : 'border-[#38BDF8] bg-[#0C2547] text-[#E0F2FE] hover:bg-[#133666]'
+          }`}
+        >
+          {askClass.used ? (
+            <X className="h-3.5 w-3.5 shrink-0 text-[#F87171]" aria-hidden="true" />
+          ) : (
+            <Users className="h-3.5 w-3.5 shrink-0 text-[#38BDF8]" aria-hidden="true" />
+          )}
+          <span className="truncate">Tanya Kelas</span>
+        </button>
+
+        <button
+          type="button"
+          data-testid="mq-lifeline-hint-mobile"
+          disabled={!hintOrSwap.available}
+          title={hintButtonSubtitle}
+          onClick={onUseHintOrSwap}
+          className={`sdp-pressable flex min-h-[42px] items-center justify-center gap-1 rounded-xl border-2 px-1.5 text-[11px] font-extrabold sm:px-2 sm:text-xs ${
+            hintOrSwap.used
+              ? 'cursor-not-allowed border-[#475569] bg-[#1E293B] text-[#94A3B8] line-through'
+              : !hintOrSwap.available
+                ? 'cursor-not-allowed border-[#334155] bg-[#152238] text-[#94A3B8]'
+                : 'border-[#34D399] bg-[#0A2922] text-[#D1FAE5] hover:bg-[#113D33]'
+          }`}
+        >
+          {hintOrSwap.used ? (
+            <X className="h-3.5 w-3.5 shrink-0 text-[#F87171]" aria-hidden="true" />
+          ) : hintOrSwap.mode === 'swap' ? (
+            <RefreshCw className="h-3.5 w-3.5 shrink-0 text-[#34D399]" aria-hidden="true" />
+          ) : (
+            <Lightbulb className="h-3.5 w-3.5 shrink-0 text-[#34D399]" aria-hidden="true" />
+          )}
+          <span className="truncate">
+            {hintOrSwap.mode === 'exhausted' ? (
+              <>
+                <span className="sm:hidden">Ganti: Habis</span>
+                <span className="hidden sm:inline">Ganti (Habis)</span>
+              </>
+            ) : hintOrSwap.mode === 'swap' ? (
+              'Ganti Soal'
+            ) : (
+              'Petunjuk'
+            )}
+          </span>
+        </button>
+      </div>
+
+      {/* Main Split Stage: ~72% Question & Options (Left/Center) + ~28% 3 Lifelines & Mountain Ladder (Right on lg+) */}
+      <div className="relative z-10 flex min-h-0 flex-1 flex-col gap-2.5 p-3 sm:gap-3 sm:p-4 lg:flex-row lg:gap-4 min-[1440px]:gap-6! min-[1440px]:p-6!">
         {/* LEFT / CENTER STAGE (~72% on lg+) */}
         <div
           className={`flex min-h-0 flex-1 flex-col lg:w-[72%] ${
             childTouchZone ? 'justify-end' : 'justify-between'
-          } gap-3 min-[1440px]:gap-4!`}
+          } gap-2.5 sm:gap-3 min-[1440px]:gap-4!`}
         >
           {/* Solid High-Contrast Question Card */}
           <section
             aria-label="Kartu Pertanyaan"
             data-testid="mq-question-card"
-            className="flex min-h-0 flex-1 flex-col justify-between gap-3 overflow-y-auto rounded-2xl border-2 border-[#3B5B8C] bg-[#0F1B33] p-4 shadow-lg sm:p-5 min-[1440px]:rounded-3xl! min-[1440px]:p-7!"
+            className="flex min-h-0 flex-1 flex-col justify-between gap-2.5 overflow-y-auto rounded-2xl border-2 border-[#3B5B8C] bg-[#0F1B33] p-3.5 shadow-lg sm:gap-3 sm:p-5 min-[1440px]:rounded-3xl! min-[1440px]:p-7!"
           >
-            {/* Question Kicker + Audio Speaker Control pinned cleanly at top */}
-            <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[#1E3356] pb-2.5">
+            {/* Question Kicker + Audio Speaker Control */}
+            <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[#1E3356] pb-2">
               <div className="flex items-center gap-2 text-xs font-bold text-[#93C5FD] min-[1440px]:text-sm!">
                 <span>
                   {rung.isSummit
@@ -250,7 +420,39 @@ export const MillionaireArena: React.FC<MillionaireArenaProps> = ({
               />
             </div>
 
-            {/* Optional Visual + High-Contrast Question Stem centered vertically */}
+            {/* Swapped Question Notice (Lifeline 3 — Ganti Soal) */}
+            {gameState.swappedQuestionNotice && (
+              <div
+                data-testid="mq-swapped-banner"
+                role="status"
+                className="flex items-center gap-2 rounded-xl border border-[#34D399]/70 bg-[#0A2922] px-3 py-2 text-xs font-bold text-[#D1FAE5] sm:text-sm"
+              >
+                <RefreshCw className="h-4 w-4 shrink-0 text-[#34D399]" aria-hidden="true" />
+                <span>
+                  Jalur Cadangan aktif: soal berhasil diganti tanpa mengubah Pos{' '}
+                  {rung.level}.
+                </span>
+              </div>
+            )}
+
+            {/* Active Hint Banner (Lifeline 3 — Petunjuk) */}
+            {gameState.activeHintText && (
+              <div
+                data-testid="mq-hint-banner"
+                role="status"
+                className="flex items-start gap-2 rounded-xl border-2 border-[#38BDF8] bg-[#0C2547] px-3.5 py-2.5 text-xs text-[#E0F2FE] sm:text-sm"
+              >
+                <Lightbulb className="mt-0.5 h-4 w-4 shrink-0 text-[#FBBF24]" aria-hidden="true" />
+                <p className="leading-snug">
+                  <strong className="font-extrabold text-[#FDE68A]">
+                    Petunjuk:
+                  </strong>{' '}
+                  <MathTextRenderer text={gameState.activeHintText} />
+                </p>
+              </div>
+            )}
+
+            {/* Optional Visual + High-Contrast Question Stem */}
             <div className="flex flex-1 flex-col items-center justify-center gap-3 py-1 sm:flex-row sm:items-center sm:gap-5">
               {question.visualType !== 'none' && question.visualContent && (
                 <VisualMediaRenderer
@@ -263,9 +465,9 @@ export const MillionaireArena: React.FC<MillionaireArenaProps> = ({
               )}
 
               <div
-                className="min-w-0 flex-1 font-display leading-snug font-extrabold text-white"
+                className="w-full min-w-0 font-display leading-snug font-extrabold text-white sm:flex-1"
                 style={{
-                  fontSize: 'clamp(16px, 2.3vw, 32px)',
+                  fontSize: 'clamp(16px, 2.2vw, 32px)',
                 }}
               >
                 <MathTextRenderer text={question.pertanyaan} />
@@ -277,7 +479,7 @@ export const MillionaireArena: React.FC<MillionaireArenaProps> = ({
               <div
                 data-testid="mq-correct-banner"
                 role="status"
-                className="mt-3.5 rounded-xl border-2 border-[#10B981] bg-[#0A2922] px-4 py-2.5 text-[#D1FAE5]"
+                className="rounded-xl border-2 border-[#10B981] bg-[#0A2922] px-4 py-2.5 text-[#D1FAE5]"
               >
                 <div className="flex items-center gap-2 text-sm font-extrabold sm:text-base">
                   <Check className="h-5 w-5 shrink-0 text-[#34D399]" aria-hidden="true" />
@@ -295,12 +497,12 @@ export const MillionaireArena: React.FC<MillionaireArenaProps> = ({
               </div>
             )}
 
-            {/* Dramatic Lock-In Suspense Strip (~1.2s) */}
+            {/* Dramatic Lock-In Suspense Strip */}
             {isRevealing && (
               <div
                 data-testid="mq-revealing-banner"
                 role="status"
-                className="mt-3.5 flex items-center gap-2.5 rounded-xl border-2 border-[#F59E0B] bg-[#2D220D] px-4 py-2.5 text-sm font-extrabold text-[#FEF3C7] sm:text-base"
+                className="flex items-center gap-2.5 rounded-xl border-2 border-[#F59E0B] bg-[#2D220D] px-4 py-2.5 text-sm font-extrabold text-[#FEF3C7] sm:text-base"
               >
                 <Lock className="h-4 w-4 shrink-0 text-[#FBBF24]" aria-hidden="true" />
                 <span>
@@ -311,10 +513,10 @@ export const MillionaireArena: React.FC<MillionaireArenaProps> = ({
             )}
           </section>
 
-          {/* Answer Options Grid: Vertical stack on HP (<640px, >=52px), 2x2 on Tablet/Laptop/IFP (>=76-96px on IFP) */}
+          {/* Answer Options Grid: Vertical stack on HP (<640px, >=54px), 2x2 on Tablet/Laptop/IFP (>=84px on IFP) */}
           <div
             data-testid="mq-options-grid"
-            className={`grid shrink-0 gap-2.5 sm:gap-3 min-[1440px]:gap-4! ${
+            className={`grid shrink-0 gap-2 sm:gap-3 min-[1440px]:gap-4! ${
               isTwoOption
                 ? 'grid-cols-1 sm:grid-cols-2'
                 : 'grid-cols-1 sm:grid-cols-2'
@@ -328,7 +530,6 @@ export const MillionaireArena: React.FC<MillionaireArenaProps> = ({
               const isCorrectRevealed =
                 gameState.revealedCorrectIndex === idx;
 
-              // Non-color-only state badges (✓, ✕, ?, Lock)
               let cardClass =
                 'border-[#3B5B8C] bg-[#132342] text-white hover:border-[#60A5FA] hover:bg-[#1A315A]';
               let badgeClass = 'bg-[#1E3A66] text-[#BAE6FD]';
@@ -385,7 +586,7 @@ export const MillionaireArena: React.FC<MillionaireArenaProps> = ({
                   data-state={stateTag}
                   disabled={isEliminated || isLockedInteraction}
                   onClick={() => onSelectOption(idx)}
-                  className={`sdp-pressable flex min-h-[54px] w-full items-center justify-between gap-3 rounded-2xl border-2 px-3.5 py-2.5 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FBBF24] sm:min-h-[64px] sm:px-4 min-[1440px]:min-h-[84px]! min-[1440px]:px-5! ${cardClass}`}
+                  className={`${reducedMotion ? '' : 'sdp-pressable'} flex min-h-[54px] w-full items-center justify-between gap-3 rounded-2xl border-2 px-3.5 py-2.5 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FBBF24] sm:min-h-[64px] sm:px-4 min-[1440px]:min-h-[84px]! min-[1440px]:px-5! ${cardClass}`}
                 >
                   <div className="flex min-w-0 flex-1 items-center gap-3">
                     <span
@@ -396,7 +597,7 @@ export const MillionaireArena: React.FC<MillionaireArenaProps> = ({
                     <span
                       className="min-w-0 flex-1 font-bold leading-snug"
                       style={{
-                        fontSize: 'clamp(14px, 1.6vw, 22px)',
+                        fontSize: 'clamp(14px, 1.55vw, 22px)',
                       }}
                     >
                       {isEliminated ? (
@@ -415,14 +616,60 @@ export const MillionaireArena: React.FC<MillionaireArenaProps> = ({
             })}
           </div>
 
-          {/* Action Bar: Kunci Jawaban (Confirm Mode) OR Lanjut (Correct Wait) OR Quiet Helper */}
-          <div className="flex shrink-0 flex-wrap items-center justify-between gap-2.5">
+          {/* Action Bar + Quick Teacher Controls (Efek Suara & Kurangi Animasi) */}
+          <div className="flex shrink-0 flex-wrap items-center justify-between gap-2">
+            {/* Compact Teacher Quick Controls */}
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                data-testid="mq-arena-sfx-btn"
+                aria-pressed={sfxEnabled}
+                aria-label={sfxEnabled ? 'Matikan efek suara' : 'Aktifkan efek suara'}
+                onClick={onToggleSfx}
+                className={`inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border px-2.5 text-xs font-bold transition-colors ${
+                  sfxEnabled
+                    ? 'border-[#334E7B] bg-[#132342] text-[#CBD5E1] hover:border-[#60A5FA] hover:text-white'
+                    : 'border-[#475569] bg-[#0B152A] text-[#94A3B8]'
+                }`}
+              >
+                {sfxEnabled ? (
+                  <Volume2 className="h-3.5 w-3.5 text-[#34D399]" aria-hidden="true" />
+                ) : (
+                  <VolumeX className="h-3.5 w-3.5 text-[#94A3B8]" aria-hidden="true" />
+                )}
+                <span className="hidden sm:inline">
+                  {sfxEnabled ? 'Suara' : 'Bisu'}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                data-testid="mq-arena-motion-btn"
+                aria-pressed={reducedMotion}
+                aria-label="Kurangi Animasi"
+                onClick={onToggleReducedMotion}
+                className={`inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border px-2.5 text-xs font-bold transition-colors ${
+                  reducedMotion
+                    ? 'border-[#F59E0B] bg-[#2D220D] text-[#FEF3C7]'
+                    : 'border-[#334E7B] bg-[#132342] text-[#CBD5E1] hover:border-[#60A5FA] hover:text-white'
+                }`}
+              >
+                <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>{reducedMotion ? 'Animasi Ringan' : 'Kurangi Animasi'}</span>
+              </button>
+
+              <span className="hidden pl-1 text-[11px] font-semibold text-[#64748B] xl:inline">
+                [A–D] Pilih · [Enter] Kunci · [1–3] Bantuan · [P] Jeda
+              </span>
+            </div>
+
+            {/* Primary Lock / Next CTA */}
             {isCorrectWait ? (
               <button
                 type="button"
                 data-testid="mq-next-pos-btn"
                 onClick={onAdvanceNext}
-                className="sdp-pressable inline-flex min-h-[54px] w-full items-center justify-center gap-2 rounded-2xl bg-[#10B981] px-6 font-display text-base font-extrabold text-[#052E16] shadow-md hover:bg-[#34D399] sm:ml-auto sm:w-auto sm:min-w-[240px] min-[1440px]:min-h-[64px]! min-[1440px]:text-xl!"
+                className="sdp-pressable inline-flex min-h-[50px] w-full items-center justify-center gap-2 rounded-2xl bg-[#10B981] px-6 font-display text-sm font-extrabold text-[#052E16] shadow-md hover:bg-[#34D399] sm:w-auto sm:min-w-[220px] sm:text-base min-[1440px]:min-h-[60px]! min-[1440px]:text-xl!"
               >
                 <span>Lanjut ke Pos {rung.level + 1}</span>
                 <ArrowRight className="h-5 w-5" aria-hidden="true" />
@@ -434,41 +681,33 @@ export const MillionaireArena: React.FC<MillionaireArenaProps> = ({
                 type="button"
                 data-testid="mq-lock-answer-btn"
                 onClick={onLockAnswer}
-                className="sdp-pressable inline-flex min-h-[54px] w-full items-center justify-center gap-2 rounded-2xl bg-[#F59E0B] px-6 font-display text-base font-extrabold text-[#0B1324] shadow-md hover:bg-[#FBBF24] sm:ml-auto sm:w-auto sm:min-w-[260px] min-[1440px]:min-h-[64px]! min-[1440px]:text-xl!"
+                className="sdp-pressable inline-flex min-h-[50px] w-full items-center justify-center gap-2 rounded-2xl bg-[#F59E0B] px-6 font-display text-sm font-extrabold text-[#0B1324] shadow-md hover:bg-[#FBBF24] sm:w-auto sm:min-w-[240px] sm:text-base min-[1440px]:min-h-[60px]! min-[1440px]:text-xl!"
               >
-                <Lock className="h-5 w-5" aria-hidden="true" />
+                <Lock className="h-4 w-4 shrink-0" aria-hidden="true" />
                 <span>Yakin? Kunci Jawaban ({selectedOption.letter})</span>
               </button>
-            ) : (
-              <p className="w-full text-center text-xs font-semibold text-[#94A3B8] sm:text-left min-[1440px]:text-sm!">
-                {isRevealing
-                  ? 'Mengunci jawaban — harap tunggu sebentar...'
-                  : gameState.config.confirmationMode === 'confirm'
-                    ? 'Ketuk pilihan jawaban, lalu ketuk "Kunci Jawaban" (atau ketuk ulang pilihan yang sama).'
-                    : 'Mode Langsung aktif: ketuk pilihan untuk langsung mengunci jawaban.'}
-              </p>
-            )}
-
-            {v11Slots?.footerControlSlot}
+            ) : null}
           </div>
         </div>
 
-        {/* RIGHT RAIL (~28% on lg+): Lifelines + Mountain Ladder SVG */}
+        {/* RIGHT RAIL (~28% on lg+): All 3 Lifelines + Mountain Ladder SVG */}
         <aside
           aria-label="Tangga Pendakian dan Bantuan"
-          className="hidden min-h-0 flex-col gap-3 rounded-2xl border-2 border-[#2A3F66] bg-[#0B152A] p-3 lg:flex lg:w-[28%] lg:max-w-[360px] min-[1440px]:p-4!"
+          className="hidden min-h-0 flex-col gap-2.5 rounded-2xl border-2 border-[#2A3F66] bg-[#0B152A] p-3 lg:flex lg:w-[28%] lg:max-w-[360px] min-[1440px]:gap-3! min-[1440px]:p-4!"
         >
-          {/* Lifeline Card (50:50 Kompas 2 Jalur + Extension Slot for Tahap 6B) */}
-          <div className="shrink-0">
-            <p className="mb-1.5 text-[11px] font-extrabold tracking-wide text-[#93C5FD]">
-              BANTUAN PENDAKI
+          {/* All 3 Classroom Lifelines */}
+          <div className="shrink-0 space-y-2">
+            <p className="text-[11px] font-extrabold tracking-wide text-[#93C5FD]">
+              BANTUAN PENDAKI (1× PAKAI)
             </p>
+
+            {/* Lifeline 1: 50:50 */}
             <button
               type="button"
               data-testid="mq-lifeline-5050-btn"
               disabled={!fiftyFifty.available}
               onClick={onUseFiftyFifty}
-              className={`sdp-pressable flex min-h-[50px] w-full items-center justify-between gap-2 rounded-xl border-2 px-3 py-2 text-left transition-colors min-[1440px]:min-h-[58px]! ${
+              className={`sdp-pressable flex min-h-[46px] w-full items-center justify-between gap-2 rounded-xl border-2 px-2.5 py-1.5 text-left transition-colors min-[1440px]:min-h-[54px]! min-[1440px]:px-3! ${
                 fiftyFifty.used
                   ? 'cursor-not-allowed border-[#334155] bg-[#131E33] text-[#94A3B8]'
                   : !fiftyFifty.available
@@ -488,11 +727,11 @@ export const MillionaireArena: React.FC<MillionaireArenaProps> = ({
                 )}
                 <div className="min-w-0">
                   <span
-                    className={`block text-xs font-extrabold min-[1440px]:text-sm! ${
+                    className={`block truncate text-xs font-extrabold min-[1440px]:text-sm! ${
                       fiftyFifty.used ? 'line-through' : ''
                     }`}
                   >
-                    50:50 Kompas 2 Jalur
+                    50:50 Kompas
                   </span>
                   <span className="block truncate text-[11px] font-semibold opacity-80">
                     {fiftyFifty.used
@@ -501,9 +740,107 @@ export const MillionaireArena: React.FC<MillionaireArenaProps> = ({
                   </span>
                 </div>
               </div>
+              <span className="shrink-0 rounded bg-[#0B152A]/80 px-1.5 py-0.5 font-mono text-[10px] font-bold text-[#94A3B8]">
+                1
+              </span>
             </button>
 
-            {v11Slots?.extraLifelinesSlot}
+            {/* Lifeline 2: Tanya Kelas */}
+            <button
+              type="button"
+              data-testid="mq-lifeline-ask-btn"
+              disabled={!askClass.available}
+              onClick={onOpenAskClass}
+              className={`sdp-pressable flex min-h-[46px] w-full items-center justify-between gap-2 rounded-xl border-2 px-2.5 py-1.5 text-left transition-colors min-[1440px]:min-h-[54px]! min-[1440px]:px-3! ${
+                askClass.used
+                  ? 'cursor-not-allowed border-[#334155] bg-[#131E33] text-[#94A3B8]'
+                  : !askClass.available
+                    ? 'cursor-not-allowed border-[#334155] bg-[#131E33] text-[#94A3B8]'
+                    : 'border-[#38BDF8] bg-[#0C2547] text-[#E0F2FE] hover:bg-[#133666]'
+              }`}
+            >
+              <div className="flex min-w-0 items-center gap-2">
+                {askClass.used ? (
+                  <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[#7F1D1D] text-[#FCA5A5]">
+                    <X className="h-4 w-4 stroke-[3]" aria-hidden="true" />
+                  </span>
+                ) : (
+                  <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[#38BDF8] text-[#0B1324]">
+                    <Users className="h-4 w-4" aria-hidden="true" />
+                  </span>
+                )}
+                <div className="min-w-0">
+                  <span
+                    className={`block truncate text-xs font-extrabold min-[1440px]:text-sm! ${
+                      askClass.used ? 'line-through' : ''
+                    }`}
+                  >
+                    Tanya Kelas
+                  </span>
+                  <span className="block truncate text-[11px] font-semibold opacity-80">
+                    {askClass.used
+                      ? 'Terpakai (✕)'
+                      : askClass.reason ?? 'Polling diskusi regu'}
+                  </span>
+                </div>
+              </div>
+              <span className="shrink-0 rounded bg-[#0B152A]/80 px-1.5 py-0.5 font-mono text-[10px] font-bold text-[#94A3B8]">
+                2
+              </span>
+            </button>
+
+            {/* Lifeline 3: Petunjuk / Ganti Soal */}
+            <button
+              type="button"
+              data-testid="mq-lifeline-hint-btn"
+              disabled={!hintOrSwap.available}
+              onClick={onUseHintOrSwap}
+              className={`sdp-pressable flex min-h-[46px] w-full items-center justify-between gap-2 rounded-xl border-2 px-2.5 py-1.5 text-left transition-colors min-[1440px]:min-h-[54px]! min-[1440px]:px-3! ${
+                hintOrSwap.used
+                  ? 'cursor-not-allowed border-[#334155] bg-[#131E33] text-[#94A3B8]'
+                  : !hintOrSwap.available
+                    ? 'cursor-not-allowed border-[#334155] bg-[#131E33] text-[#94A3B8]'
+                    : 'border-[#34D399] bg-[#0A2922] text-[#D1FAE5] hover:bg-[#113D33]'
+              }`}
+            >
+              <div className="flex min-w-0 items-center gap-2">
+                {hintOrSwap.used ? (
+                  <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[#7F1D1D] text-[#FCA5A5]">
+                    <X className="h-4 w-4 stroke-[3]" aria-hidden="true" />
+                  </span>
+                ) : hintOrSwap.mode === 'swap' ? (
+                  <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[#34D399] text-[#052E16]">
+                    <RefreshCw className="h-4 w-4" aria-hidden="true" />
+                  </span>
+                ) : (
+                  <span
+                    className={`inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg ${
+                      hintOrSwap.available
+                        ? 'bg-[#34D399] text-[#052E16]'
+                        : 'bg-[#1E293B] text-[#64748B]'
+                    }`}
+                  >
+                    <Lightbulb className="h-4 w-4" aria-hidden="true" />
+                  </span>
+                )}
+                <div className="min-w-0">
+                  <span
+                    className={`block truncate text-xs font-extrabold min-[1440px]:text-sm! ${
+                      hintOrSwap.used ? 'line-through' : ''
+                    }`}
+                  >
+                    {hintButtonTitle}
+                    {hintOrSwap.mode === 'exhausted' ? ' (Habis)' : ''}
+                  </span>
+                  <span className="block truncate text-[11px] font-semibold opacity-80">
+                    {hintButtonSubtitle}
+                  </span>
+                </div>
+              </div>
+              <span className="shrink-0 rounded bg-[#0B152A]/80 px-1.5 py-0.5 font-mono text-[10px] font-bold text-[#94A3B8]">
+                3
+              </span>
+            </button>
           </div>
 
           {/* Mountain SVG + Climbing Ladder */}
@@ -515,6 +852,110 @@ export const MillionaireArena: React.FC<MillionaireArenaProps> = ({
         </aside>
       </div>
 
+      {/* Lifeline 2: Tanya Kelas Modal Overlay */}
+      {gameState.askClassOpen && (
+        <AskClassModal
+          question={question}
+          votes={gameState.askClassVotes}
+          eliminatedOptionIndices={gameState.eliminatedOptionIndices}
+          isSimulated={gameState.askClassSimulated}
+          timerActive={hasTimer}
+          reducedMotion={reducedMotion}
+          onAdjustVote={onAdjustAskClassVote}
+          onSimulatePoll={onSimulateAskClass}
+          onClose={onCloseAskClass}
+        />
+      )}
+
+      {/* Pause Modal Overlay */}
+      {isPaused && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Permainan Dijeda"
+          data-testid="mq-pause-modal"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4"
+        >
+          <div className="w-full max-w-md rounded-3xl border-2 border-[#3B5B8C] bg-[#0F1B33] p-5 text-white shadow-2xl sm:p-6">
+            <div className="flex items-center gap-3">
+              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-[#172D54] text-[#60A5FA]">
+                <Pause className="h-6 w-6" aria-hidden="true" />
+              </div>
+              <div>
+                <h3 className="font-display text-lg font-extrabold text-white">
+                  Pendakian Dijeda
+                </h3>
+                <p className="text-xs font-semibold text-[#93C5FD]">
+                  {hasTimer
+                    ? `Timer dibekukan tepat di ${remainingSec} detik`
+                    : `Sedang berada di Pos ${rung.level} (${formatAltitudeMdpl(rung.altitude)})`}
+                </p>
+              </div>
+            </div>
+
+            <div className="mt-4 space-y-2.5">
+              <button
+                type="button"
+                data-testid="mq-sfx-toggle-btn"
+                aria-pressed={sfxEnabled}
+                onClick={onToggleSfx}
+                className="sdp-pressable flex min-h-[48px] w-full items-center justify-between rounded-xl border-2 border-[#2A3F66] bg-[#132342] px-4 text-sm font-bold text-white hover:border-[#60A5FA]"
+              >
+                <span className="inline-flex items-center gap-2">
+                  {sfxEnabled ? (
+                    <Volume2 className="h-4 w-4 text-[#34D399]" aria-hidden="true" />
+                  ) : (
+                    <VolumeX className="h-4 w-4 text-[#94A3B8]" aria-hidden="true" />
+                  )}
+                  <span>Efek Suara Studio</span>
+                </span>
+                <span
+                  className={`rounded-lg px-2.5 py-0.5 text-xs font-extrabold ${
+                    sfxEnabled
+                      ? 'bg-[#0A2922] text-[#34D399]'
+                      : 'bg-[#1E293B] text-[#94A3B8]'
+                  }`}
+                >
+                  {sfxEnabled ? 'Aktif' : 'Bisu'}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                data-testid="mq-reduced-motion-toggle"
+                aria-pressed={reducedMotion}
+                onClick={onToggleReducedMotion}
+                className="sdp-pressable flex min-h-[48px] w-full items-center justify-between rounded-xl border-2 border-[#2A3F66] bg-[#132342] px-4 text-sm font-bold text-white hover:border-[#60A5FA]"
+              >
+                <span className="inline-flex items-center gap-2">
+                  <Sparkles className="h-4 w-4 text-[#FBBF24]" aria-hidden="true" />
+                  <span>Kurangi Animasi</span>
+                </span>
+                <span
+                  className={`rounded-lg px-2.5 py-0.5 text-xs font-extrabold ${
+                    reducedMotion
+                      ? 'bg-[#2D220D] text-[#FDE68A]'
+                      : 'bg-[#1E293B] text-[#94A3B8]'
+                  }`}
+                >
+                  {reducedMotion ? 'Aktif' : 'Normal'}
+                </span>
+              </button>
+            </div>
+
+            <button
+              type="button"
+              data-testid="mq-resume-btn"
+              onClick={onTogglePause}
+              className="sdp-pressable mt-5 flex min-h-[52px] w-full items-center justify-center gap-2 rounded-2xl bg-[#F59E0B] px-5 font-display text-base font-extrabold text-[#0B1324] hover:bg-[#FBBF24]"
+            >
+              <Play className="h-5 w-5 fill-current" aria-hidden="true" />
+              <span>Lanjutkan Pendakian</span>
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Mobile / Tablet Mountain Ladder Drawer (< lg) */}
       {drawerOpen && (
         <div
@@ -523,7 +964,7 @@ export const MillionaireArena: React.FC<MillionaireArenaProps> = ({
           aria-label="Tangga Pendakian Gunung"
           data-testid="mq-ladder-drawer"
           onClick={(e) => {
-            if (e.target === e.currentTarget) setDrawerOpen(false);
+            if (e.target === e.currentTarget) onDrawerOpenChange(false);
           }}
           className="fixed inset-0 z-50 flex items-end justify-center bg-black/70 p-3 sm:items-center lg:hidden"
         >
@@ -541,7 +982,7 @@ export const MillionaireArena: React.FC<MillionaireArenaProps> = ({
                 type="button"
                 data-testid="mq-close-ladder-drawer-btn"
                 aria-label="Tutup tangga pendakian"
-                onClick={() => setDrawerOpen(false)}
+                onClick={() => onDrawerOpenChange(false)}
                 className="flex h-11 w-11 items-center justify-center rounded-xl border border-[#3B5B8C] bg-[#132342] text-white hover:bg-[#1E3A66]"
               >
                 <X className="h-5 w-5" aria-hidden="true" />
@@ -566,7 +1007,7 @@ export const MillionaireArena: React.FC<MillionaireArenaProps> = ({
           aria-label="Konfirmasi Berhenti Aman"
           data-testid="mq-walkaway-dialog"
           onClick={(e) => {
-            if (e.target === e.currentTarget) setWalkAwayDialogOpen(false);
+            if (e.target === e.currentTarget) onWalkAwayDialogOpenChange(false);
           }}
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4"
         >
@@ -610,7 +1051,7 @@ export const MillionaireArena: React.FC<MillionaireArenaProps> = ({
               <button
                 type="button"
                 data-testid="mq-cancel-walkaway-btn"
-                onClick={() => setWalkAwayDialogOpen(false)}
+                onClick={() => onWalkAwayDialogOpenChange(false)}
                 className="sdp-pressable flex min-h-[48px] flex-1 items-center justify-center rounded-xl border-2 border-[#3B5B8C] bg-[#15284A] px-4 text-sm font-bold text-white hover:bg-[#1E3A66]"
               >
                 Lanjut Mendaki
@@ -619,7 +1060,7 @@ export const MillionaireArena: React.FC<MillionaireArenaProps> = ({
                 type="button"
                 data-testid="mq-confirm-walkaway-btn"
                 onClick={() => {
-                  setWalkAwayDialogOpen(false);
+                  onWalkAwayDialogOpenChange(false);
                   onConfirmWalkAway();
                 }}
                 className="sdp-pressable flex min-h-[48px] flex-1 items-center justify-center rounded-xl bg-[#10B981] px-4 text-sm font-extrabold text-[#052E16] hover:bg-[#34D399]"

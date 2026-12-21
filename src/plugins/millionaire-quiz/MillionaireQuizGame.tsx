@@ -1,5 +1,6 @@
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {
+  gameMotion,
   gameSfx,
   getQuestionItemsByPack,
   hybridAudioPlayer,
@@ -9,16 +10,24 @@ import {
 } from '../../sdk';
 import {
   DEFAULT_MILLIONAIRE_CONFIG,
-  REVEAL_DELAY_MS,
+  adjustAskClassVote,
   advanceToNextPos,
   applyFiftyFifty,
+  applyHintOrSwap,
   buildMillionaireSessionScorePayload,
+  closeAskClass,
   createInitialMillionaireState,
   detectDeviceClass,
   extractPlayableMountainQuestions,
   lockSelectedAnswer,
+  openAskClass,
   resolveAnswerReveal,
+  resolveMillionaireKeyboardAction,
+  resolveRevealDelayMs,
   selectOption,
+  simulateAskClassPoll,
+  tickQuestionTimer,
+  togglePauseMillionaire,
   walkAwaySafe,
   type MillionaireConfig,
   type MillionaireGameState,
@@ -28,7 +37,7 @@ import {MillionaireCertificate} from './MillionaireCertificate';
 import {MillionaireLobby} from './MillionaireLobby';
 
 /**
- * Game 03: Puncak Juara Ilmu (`millionaire_quiz`) — Tahap 6A MVP.
+ * Game 03: Puncak Juara Ilmu (`millionaire_quiz`) — Tahap 6B V1.1 Lengkap.
  * Built strictly on the official SapaDidik Game SDK (`../../sdk`).
  * Non-money Mountain Climbing theme (MDPL elevation points) supporting `pilihan_ganda` & `boolean`.
  */
@@ -52,14 +61,48 @@ export const MillionaireQuizGame: React.FC<GameStagePluginProps> = ({
   const [gameState, setGameState] = useState<MillionaireGameState | null>(null);
   const [savedLocally, setSavedLocally] = useState(false);
 
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [walkAwayDialogOpen, setWalkAwayDialogOpen] = useState(false);
+  const [reducedMotion, setReducedMotion] = useState<boolean>(() =>
+    gameMotion.isReduced(),
+  );
+
   const revealTimerRef = useRef<number | null>(null);
   const savedSessionRef = useRef(false);
+  const sfxEnabled = config.sfxEnabled ?? true;
+  const sfxEnabledRef = useRef(sfxEnabled);
+  sfxEnabledRef.current = sfxEnabled;
+
+  const playSfx = useCallback((fn: () => void) => {
+    if (!sfxEnabledRef.current) return;
+    try {
+      fn();
+    } catch {
+      // Safe silent fallback when Web Audio API is blocked
+    }
+  }, []);
 
   const clearRevealTimer = useCallback(() => {
     if (revealTimerRef.current !== null) {
       window.clearTimeout(revealTimerRef.current);
       revealTimerRef.current = null;
     }
+  }, []);
+
+  // Subscribe to shared SDK Reduced Motion preference
+  useEffect(() => {
+    return gameMotion.subscribe((next) => setReducedMotion(next));
+  }, []);
+
+  const handleToggleReducedMotion = useCallback(() => {
+    gameMotion.toggleReduced();
+  }, []);
+
+  const handleToggleSfx = useCallback(() => {
+    setConfig((prev) => ({
+      ...prev,
+      sfxEnabled: !(prev.sfxEnabled ?? true),
+    }));
   }, []);
 
   const activePackId = activePack?.id ?? null;
@@ -70,6 +113,8 @@ export const MillionaireQuizGame: React.FC<GameStagePluginProps> = ({
     hybridAudioPlayer.stop();
     setLoadingQuestions(true);
     setGameState(null);
+    setDrawerOpen(false);
+    setWalkAwayDialogOpen(false);
     savedSessionRef.current = false;
     setSavedLocally(false);
 
@@ -113,38 +158,80 @@ export const MillionaireQuizGame: React.FC<GameStagePluginProps> = ({
       ? 'title'
       : gameState.phase === 'finished'
         ? 'gameover'
-        : 'playing';
+        : gameState.phase === 'paused'
+          ? 'paused'
+          : 'playing';
     document.body.dataset.state = mapped;
     return () => {
       delete document.body.dataset.state;
     };
   }, [gameState?.phase]);
 
-  // Dramatic ~1.2s lock-in reveal timer (locks all buttons against rapid taps)
+  // Dramatic lock-in reveal timer (~1200ms normal, ~350ms when Kurangi Animasi is active)
   useEffect(() => {
     clearRevealTimer();
     if (gameState?.phase !== 'revealing') return;
 
+    const delayMs = resolveRevealDelayMs(reducedMotion);
     revealTimerRef.current = window.setTimeout(() => {
       revealTimerRef.current = null;
       setGameState((prev) => {
         if (!prev || prev.phase !== 'revealing') return prev;
         const result = resolveAnswerReveal(prev, Date.now());
         if (result.outcome === 'winner') {
-          gameSfx.playPodiumFanfare();
+          playSfx(() => gameSfx.playPodiumFanfare());
         } else if (result.outcome === 'correct') {
-          gameSfx.playCorrect();
+          playSfx(() => gameSfx.playCorrect());
         } else if (result.outcome === 'wrong') {
-          gameSfx.playWrong();
+          playSfx(() => gameSfx.playWrong());
         }
         return result.nextState;
       });
-    }, REVEAL_DELAY_MS);
+    }, delayMs);
 
     return () => {
       clearRevealTimer();
     };
-  }, [gameState?.phase, clearRevealTimer]);
+  }, [gameState?.phase, reducedMotion, clearRevealTimer, playSfx]);
+
+  // Deterministic per-question countdown timer (freezes strictly on Pause, Tanya Kelas, WalkAway dialog, or reveal)
+  const shouldTickTimer =
+    gameState?.phase === 'playing' &&
+    !gameState.askClassOpen &&
+    !walkAwayDialogOpen &&
+    gameState.remainingTimerMs !== null;
+
+  useEffect(() => {
+    if (!shouldTickTimer) return;
+
+    let lastTick = Date.now();
+    const intervalId = window.setInterval(() => {
+      const now = Date.now();
+      const deltaMs = Math.min(Math.max(now - lastTick, 0), 1000);
+      lastTick = now;
+
+      setGameState((prev) => {
+        if (
+          !prev ||
+          prev.phase !== 'playing' ||
+          prev.askClassOpen ||
+          prev.remainingTimerMs === null
+        ) {
+          return prev;
+        }
+        const res = tickQuestionTimer(prev, deltaMs, now);
+        if (res.timedOut) {
+          hybridAudioPlayer.stop();
+          playSfx(() => gameSfx.playWrong());
+        }
+        return res.nextState;
+      });
+    }, 200);
+
+    return () => {
+      window.clearInterval(intervalId);
+    };
+  }, [shouldTickTimer, playSfx]);
 
   // Persist session_scores offline to IndexedDB once when expedition finishes
   useEffect(() => {
@@ -154,6 +241,8 @@ export const MillionaireQuizGame: React.FC<GameStagePluginProps> = ({
     if (savedSessionRef.current) return;
     savedSessionRef.current = true;
     hybridAudioPlayer.stop();
+    setDrawerOpen(false);
+    setWalkAwayDialogOpen(false);
 
     const viewportW =
       typeof window !== 'undefined' ? window.innerWidth : 1280;
@@ -179,27 +268,32 @@ export const MillionaireQuizGame: React.FC<GameStagePluginProps> = ({
     if (playableQuestions.length === 0) return;
     clearRevealTimer();
     hybridAudioPlayer.stop();
-    gameSfx.playClick();
+    playSfx(() => gameSfx.playClick());
     savedSessionRef.current = false;
     setSavedLocally(false);
+    setDrawerOpen(false);
+    setWalkAwayDialogOpen(false);
     setGameState(
       createInitialMillionaireState(config, playableQuestions, Date.now()),
     );
-  }, [clearRevealTimer, config, playableQuestions]);
+  }, [clearRevealTimer, config, playableQuestions, playSfx]);
 
-  const handleSelectOption = useCallback((optionIndex: number) => {
-    setGameState((prev) => {
-      if (!prev) return prev;
-      const res = selectOption(prev, optionIndex);
-      if (res.action === 'selected') {
-        gameSfx.playClick();
-      } else if (res.action === 'locked') {
-        hybridAudioPlayer.stop();
-        gameSfx.playPullStep();
-      }
-      return res.nextState;
-    });
-  }, []);
+  const handleSelectOption = useCallback(
+    (optionIndex: number) => {
+      setGameState((prev) => {
+        if (!prev) return prev;
+        const res = selectOption(prev, optionIndex);
+        if (res.action === 'selected') {
+          playSfx(() => gameSfx.playClick());
+        } else if (res.action === 'locked') {
+          hybridAudioPlayer.stop();
+          playSfx(() => gameSfx.playPullStep());
+        }
+        return res.nextState;
+      });
+    },
+    [playSfx],
+  );
 
   const handleLockAnswer = useCallback(() => {
     setGameState((prev) => {
@@ -207,38 +301,171 @@ export const MillionaireQuizGame: React.FC<GameStagePluginProps> = ({
       const res = lockSelectedAnswer(prev);
       if (res.locked) {
         hybridAudioPlayer.stop();
-        gameSfx.playPullStep();
+        playSfx(() => gameSfx.playPullStep());
       }
       return res.nextState;
     });
-  }, []);
+  }, [playSfx]);
 
   const handleAdvanceNext = useCallback(() => {
     hybridAudioPlayer.stop();
-    gameSfx.playClick();
+    playSfx(() => gameSfx.playClick());
     setGameState((prev) => (prev ? advanceToNextPos(prev) : prev));
-  }, []);
+  }, [playSfx]);
 
   const handleUseFiftyFifty = useCallback(() => {
     setGameState((prev) => {
       if (!prev) return prev;
       const res = applyFiftyFifty(prev);
       if (res.applied) {
-        gameSfx.playClick();
+        playSfx(() => gameSfx.playClick());
       }
       return res.nextState;
     });
-  }, []);
+  }, [playSfx]);
+
+  const handleOpenAskClass = useCallback(() => {
+    setGameState((prev) => {
+      if (!prev) return prev;
+      const res = openAskClass(prev);
+      if (res.opened) {
+        hybridAudioPlayer.stop();
+        playSfx(() => gameSfx.playClick());
+      }
+      return res.nextState;
+    });
+  }, [playSfx]);
+
+  const handleAdjustAskClassVote = useCallback(
+    (optionIndex: number, delta: number) => {
+      setGameState((prev) =>
+        prev ? adjustAskClassVote(prev, optionIndex, delta) : prev,
+      );
+    },
+    [],
+  );
+
+  const handleSimulateAskClass = useCallback(() => {
+    playSfx(() => gameSfx.playClick());
+    setGameState((prev) => (prev ? simulateAskClassPoll(prev) : prev));
+  }, [playSfx]);
+
+  const handleCloseAskClass = useCallback(() => {
+    playSfx(() => gameSfx.playClick());
+    setGameState((prev) => (prev ? closeAskClass(prev) : prev));
+  }, [playSfx]);
+
+  const handleUseHintOrSwap = useCallback(() => {
+    setGameState((prev) => {
+      if (!prev) return prev;
+      const res = applyHintOrSwap(prev);
+      if (res.applied) {
+        if (res.mode === 'swap') {
+          hybridAudioPlayer.stop();
+        }
+        playSfx(() => gameSfx.playClick());
+      }
+      return res.nextState;
+    });
+  }, [playSfx]);
+
+  const handleTogglePause = useCallback(() => {
+    setGameState((prev) => {
+      if (!prev) return prev;
+      const next = togglePauseMillionaire(prev);
+      if (next !== prev) {
+        playSfx(() => gameSfx.playClick());
+      }
+      return next;
+    });
+  }, [playSfx]);
 
   const handleConfirmWalkAway = useCallback(() => {
     clearRevealTimer();
     hybridAudioPlayer.stop();
-    gameSfx.playClick();
+    playSfx(() => gameSfx.playClick());
     setGameState((prev) => {
       if (!prev) return prev;
       return walkAwaySafe(prev, Date.now()).nextState;
     });
-  }, [clearRevealTimer]);
+  }, [clearRevealTimer, playSfx]);
+
+  // Global Laptop/Desktop Keyboard Navigation (A-D, Enter, 1-3, P/Space, Esc)
+  useEffect(() => {
+    if (!gameState || gameState.phase === 'finished') return;
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      const target = e.target as HTMLElement | null;
+      const tag = target?.tagName ?? '';
+      const isInteractiveTarget =
+        tag === 'INPUT' ||
+        tag === 'TEXTAREA' ||
+        tag === 'SELECT' ||
+        tag === 'BUTTON' ||
+        tag === 'A' ||
+        Boolean(target?.isContentEditable);
+
+      const action = resolveMillionaireKeyboardAction({
+        key: e.key,
+        state: gameState,
+        walkAwayDialogOpen,
+        ladderDrawerOpen: drawerOpen,
+        isInteractiveTarget,
+      });
+
+      if (action.type === 'none') return;
+      e.preventDefault();
+
+      switch (action.type) {
+        case 'select_option':
+          handleSelectOption(action.optionIndex);
+          break;
+        case 'lock_answer':
+          handleLockAnswer();
+          break;
+        case 'advance_next':
+          handleAdvanceNext();
+          break;
+        case 'use_fifty_fifty':
+          handleUseFiftyFifty();
+          break;
+        case 'open_ask_class':
+          handleOpenAskClass();
+          break;
+        case 'use_hint_or_swap':
+          handleUseHintOrSwap();
+          break;
+        case 'toggle_pause':
+          handleTogglePause();
+          break;
+        case 'close_ask_class':
+          handleCloseAskClass();
+          break;
+        case 'close_walkaway':
+          setWalkAwayDialogOpen(false);
+          break;
+        case 'close_drawer':
+          setDrawerOpen(false);
+          break;
+      }
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [
+    gameState,
+    walkAwayDialogOpen,
+    drawerOpen,
+    handleSelectOption,
+    handleLockAnswer,
+    handleAdvanceNext,
+    handleUseFiftyFifty,
+    handleOpenAskClass,
+    handleUseHintOrSwap,
+    handleTogglePause,
+    handleCloseAskClass,
+  ]);
 
   // 1. LOBBY VIEW
   if (!gameState) {
@@ -265,6 +492,7 @@ export const MillionaireQuizGame: React.FC<GameStagePluginProps> = ({
         gameState={gameState}
         packTitle={activePack?.title ?? 'Paket Soal'}
         savedLocally={savedLocally}
+        reducedMotion={reducedMotion}
         onPlayAgain={handleStartGame}
         onChangePack={onExitToHub}
         onBackToLobby={() => {
@@ -282,12 +510,26 @@ export const MillionaireQuizGame: React.FC<GameStagePluginProps> = ({
       gameState={gameState}
       isOnline={isOnline}
       childTouchZone={childTouchZone}
+      sfxEnabled={sfxEnabled}
+      reducedMotion={reducedMotion}
+      drawerOpen={drawerOpen}
+      walkAwayDialogOpen={walkAwayDialogOpen}
       companionSpeakerActive={companionSpeakerActive}
       onCompanionAudioDispatch={onCompanionAudioDispatch}
+      onDrawerOpenChange={setDrawerOpen}
+      onWalkAwayDialogOpenChange={setWalkAwayDialogOpen}
       onSelectOption={handleSelectOption}
       onLockAnswer={handleLockAnswer}
       onAdvanceNext={handleAdvanceNext}
       onUseFiftyFifty={handleUseFiftyFifty}
+      onOpenAskClass={handleOpenAskClass}
+      onAdjustAskClassVote={handleAdjustAskClassVote}
+      onSimulateAskClass={handleSimulateAskClass}
+      onCloseAskClass={handleCloseAskClass}
+      onUseHintOrSwap={handleUseHintOrSwap}
+      onTogglePause={handleTogglePause}
+      onToggleSfx={handleToggleSfx}
+      onToggleReducedMotion={handleToggleReducedMotion}
       onConfirmWalkAway={handleConfirmWalkAway}
     />
   );

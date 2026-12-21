@@ -26,20 +26,28 @@ interface MillionaireCertificateProps {
   gameState: MillionaireGameState;
   packTitle: string;
   savedLocally: boolean;
+  reducedMotion?: boolean;
   onPlayAgain: () => void;
   onChangePack?: () => void;
   onBackToLobby: () => void;
 }
 
+const LIFELINE_DISPLAY_NAMES: Record<string, string> = {
+  fifty_fifty: '50:50',
+  ask_class: 'Tanya Kelas',
+  hint_or_swap: 'Petunjuk/Ganti',
+};
+
 /**
  * Climber Achievement Certificate Screen for Puncak Juara Ilmu.
- * Displays WINNER ("PUNCAK JUARA!"), WALK_AWAY ("BERHENTI AMAN"), or WRONG ("GUGUR")
- * strictly using MDPL elevation points (zero currency symbols).
+ * Displays WINNER ("PUNCAK JUARA!"), WALK_AWAY ("BERHENTI AMAN"), TIMEOUT ("WAKTU HABIS"),
+ * or WRONG ("GUGUR DI JALUR") strictly using MDPL elevation points (zero currency symbols).
  */
 export const MillionaireCertificate: React.FC<MillionaireCertificateProps> = ({
   gameState,
   packTitle,
   savedLocally,
+  reducedMotion = false,
   onPlayAgain,
   onChangePack,
   onBackToLobby,
@@ -47,7 +55,9 @@ export const MillionaireCertificate: React.FC<MillionaireCertificateProps> = ({
   const status = gameState.endStatus ?? 'WALK_AWAY';
   const isWinner = status === 'WINNER';
   const isWalkAway = status === 'WALK_AWAY';
+  const isTimeout = status === 'TIMEOUT';
   const isWrong = status === 'WRONG';
+  const showCorrectReview = isWrong || isTimeout;
 
   const durationSeconds = Math.max(
     1,
@@ -61,7 +71,7 @@ export const MillionaireCertificate: React.FC<MillionaireCertificateProps> = ({
 
   const lastQuestion = getCurrentQuestion(gameState);
   const correctOpt =
-    isWrong && lastQuestion && gameState.revealedCorrectIndex !== null
+    showCorrectReview && lastQuestion && gameState.revealedCorrectIndex !== null
       ? lastQuestion.options[gameState.revealedCorrectIndex] ?? null
       : null;
 
@@ -69,18 +79,22 @@ export const MillionaireCertificate: React.FC<MillionaireCertificateProps> = ({
     ? 'PUNCAK JUARA!'
     : isWalkAway
       ? 'BERHENTI AMAN'
-      : 'GUGUR DI JALUR';
+      : isTimeout
+        ? 'WAKTU HABIS'
+        : 'GUGUR DI JALUR';
 
   const headline = isWinner
     ? 'Selamat! Kamu Menaklukkan Puncak Pengetahuan!'
     : isWalkAway
       ? 'Keputusan Bijak! Poin Ketinggian Berhasil Diamankan'
-      : 'Tetap Semangat! Jalur Pendakian Siap Dicoba Lagi';
+      : isTimeout
+        ? 'Waktu Habis — Poin Titik Aman Tersimpan'
+        : 'Tetap Semangat! Jalur Pendakian Siap Dicoba Lagi';
 
   const lifelineSummary =
     gameState.lifelinesUsed.length > 0
       ? gameState.lifelinesUsed
-          .map((id) => (id === 'fifty_fifty' ? 'Kompas 50:50' : id))
+          .map((id) => LIFELINE_DISPLAY_NAMES[id] ?? id)
           .join(', ')
       : 'Tanpa Bantuan';
 
@@ -90,7 +104,7 @@ export const MillionaireCertificate: React.FC<MillionaireCertificateProps> = ({
       data-end-status={status}
       className="relative flex min-h-0 flex-1 flex-col items-center justify-start overflow-y-auto rounded-3xl bg-gradient-to-b from-[#091224] via-[#112240] to-[#172E54] px-3 py-4 text-white sm:justify-center sm:px-6 sm:py-6"
     >
-      <GameConfettiCanvas active={isWinner} />
+      <GameConfettiCanvas active={isWinner} reducedMotion={reducedMotion} />
 
       <section className="relative z-10 w-full max-w-2xl rounded-3xl border-2 border-[#3B5B8C] bg-[#0F1B33] p-5 text-center shadow-2xl sm:p-7">
         {/* Emblem Crest */}
@@ -99,6 +113,8 @@ export const MillionaireCertificate: React.FC<MillionaireCertificateProps> = ({
             <Flag className="h-9 w-9 sm:h-10 sm:w-10" aria-hidden="true" />
           ) : isWalkAway ? (
             <Shield className="h-9 w-9 text-[#34D399] sm:h-10 sm:w-10" aria-hidden="true" />
+          ) : isTimeout ? (
+            <Clock className="h-9 w-9 text-[#FBBF24] sm:h-10 sm:w-10" aria-hidden="true" />
           ) : (
             <Award className="h-9 w-9 text-[#93C5FD] sm:h-10 sm:w-10" aria-hidden="true" />
           )}
@@ -113,13 +129,17 @@ export const MillionaireCertificate: React.FC<MillionaireCertificateProps> = ({
                 ? 'bg-[#F59E0B] text-[#0B1324]'
                 : isWalkAway
                   ? 'bg-[#10B981] text-[#052E16]'
-                  : 'bg-[#1E3A66] text-[#BAE6FD]'
+                  : isTimeout
+                    ? 'bg-[#991B1B] text-[#FEE2E2]'
+                    : 'bg-[#1E3A66] text-[#BAE6FD]'
             }`}
           >
             {isWinner ? (
               <Check className="h-4 w-4 stroke-[3]" aria-hidden="true" />
             ) : isWalkAway ? (
               <Shield className="h-4 w-4" aria-hidden="true" />
+            ) : isTimeout ? (
+              <Clock className="h-4 w-4" aria-hidden="true" />
             ) : (
               <X className="h-4 w-4" aria-hidden="true" />
             )}
@@ -182,8 +202,8 @@ export const MillionaireCertificate: React.FC<MillionaireCertificateProps> = ({
           </div>
         </div>
 
-        {/* If WRONG, show clear educational review of the correct answer + explanation */}
-        {isWrong && correctOpt && (
+        {/* If WRONG or TIMEOUT, show clear educational review of the correct answer + explanation */}
+        {showCorrectReview && correctOpt && (
           <div
             data-testid="mq-wrong-review"
             className="mt-3.5 rounded-2xl border border-[#10B981]/60 bg-[#0A2922] p-3.5 text-left text-xs text-[#D1FAE5] sm:text-sm"

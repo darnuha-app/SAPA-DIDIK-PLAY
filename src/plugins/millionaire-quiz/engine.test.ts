@@ -5,17 +5,27 @@ import {
   DEFAULT_MILLIONAIRE_CONFIG,
   MILLIONAIRE_GAME_ID,
   SUMMIT_ALTITUDE_MDPL,
+  adjustAskClassVote,
   advanceToNextPos,
   applyFiftyFifty,
+  applyHintOrSwap,
   buildMillionaireSessionScorePayload,
   buildMountainLadder,
+  closeAskClass,
+  computeAskClassPercentages,
   createInitialMillionaireState,
   extractPlayableMountainQuestions,
   getFiftyFiftyAvailability,
+  getHintOrSwapAvailability,
   getSecuredSafeHavenAltitude,
   lockSelectedAnswer,
+  openAskClass,
   resolveAnswerReveal,
+  resolveMillionaireKeyboardAction,
   selectOption,
+  simulateAskClassPoll,
+  tickQuestionTimer,
+  togglePauseMillionaire,
   walkAwaySafe,
   type MillionaireQuestion,
 } from './engine';
@@ -326,4 +336,276 @@ test('Rapid-tap lock during revealing blocks options, 50:50, and Walk Away; Walk
   assert.equal(payload.end_status, 'WALK_AWAY');
   assert.deepEqual(payload.lifelines_used, []);
   assert.equal(payload.duration, 5);
+});
+
+// ======================== TAHAP 6B V1.1 UNIT TESTS ========================
+
+test('6B Tanya Kelas: handles manual +/- votes, honest simulation, < 4 options (boolean), and locks after use', () => {
+  const boolQ: MillionaireQuestion = {
+    id: 'bool-poll',
+    tipe: 'boolean',
+    pertanyaan: 'Air mendidih pada 100 derajat C di permukaan laut.',
+    options: [
+      {letter: 'A', label: 'Benar', value: 'Benar'},
+      {letter: 'B', label: 'Salah', value: 'Salah'},
+    ],
+    correctValue: 'Benar',
+    visualType: 'none',
+    visualContent: '',
+    audioType: 'none',
+    audioContent: '',
+    enableTts: false,
+    pembahasan: '',
+    difficultyRank: null,
+  };
+
+  let state = createInitialMillionaireState(
+    {requestedLadderSize: 10, confirmationMode: 'confirm', timerSeconds: 30},
+    [boolQ],
+    1000,
+  );
+
+  // Open Tanya Kelas on a 2-option boolean question -> strictly 2 bars (no phantom C/D)
+  const opened = openAskClass(state);
+  assert.equal(opened.opened, true);
+  state = opened.nextState;
+  assert.equal(state.askClassOpen, true);
+  assert.equal(state.askClassVotes.length, 2);
+  assert.deepEqual(state.lifelinesUsed, ['ask_class']);
+
+  // Timer MUST freeze while Tanya Kelas is open
+  const tickedOpen = tickQuestionTimer(state, 10000, 11000);
+  assert.equal(tickedOpen.timedOut, false);
+  assert.equal(tickedOpen.nextState.remainingTimerMs, 30000);
+
+  // Teacher manual +/- votes calculate accurate percentages
+  state = adjustAskClassVote(state, 0, 3);
+  state = adjustAskClassVote(state, 1, 1);
+  assert.deepEqual(state.askClassVotes, [3, 1]);
+  assert.deepEqual(computeAskClassPercentages(state.askClassVotes), [75, 25]);
+  assert.equal(state.askClassSimulated, false);
+
+  // Simulation mode marks askClassSimulated = true and stays strictly 2 bars
+  state = simulateAskClassPoll(state, () => 0.5);
+  assert.equal(state.askClassSimulated, true);
+  assert.equal(state.askClassVotes.length, 2);
+  assert.equal(
+    state.askClassVotes.reduce((a, b) => a + b, 0),
+    20,
+  );
+
+  // Close -> locked for rest of session and timer resumes ticking
+  state = closeAskClass(state);
+  assert.equal(state.askClassOpen, false);
+  assert.equal(openAskClass(state).opened, false);
+  const tickedAfter = tickQuestionTimer(state, 5000, 16000);
+  assert.equal(tickedAfter.nextState.remainingTimerMs, 25000);
+});
+
+test('6B Petunjuk / Ganti Soal: shows hint first, swaps reserve question (resetting 50:50 mask but keeping 50:50 locked), or disables (Habis)', () => {
+  // Case 1: Question has hint metadata -> displays hint without swapping
+  const hintedQ: MillionaireQuestion = {
+    ...makeSyntheticQuestions(1)[0],
+    id: 'q-hinted',
+    hint: 'Perhatikan satuan pada rumus luas segitiga.',
+  };
+  let s1 = createInitialMillionaireState(DEFAULT_MILLIONAIRE_CONFIG, [hintedQ], 1000);
+  assert.equal(getHintOrSwapAvailability(s1).mode, 'hint');
+  const res1 = applyHintOrSwap(s1);
+  assert.equal(res1.applied, true);
+  assert.equal(res1.mode, 'hint');
+  assert.equal(res1.nextState.activeHintText, 'Perhatikan satuan pada rumus luas segitiga.');
+  assert.deepEqual(res1.nextState.lifelinesUsed, ['hint_or_swap']);
+
+  // Case 2: No hint, pack has 11 questions on 10 Pos ladder -> 1 reserve question available!
+  // Use 50:50 FIRST, then swap -> replacement question must have full 4 options (eliminatedOptionIndices = []),
+  // while 50:50 stays locked in lifelinesUsed!
+  const elevenQs = makeSyntheticQuestions(11);
+  let s2 = createInitialMillionaireState(
+    {requestedLadderSize: 10, confirmationMode: 'confirm', timerSeconds: 45},
+    elevenQs,
+    1000,
+  );
+  assert.equal(s2.reserveQuestions.length, 1);
+  s2 = applyFiftyFifty(s2, () => 0.3).nextState;
+  assert.equal(s2.eliminatedOptionIndices.length, 2);
+  assert.deepEqual(s2.lifelinesUsed, ['fifty_fifty']);
+
+  assert.equal(getHintOrSwapAvailability(s2).mode, 'swap');
+  const swapped = applyHintOrSwap(s2);
+  assert.equal(swapped.applied, true);
+  assert.equal(swapped.mode, 'swap');
+  assert.equal(swapped.nextState.questions[0].id, 'q-11');
+  assert.equal(swapped.nextState.eliminatedOptionIndices.length, 0);
+  assert.equal(swapped.nextState.currentStepIndex, 0);
+  assert.deepEqual(swapped.nextState.lifelinesUsed, ['fifty_fifty', 'hint_or_swap']);
+  assert.equal(getFiftyFiftyAvailability(swapped.nextState).used, true);
+
+  // Case 3: No hint AND no reserve questions -> disabled with '(Habis)' before use, 0 lifelines consumed
+  const exactTen = makeSyntheticQuestions(10);
+  const s3 = createInitialMillionaireState(DEFAULT_MILLIONAIRE_CONFIG, exactTen, 1000);
+  const avail3 = getHintOrSwapAvailability(s3);
+  assert.equal(avail3.available, false);
+  assert.equal(avail3.mode, 'exhausted');
+  assert.equal(avail3.reason, '(Habis)');
+  const attempt3 = applyHintOrSwap(s3);
+  assert.equal(attempt3.applied, false);
+  assert.equal(attempt3.nextState.lifelinesUsed.length, 0);
+});
+
+test('6B Deterministic Timer: Pause freezes exact ms, TIMEOUT at 0ms secures Safe Haven & blocks simultaneous Lock/WalkAway', () => {
+  const qs = makeSyntheticQuestions(10);
+  let state = createInitialMillionaireState(
+    {requestedLadderSize: 10, confirmationMode: 'direct', timerSeconds: 30},
+    qs,
+    1000,
+  );
+
+  // Climb past Safe Haven 1 (Pos 3 = 900 MDPL)
+  for (let pos = 1; pos <= 3; pos++) {
+    state = selectOption(state, 1).nextState;
+    state = resolveAnswerReveal(state, 1000 + pos * 1000).nextState;
+    state = advanceToNextPos(state);
+  }
+  assert.equal(state.reachedLevel, 3);
+  assert.equal(state.remainingTimerMs, 30000);
+
+  // Tick 12s -> 18s left, then Pause -> tick 20s must stay frozen at 18s
+  state = tickQuestionTimer(state, 12000, 16000).nextState;
+  assert.equal(state.remainingTimerMs, 18000);
+
+  state = togglePauseMillionaire(state);
+  assert.equal(state.phase, 'paused');
+  assert.equal(tickQuestionTimer(state, 20000, 36000).nextState.remainingTimerMs, 18000);
+
+  // Resume and expire remaining 18s -> deterministic TIMEOUT with 900 MDPL Safe Haven
+  state = togglePauseMillionaire(state);
+  assert.equal(state.phase, 'playing');
+  const expired = tickQuestionTimer(state, 18000, 54000);
+  assert.equal(expired.timedOut, true);
+  assert.equal(expired.nextState.phase, 'finished');
+  assert.equal(expired.nextState.endStatus, 'TIMEOUT');
+  assert.equal(expired.nextState.pointsEarned, 900);
+  assert.equal(expired.nextState.timeoutCount, 1);
+
+  // Simultaneous option click, lock, or walk-away AFTER timeout MUST be rejected (single end status)
+  assert.equal(selectOption(expired.nextState, 1).action, 'ignored');
+  assert.equal(lockSelectedAnswer(expired.nextState).locked, false);
+  assert.equal(walkAwaySafe(expired.nextState, 54000).walkedAway, false);
+
+  const payload = buildMillionaireSessionScorePayload(
+    expired.nextState,
+    {id: 'pack-t', level: 'SMP', kelas: '8', phase: 'D', subject: 'IPA'},
+    'laptop',
+    54000,
+  );
+  assert.equal(payload.end_status, 'TIMEOUT');
+  assert.equal(payload.timeout_count, 1);
+  assert.equal(payload.points_earned, 900);
+});
+
+test('6B Keyboard Resolver: maps A-D/Enter/1/2/3/P/Esc cleanly and blocks inputs behind overlays & during revealing', () => {
+  const qs = makeSyntheticQuestions(4);
+  let state = createInitialMillionaireState(DEFAULT_MILLIONAIRE_CONFIG, qs, 1000);
+
+  // Playing: A-D select, 1/2/3 lifelines, P/Space pause
+  assert.deepEqual(
+    resolveMillionaireKeyboardAction({
+      key: 'b',
+      state,
+      walkAwayDialogOpen: false,
+      ladderDrawerOpen: false,
+      isInteractiveTarget: false,
+    }),
+    {type: 'select_option', optionIndex: 1},
+  );
+  assert.deepEqual(
+    resolveMillionaireKeyboardAction({
+      key: '1',
+      state,
+      walkAwayDialogOpen: false,
+      ladderDrawerOpen: false,
+      isInteractiveTarget: false,
+    }),
+    {type: 'use_fifty_fifty'},
+  );
+  assert.deepEqual(
+    resolveMillionaireKeyboardAction({
+      key: '2',
+      state,
+      walkAwayDialogOpen: false,
+      ladderDrawerOpen: false,
+      isInteractiveTarget: false,
+    }),
+    {type: 'open_ask_class'},
+  );
+  assert.deepEqual(
+    resolveMillionaireKeyboardAction({
+      key: '3',
+      state,
+      walkAwayDialogOpen: false,
+      ladderDrawerOpen: false,
+      isInteractiveTarget: false,
+    }),
+    {type: 'use_hint_or_swap'},
+  );
+
+  // Space ignored when focus is on a button/input
+  assert.deepEqual(
+    resolveMillionaireKeyboardAction({
+      key: ' ',
+      state,
+      walkAwayDialogOpen: false,
+      ladderDrawerOpen: false,
+      isInteractiveTarget: true,
+    }),
+    {type: 'none'},
+  );
+
+  // When Tanya Kelas overlay is open: A/B/C/D MUST be blocked; Esc closes overlay!
+  const askState = openAskClass(state).nextState;
+  assert.deepEqual(
+    resolveMillionaireKeyboardAction({
+      key: 'a',
+      state: askState,
+      walkAwayDialogOpen: false,
+      ladderDrawerOpen: false,
+      isInteractiveTarget: false,
+    }),
+    {type: 'none'},
+  );
+  assert.deepEqual(
+    resolveMillionaireKeyboardAction({
+      key: 'Escape',
+      state: askState,
+      walkAwayDialogOpen: false,
+      ladderDrawerOpen: false,
+      isInteractiveTarget: false,
+    }),
+    {type: 'close_ask_class'},
+  );
+
+  // During revealing phase: ALL shortcuts strictly locked
+  const revealingState = selectOption(selectOption(state, 1).nextState, 1).nextState;
+  assert.equal(revealingState.phase, 'revealing');
+  assert.deepEqual(
+    resolveMillionaireKeyboardAction({
+      key: 'Escape',
+      state: revealingState,
+      walkAwayDialogOpen: false,
+      ladderDrawerOpen: false,
+      isInteractiveTarget: false,
+    }),
+    {type: 'none'},
+  );
+  assert.deepEqual(
+    resolveMillionaireKeyboardAction({
+      key: 'a',
+      state: revealingState,
+      walkAwayDialogOpen: false,
+      ladderDrawerOpen: false,
+      isInteractiveTarget: false,
+    }),
+    {type: 'none'},
+  );
 });

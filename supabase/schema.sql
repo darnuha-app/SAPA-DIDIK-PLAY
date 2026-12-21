@@ -3194,4 +3194,59 @@ grant execute on function public.admin_upsert_prompt_vault(text, text, text, tex
 revoke all on function public.admin_delete_prompt_vault(text) from public;
 grant execute on function public.admin_delete_prompt_vault(text) to authenticated;
 
+-- =============================================================================
+-- 25. PROMPT BUILDER MULTI-TEMPLATE PRIVAT (SYNC LINTAS HP <-> LAPTOP)
+-- =============================================================================
+-- Tabel privat per pemilik akun (Guru & Root Admin) — BUKAN bagian dari
+-- `app_remote_config` global. Terlindungi penuh oleh RLS `owner_id = auth.uid()`
+-- serta tombstone `deleted_at` agar template terhapus tidak bangkit kembali.
 
+create table if not exists public.prompt_templates (
+  id text primary key,
+  owner_id uuid not null references public.profiles(id) on delete cascade,
+  name text not null check (char_length(trim(name)) between 2 and 160),
+  contract_version text not null default 'v1.0' check (char_length(trim(contract_version)) between 2 and 24),
+  config jsonb not null default '{}'::jsonb check (octet_length(config::text) <= 24000),
+  custom_block_a text check (custom_block_a is null or char_length(custom_block_a) <= 12000),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  deleted_at timestamptz
+);
+
+create index if not exists idx_prompt_templates_owner_updated
+  on public.prompt_templates (owner_id, updated_at desc);
+
+alter table public.prompt_templates enable row level security;
+
+drop policy if exists "prompt_templates_owner_select" on public.prompt_templates;
+create policy "prompt_templates_owner_select"
+  on public.prompt_templates
+  for select
+  to authenticated
+  using (owner_id = auth.uid());
+
+drop policy if exists "prompt_templates_owner_insert" on public.prompt_templates;
+create policy "prompt_templates_owner_insert"
+  on public.prompt_templates
+  for insert
+  to authenticated
+  with check (owner_id = auth.uid());
+
+drop policy if exists "prompt_templates_owner_update" on public.prompt_templates;
+create policy "prompt_templates_owner_update"
+  on public.prompt_templates
+  for update
+  to authenticated
+  using (owner_id = auth.uid())
+  with check (owner_id = auth.uid());
+
+drop policy if exists "prompt_templates_owner_delete" on public.prompt_templates;
+create policy "prompt_templates_owner_delete"
+  on public.prompt_templates
+  for delete
+  to authenticated
+  using (owner_id = auth.uid());
+
+-- WAJIB: Hak akses eksplisit untuk role authenticated agar tidak terkena 42501
+revoke all on table public.prompt_templates from anon, public;
+grant select, insert, update, delete on table public.prompt_templates to authenticated;

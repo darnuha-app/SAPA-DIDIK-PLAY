@@ -13,15 +13,22 @@ export const MILLIONAIRE_GAME_ID = 'millionaire_quiz' as const;
 /** Dramatic lock-in reveal pause (~1.2 seconds) during which all inputs are locked against rapid taps */
 export const REVEAL_DELAY_MS = 1200;
 
+/** Lightweight reveal transition when Kurangi Animasi (reduced motion) is enabled */
+export const REVEAL_DELAY_REDUCED_MS = 350;
+
 export const LADDER_SIZE_OPTIONS = [10, 15] as const;
 export type LadderSizePreset = (typeof LADDER_SIZE_OPTIONS)[number];
 
+export const TIMER_SECONDS_OPTIONS = [0, 30, 45, 60] as const;
+export type MillionaireTimerOption = (typeof TIMER_SECONDS_OPTIONS)[number];
+
 export type ConfirmationMode = 'confirm' | 'direct';
 export type DeviceClass = 'mobile' | 'tablet' | 'laptop' | 'ifp';
-export type MillionaireEndStatus = 'WINNER' | 'WALK_AWAY' | 'WRONG';
-export type MillionaireLifelineId = 'fifty_fifty';
+export type MillionaireEndStatus = 'WINNER' | 'WALK_AWAY' | 'WRONG' | 'TIMEOUT';
+export type MillionaireLifelineId = 'fifty_fifty' | 'ask_class' | 'hint_or_swap';
 export type MillionairePhase =
   | 'playing'
+  | 'paused'
   | 'revealing'
   | 'correct_wait'
   | 'finished';
@@ -60,6 +67,8 @@ export interface MillionaireQuestion {
   audioContent: string;
   enableTts: boolean;
   pembahasan: string;
+  /** Optional short classroom hint (never reveals the answer key directly) */
+  hint?: string;
   difficultyRank: DifficultyRank | null;
 }
 
@@ -76,28 +85,20 @@ export interface MountainLadderRung {
   campName: string;
 }
 
-/**
- * Reserved V1.1 extension slots for Tahap 6B (Ask Class, Hint/Swap, Timer, Keyboard, Reduced Motion).
- * Kept cleanly typed so Tahap 6B plugs directly into the engine without refactoring 6A.
- */
-export interface MillionaireV11ExtensionSlots {
-  timerSeconds?: 0 | 30 | 45 | 60;
-  enableAskClass?: boolean;
-  enableHintOrSwap?: boolean;
-  enableKeyboardNav?: boolean;
-  reducedMotion?: boolean;
-}
-
 export interface MillionaireConfig {
   requestedLadderSize: LadderSizePreset;
   confirmationMode: ConfirmationMode;
-  /** Extension slot for Tahap 6B features (inactive in 6A MVP) */
-  v11?: MillionaireV11ExtensionSlots;
+  /** Optional per-question countdown timer (0 = Nonaktif, 30, 45, or 60 seconds) */
+  timerSeconds?: MillionaireTimerOption;
+  /** 0 KB Web Audio API studio SFX toggle (default true) */
+  sfxEnabled?: boolean;
 }
 
 export const DEFAULT_MILLIONAIRE_CONFIG: MillionaireConfig = {
   requestedLadderSize: 10,
   confirmationMode: 'confirm',
+  timerSeconds: 0,
+  sfxEnabled: true,
 };
 
 export interface MillionaireGameState {
@@ -105,6 +106,8 @@ export interface MillionaireGameState {
   phase: MillionairePhase;
   ladder: MountainLadderRung[];
   questions: MillionaireQuestion[];
+  /** Extra unused unique questions from the pack reserved for Lifeline 3 (Ganti Soal) */
+  reserveQuestions: MillionaireQuestion[];
   /** 0-based index into `ladder` and `questions` */
   currentStepIndex: number;
   /** Highest 1-based rung successfully conquered (0 before Pos 1 is answered) */
@@ -113,12 +116,24 @@ export interface MillionaireGameState {
   currentAltitude: number;
   /** Option index currently highlighted in Amber before locking */
   selectedOptionIndex: number | null;
-  /** Option index locked in during the 1.2s reveal pause and evaluation */
+  /** Option index locked in during the reveal pause and evaluation */
   lockedOptionIndex: number | null;
   /** Option indices removed by 50:50 on the current question only */
   eliminatedOptionIndices: number[];
   /** Lifelines consumed during this expedition */
   lifelinesUsed: MillionaireLifelineId[];
+  /** Lifeline 2: Tanya Kelas overlay state */
+  askClassOpen: boolean;
+  askClassVotes: number[];
+  askClassSimulated: boolean;
+  /** Lifeline 3: Active hint banner text (when question has metadata `hint`) */
+  activeHintText: string | null;
+  /** Lifeline 3: Notice banner shown briefly when question was swapped cleanly */
+  swappedQuestionNotice: boolean;
+  /** Deterministic per-question countdown timer (null when Nonaktif) */
+  timerDurationMs: number | null;
+  remainingTimerMs: number | null;
+  timeoutCount: number;
   /** Correct option index revealed on the current question */
   revealedCorrectIndex: number | null;
   correctCount: number;
@@ -139,6 +154,19 @@ export interface MillionaireSessionScorePayload extends SessionScoreRecord {
   lifelines_used: MillionaireLifelineId[];
 }
 
+export type MillionaireKeyboardAction =
+  | {type: 'none'}
+  | {type: 'select_option'; optionIndex: number}
+  | {type: 'lock_answer'}
+  | {type: 'advance_next'}
+  | {type: 'use_fifty_fifty'}
+  | {type: 'open_ask_class'}
+  | {type: 'use_hint_or_swap'}
+  | {type: 'toggle_pause'}
+  | {type: 'close_ask_class'}
+  | {type: 'close_walkaway'}
+  | {type: 'close_drawer'};
+
 export function detectDeviceClass(viewportWidth: number): DeviceClass {
   if (viewportWidth < 640) return 'mobile';
   if (viewportWidth < 1024) return 'tablet';
@@ -149,6 +177,10 @@ export function detectDeviceClass(viewportWidth: number): DeviceClass {
 export function formatAltitudeMdpl(altitude: number): string {
   const safe = Math.max(0, Math.round(altitude));
   return `${safe.toLocaleString('id-ID')} MDPL`;
+}
+
+export function resolveRevealDelayMs(reducedMotion: boolean): number {
+  return reducedMotion ? REVEAL_DELAY_REDUCED_MS : REVEAL_DELAY_MS;
 }
 
 function normalizeDifficultyRank(raw: unknown): DifficultyRank | null {
@@ -168,9 +200,21 @@ function normalizeDifficultyRank(raw: unknown): DifficultyRank | null {
   return null;
 }
 
+function extractOptionalHint(payload: Record<string, unknown> | undefined): string {
+  if (!payload) return '';
+  const raw = payload.hint ?? payload.petunjuk;
+  if (typeof raw === 'string') return raw.trim();
+  if (Array.isArray(raw)) {
+    const first = raw.find((v) => typeof v === 'string' && v.trim().length > 0);
+    return typeof first === 'string' ? first.trim() : '';
+  }
+  return '';
+}
+
 /**
  * Extracts ONLY `pilihan_ganda` and `boolean` questions from Universal Question Schema records.
  * - Adapts `boolean` automatically into 2 crisp options (`A: Benar`, `B: Salah` or custom pack labels).
+ * - Preserves optional `hint` metadata for Lifeline 3 (`Petunjuk / Ganti Soal`).
  * - If optional `difficulty` metadata exists on any question, stably sorts easy -> medium -> hard.
  * - If no difficulty metadata exists, preserves original pack order untouched.
  */
@@ -192,6 +236,7 @@ export function extractPlayableMountainQuestions(
     const difficultyRank = normalizeDifficultyRank(
       record.payload?.difficulty ?? record.payload?.tingkat_kesulitan,
     );
+    const hintText = extractOptionalHint(record.payload);
 
     if (universal.tipe === 'pilihan_ganda') {
       const cleanOpts = universal.opsi
@@ -217,6 +262,7 @@ export function extractPlayableMountainQuestions(
           audioContent: universal.audio_content,
           enableTts: universal.enable_tts,
           pembahasan: universal.pembahasan,
+          hint: hintText || undefined,
           difficultyRank,
         },
       });
@@ -240,6 +286,7 @@ export function extractPlayableMountainQuestions(
           audioContent: universal.audio_content,
           enableTts: universal.enable_tts,
           pembahasan: universal.pembahasan,
+          hint: hintText || undefined,
           difficultyRank,
         },
       });
@@ -384,17 +431,30 @@ export function createInitialMillionaireState(
   playableQuestions: readonly MillionaireQuestion[],
   startedAtMs: number = Date.now(),
 ): MillionaireGameState {
+  const normalizedConfig: MillionaireConfig = {
+    ...DEFAULT_MILLIONAIRE_CONFIG,
+    ...config,
+    timerSeconds: config.timerSeconds ?? 0,
+    sfxEnabled: config.sfxEnabled ?? true,
+  };
+
   const ladder = buildMountainLadder(
-    config.requestedLadderSize,
+    normalizedConfig.requestedLadderSize,
     playableQuestions.length,
   );
   const selectedQuestions = playableQuestions.slice(0, ladder.length);
+  const reserveQuestions = playableQuestions.slice(ladder.length);
+  const timerDurationMs =
+    normalizedConfig.timerSeconds && normalizedConfig.timerSeconds > 0
+      ? normalizedConfig.timerSeconds * 1000
+      : null;
 
   return {
-    config,
+    config: normalizedConfig,
     phase: ladder.length > 0 ? 'playing' : 'finished',
     ladder,
     questions: selectedQuestions,
+    reserveQuestions,
     currentStepIndex: 0,
     reachedLevel: 0,
     currentAltitude: 0,
@@ -402,6 +462,14 @@ export function createInitialMillionaireState(
     lockedOptionIndex: null,
     eliminatedOptionIndices: [],
     lifelinesUsed: [],
+    askClassOpen: false,
+    askClassVotes: [],
+    askClassSimulated: false,
+    activeHintText: null,
+    swappedQuestionNotice: false,
+    timerDurationMs,
+    remainingTimerMs: timerDurationMs,
+    timeoutCount: 0,
     revealedCorrectIndex: null,
     correctCount: 0,
     incorrectCount: 0,
@@ -437,7 +505,7 @@ export function getFiftyFiftyAvailability(state: MillionaireGameState): {
   if (used) {
     return {available: false, used: true, reason: 'Sudah dipakai'};
   }
-  if (state.phase !== 'playing') {
+  if (state.phase !== 'playing' || state.askClassOpen) {
     return {available: false, used: false, reason: 'Sedang terkunci'};
   }
   const currentQ = getCurrentQuestion(state);
@@ -472,14 +540,12 @@ export function applyFiftyFifty(
     return {applied: false, nextState: state};
   }
 
-  // Fisher-Yates shuffle wrong indices with injectable RNG
   const shuffled = [...wrongIndices];
   for (let i = shuffled.length - 1; i > 0; i--) {
     const j = Math.floor(Math.max(0, Math.min(0.999999, rng())) * (i + 1));
     [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
   }
 
-  // Eliminate 2 wrong options (keeping correct + 1 distractor for 4-option questions)
   const eliminated = shuffled.slice(0, 2).sort((a, b) => a - b);
   const clearedSelection =
     state.selectedOptionIndex !== null &&
@@ -499,8 +565,340 @@ export function applyFiftyFifty(
 }
 
 /**
+ * Lifeline 2: Tanya Kelas (Diskusi Regu, 1× Pakai).
+ */
+export function getAskClassAvailability(state: MillionaireGameState): {
+  available: boolean;
+  used: boolean;
+  reason: string | null;
+} {
+  const used = state.lifelinesUsed.includes('ask_class');
+  if (used) {
+    return {available: false, used: true, reason: 'Sudah dipakai'};
+  }
+  if (state.phase !== 'playing' || state.askClassOpen) {
+    return {available: false, used: false, reason: 'Sedang terkunci'};
+  }
+  const currentQ = getCurrentQuestion(state);
+  if (!currentQ || currentQ.options.length < 2) {
+    return {available: false, used: false, reason: 'Tidak tersedia'};
+  }
+  return {available: true, used: false, reason: null};
+}
+
+export function openAskClass(
+  state: MillionaireGameState,
+): {opened: boolean; nextState: MillionaireGameState} {
+  const check = getAskClassAvailability(state);
+  if (!check.available) {
+    return {opened: false, nextState: state};
+  }
+  const currentQ = getCurrentQuestion(state);
+  if (!currentQ) return {opened: false, nextState: state};
+
+  return {
+    opened: true,
+    nextState: {
+      ...state,
+      askClassOpen: true,
+      askClassVotes: Array.from({length: currentQ.options.length}, () => 0),
+      askClassSimulated: false,
+      lifelinesUsed: [...state.lifelinesUsed, 'ask_class'],
+    },
+  };
+}
+
+export function adjustAskClassVote(
+  state: MillionaireGameState,
+  optionIndex: number,
+  delta: number,
+): MillionaireGameState {
+  if (!state.askClassOpen) return state;
+  const currentQ = getCurrentQuestion(state);
+  if (
+    !currentQ ||
+    optionIndex < 0 ||
+    optionIndex >= currentQ.options.length ||
+    state.eliminatedOptionIndices.includes(optionIndex)
+  ) {
+    return state;
+  }
+
+  const baseVotes =
+    state.askClassSimulated || state.askClassVotes.length !== currentQ.options.length
+      ? Array.from({length: currentQ.options.length}, () => 0)
+      : [...state.askClassVotes];
+
+  baseVotes[optionIndex] = Math.max(0, (baseVotes[optionIndex] ?? 0) + delta);
+
+  return {
+    ...state,
+    askClassVotes: baseVotes,
+    askClassSimulated: false,
+  };
+}
+
+/**
+ * Generates an honest illustrative classroom discussion poll strictly matching active options.
+ * Never creates bars for non-existent options (e.g. C/D on `boolean`) and assigns 0 to 50:50 eliminated options.
+ */
+export function simulateAskClassPoll(
+  state: MillionaireGameState,
+  rng: () => number = Math.random,
+): MillionaireGameState {
+  if (!state.askClassOpen) return state;
+  const currentQ = getCurrentQuestion(state);
+  if (!currentQ) return state;
+
+  const activeIndices = currentQ.options
+    .map((_, idx) => idx)
+    .filter((idx) => !state.eliminatedOptionIndices.includes(idx));
+  if (activeIndices.length === 0) return state;
+
+  const correctIdx = findCorrectOptionIndex(currentQ);
+  const votes = Array.from({length: currentQ.options.length}, () => 0);
+
+  // Distribute 20 illustrative discussion votes across active options
+  const totalVirtual = 20;
+  const correctShare =
+    activeIndices.includes(correctIdx)
+      ? Math.min(
+          totalVirtual - (activeIndices.length - 1),
+          Math.max(
+            Math.ceil(totalVirtual * 0.45),
+            Math.round(
+              totalVirtual * (0.5 + Math.max(0, Math.min(0.99, rng())) * 0.2),
+            ),
+          ),
+        )
+      : 0;
+
+  if (activeIndices.includes(correctIdx)) {
+    votes[correctIdx] = correctShare;
+  }
+
+  const others = activeIndices.filter((idx) => idx !== correctIdx);
+  let remaining = totalVirtual - correctShare;
+  if (others.length > 0) {
+    for (let i = 0; i < others.length; i++) {
+      const idx = others[i];
+      if (i === others.length - 1) {
+        votes[idx] = Math.max(0, remaining);
+      } else {
+        const take = Math.max(
+          1,
+          Math.floor(
+            Math.max(0, Math.min(0.99, rng())) *
+              Math.max(1, remaining - (others.length - 1 - i)),
+          ),
+        );
+        votes[idx] = take;
+        remaining = Math.max(0, remaining - take);
+      }
+    }
+  }
+
+  return {
+    ...state,
+    askClassVotes: votes,
+    askClassSimulated: true,
+  };
+}
+
+export function closeAskClass(state: MillionaireGameState): MillionaireGameState {
+  if (!state.askClassOpen) return state;
+  return {
+    ...state,
+    askClassOpen: false,
+  };
+}
+
+export function computeAskClassPercentages(votes: readonly number[]): number[] {
+  const total = votes.reduce((acc, v) => acc + Math.max(0, v), 0);
+  if (total <= 0) {
+    return votes.map(() => 0);
+  }
+  const exact = votes.map((v) => (Math.max(0, v) / total) * 100);
+  const rounded = exact.map((p) => Math.floor(p));
+  let remainder = 100 - rounded.reduce((acc, v) => acc + v, 0);
+  const byFraction = exact
+    .map((p, idx) => ({idx, frac: p - Math.floor(p)}))
+    .sort((a, b) => b.frac - a.frac);
+  for (let i = 0; i < byFraction.length && remainder > 0; i++) {
+    rounded[byFraction[i].idx] += 1;
+    remainder -= 1;
+  }
+  return rounded;
+}
+
+/**
+ * Lifeline 3: Petunjuk / Ganti Soal (Jalur Cadangan, 1× Pakai).
+ * Strict fallback order:
+ * 1. Show `hint` metadata if present on current question (never leaks answer key).
+ * 2. Else swap current question with next unused reserve question from pack (resets 50:50 mask on new question while keeping 50:50 lifeline locked!).
+ * 3. Else disable cleanly with `(Habis)` BEFORE use without consuming `lifelinesUsed`.
+ */
+export function getHintOrSwapAvailability(state: MillionaireGameState): {
+  available: boolean;
+  used: boolean;
+  mode: 'hint' | 'swap' | 'exhausted' | 'locked';
+  reason: string | null;
+} {
+  const used = state.lifelinesUsed.includes('hint_or_swap');
+  if (used) {
+    return {
+      available: false,
+      used: true,
+      mode: 'locked',
+      reason: 'Sudah dipakai',
+    };
+  }
+  if (state.phase !== 'playing' || state.askClassOpen) {
+    return {
+      available: false,
+      used: false,
+      mode: 'locked',
+      reason: 'Sedang terkunci',
+    };
+  }
+  const currentQ = getCurrentQuestion(state);
+  if (currentQ?.hint && currentQ.hint.trim().length > 0) {
+    return {available: true, used: false, mode: 'hint', reason: null};
+  }
+  if (state.reserveQuestions.length > 0) {
+    return {available: true, used: false, mode: 'swap', reason: null};
+  }
+  return {
+    available: false,
+    used: false,
+    mode: 'exhausted',
+    reason: '(Habis)',
+  };
+}
+
+export function applyHintOrSwap(state: MillionaireGameState): {
+  applied: boolean;
+  mode: 'hint' | 'swap' | 'none';
+  nextState: MillionaireGameState;
+} {
+  const check = getHintOrSwapAvailability(state);
+  if (!check.available) {
+    return {applied: false, mode: 'none', nextState: state};
+  }
+  const currentQ = getCurrentQuestion(state);
+  if (!currentQ) return {applied: false, mode: 'none', nextState: state};
+
+  if (check.mode === 'hint' && currentQ.hint) {
+    return {
+      applied: true,
+      mode: 'hint',
+      nextState: {
+        ...state,
+        activeHintText: currentQ.hint.trim(),
+        lifelinesUsed: [...state.lifelinesUsed, 'hint_or_swap'],
+      },
+    };
+  }
+
+  if (check.mode === 'swap' && state.reserveQuestions.length > 0) {
+    const [replacement, ...restReserve] = state.reserveQuestions;
+    const nextQuestions = [...state.questions];
+    nextQuestions[state.currentStepIndex] = replacement;
+
+    return {
+      applied: true,
+      mode: 'swap',
+      nextState: {
+        ...state,
+        questions: nextQuestions,
+        reserveQuestions: restReserve,
+        selectedOptionIndex: null,
+        lockedOptionIndex: null,
+        // Reset 50:50 mask for the fresh replacement question while keeping `fifty_fifty` in lifelinesUsed!
+        eliminatedOptionIndices: [],
+        activeHintText: null,
+        swappedQuestionNotice: true,
+        remainingTimerMs: state.timerDurationMs,
+        lifelinesUsed: [...state.lifelinesUsed, 'hint_or_swap'],
+      },
+    };
+  }
+
+  return {applied: false, mode: 'none', nextState: state};
+}
+
+/**
+ * Pause / Resume toggle. Freezes countdown timer cleanly at exact remaining ms.
+ * Blocked during 'revealing', 'correct_wait', 'finished', or while Tanya Kelas is open.
+ */
+export function togglePauseMillionaire(
+  state: MillionaireGameState,
+): MillionaireGameState {
+  if (state.askClassOpen) return state;
+  if (state.phase === 'playing') {
+    return {...state, phase: 'paused'};
+  }
+  if (state.phase === 'paused') {
+    return {...state, phase: 'playing'};
+  }
+  return state;
+}
+
+/**
+ * Deterministic per-question countdown ticker.
+ * - Freezes completely during 'paused', 'askClassOpen', 'revealing', 'correct_wait', or 'finished'.
+ * - On reaching 0 ms, immediately locks session as `TIMEOUT` with highest passed Safe Haven MDPL.
+ */
+export function tickQuestionTimer(
+  state: MillionaireGameState,
+  deltaMs: number,
+  nowMs: number = Date.now(),
+): {timedOut: boolean; nextState: MillionaireGameState} {
+  if (
+    state.phase !== 'playing' ||
+    state.askClassOpen ||
+    state.remainingTimerMs === null
+  ) {
+    return {timedOut: false, nextState: state};
+  }
+
+  const nextRemaining = Math.max(0, state.remainingTimerMs - Math.max(0, deltaMs));
+  if (nextRemaining > 0) {
+    return {
+      timedOut: false,
+      nextState: {
+        ...state,
+        remainingTimerMs: nextRemaining,
+      },
+    };
+  }
+
+  // Deterministic TIMEOUT at 0 ms: reveals correct answer and secures last passed Safe Haven
+  const question = getCurrentQuestion(state);
+  const correctIdx = question ? findCorrectOptionIndex(question) : null;
+  const safeHavenPoints = getSecuredSafeHavenAltitude(
+    state.ladder,
+    state.reachedLevel,
+  );
+
+  return {
+    timedOut: true,
+    nextState: {
+      ...state,
+      phase: 'finished',
+      remainingTimerMs: 0,
+      timeoutCount: state.timeoutCount + 1,
+      revealedCorrectIndex: correctIdx,
+      pointsEarned: safeHavenPoints,
+      endStatus: 'TIMEOUT',
+      completedAtMs: nowMs,
+    },
+  };
+}
+
+/**
  * Handles tapping an option (A–D).
- * - Blocked completely during 'revealing', 'correct_wait', or 'finished' (anti-rapid-tap!).
+ * - Blocked completely during 'paused', 'revealing', 'correct_wait', 'finished', or when Tanya Kelas overlay is open.
  * - In 'direct' mode: immediately locks answer and enters 'revealing'.
  * - In 'confirm' mode: first tap highlights Amber; tapping the SAME option a second time locks it immediately.
  */
@@ -511,7 +909,7 @@ export function selectOption(
   action: 'ignored' | 'selected' | 'locked';
   nextState: MillionaireGameState;
 } {
-  if (state.phase !== 'playing') {
+  if (state.phase !== 'playing' || state.askClassOpen) {
     return {action: 'ignored', nextState: state};
   }
   const question = getCurrentQuestion(state);
@@ -536,7 +934,6 @@ export function selectOption(
     };
   }
 
-  // Confirm mode: tapping an already-selected option locks it in
   if (state.selectedOptionIndex === optionIndex) {
     return {
       action: 'locked',
@@ -563,7 +960,11 @@ export function selectOption(
 export function lockSelectedAnswer(
   state: MillionaireGameState,
 ): {locked: boolean; nextState: MillionaireGameState} {
-  if (state.phase !== 'playing' || state.selectedOptionIndex === null) {
+  if (
+    state.phase !== 'playing' ||
+    state.askClassOpen ||
+    state.selectedOptionIndex === null
+  ) {
     return {locked: false, nextState: state};
   }
   return {
@@ -577,7 +978,7 @@ export function lockSelectedAnswer(
 }
 
 /**
- * Resolves the ~1.2s reveal beat:
+ * Resolves the reveal beat:
  * - Correct -> rises 1 pos; if Summit reached, ends with WINNER + full summit MDPL; else enters 'correct_wait'.
  * - Wrong -> ends immediately with WRONG + highest passed Safe Haven MDPL (or 0).
  */
@@ -636,7 +1037,6 @@ export function resolveAnswerReveal(
     };
   }
 
-  // Wrong answer -> falls back safely to highest passed Safe Haven (or 0)
   const safeHavenPoints = getSecuredSafeHavenAltitude(
     state.ladder,
     state.reachedLevel,
@@ -673,20 +1073,26 @@ export function advanceToNextPos(
     selectedOptionIndex: null,
     lockedOptionIndex: null,
     eliminatedOptionIndices: [],
+    activeHintText: null,
+    swappedQuestionNotice: false,
+    askClassOpen: false,
+    askClassVotes: [],
+    askClassSimulated: false,
+    remainingTimerMs: state.timerDurationMs,
     revealedCorrectIndex: null,
   };
 }
 
 /**
  * Safe Walk Away ("Berhenti & Simpan Pos"):
- * Allowed ONLY while in 'playing' (blocked during 'revealing' so rapid taps cannot exploit it).
+ * Allowed ONLY while in 'playing' and no Ask Class overlay is open (blocked during 'revealing' and after 'TIMEOUT').
  * Secures the player's current conquered altitude (`currentAltitude`, 0 if still on Pos 1).
  */
 export function walkAwaySafe(
   state: MillionaireGameState,
   nowMs: number = Date.now(),
 ): {walkedAway: boolean; nextState: MillionaireGameState} {
-  if (state.phase !== 'playing') {
+  if (state.phase !== 'playing' || state.askClassOpen) {
     return {walkedAway: false, nextState: state};
   }
   return {
@@ -702,7 +1108,101 @@ export function walkAwaySafe(
 }
 
 /**
- * Builds the `session_scores` IndexedDB payload strictly matching Tahap 6A specification
+ * Pure keyboard shortcut resolver for Laptop/Desktop (Tahap 6B):
+ * - A/B/C/D: select/confirm option
+ * - Enter: lock selected option (or advance next pos during correct_wait)
+ * - 1: 50:50, 2: Tanya Kelas, 3: Petunjuk/Ganti Soal
+ * - P / Space: Pause/Resume (ignored when focus is inside button/input/select)
+ * - Esc: close Tanya Kelas, Pause, WalkAway dialog, or Ladder drawer
+ * - Strictly locked during 'revealing' and blocks A/B/C/D/1/2/3 behind open overlays!
+ */
+export function resolveMillionaireKeyboardAction(params: {
+  key: string;
+  state: MillionaireGameState;
+  walkAwayDialogOpen: boolean;
+  ladderDrawerOpen: boolean;
+  isInteractiveTarget: boolean;
+}): MillionaireKeyboardAction {
+  const {key, state, walkAwayDialogOpen, ladderDrawerOpen, isInteractiveTarget} =
+    params;
+
+  // Strictly lock ALL shortcuts during the ~1.2s reveal phase or finished certificate
+  if (state.phase === 'revealing' || state.phase === 'finished') {
+    return {type: 'none'};
+  }
+
+  if (key === 'Escape') {
+    if (walkAwayDialogOpen) return {type: 'close_walkaway'};
+    if (ladderDrawerOpen) return {type: 'close_drawer'};
+    if (state.askClassOpen) return {type: 'close_ask_class'};
+    if (state.phase === 'paused') return {type: 'toggle_pause'};
+    return {type: 'none'};
+  }
+
+  // Block option/lifeline shortcuts whenever ANY overlay or pause modal is open
+  if (walkAwayDialogOpen || ladderDrawerOpen || state.askClassOpen) {
+    return {type: 'none'};
+  }
+
+  if (state.phase === 'paused') {
+    if (
+      !isInteractiveTarget &&
+      (key === 'p' || key === 'P' || key === ' ')
+    ) {
+      return {type: 'toggle_pause'};
+    }
+    return {type: 'none'};
+  }
+
+  if (state.phase === 'correct_wait') {
+    if (key === 'Enter' && !isInteractiveTarget) {
+      return {type: 'advance_next'};
+    }
+    return {type: 'none'};
+  }
+
+  // Active playing phase
+  const upper = key.toUpperCase();
+  const optionMap: Record<string, number> = {A: 0, B: 1, C: 2, D: 3};
+  if (upper in optionMap) {
+    const idx = optionMap[upper];
+    const currentQ = getCurrentQuestion(state);
+    if (
+      currentQ &&
+      idx < currentQ.options.length &&
+      !state.eliminatedOptionIndices.includes(idx)
+    ) {
+      return {type: 'select_option', optionIndex: idx};
+    }
+    return {type: 'none'};
+  }
+
+  if (key === 'Enter' && !isInteractiveTarget) {
+    if (
+      state.config.confirmationMode === 'confirm' &&
+      state.selectedOptionIndex !== null
+    ) {
+      return {type: 'lock_answer'};
+    }
+    return {type: 'none'};
+  }
+
+  if (key === '1') return {type: 'use_fifty_fifty'};
+  if (key === '2') return {type: 'open_ask_class'};
+  if (key === '3') return {type: 'use_hint_or_swap'};
+
+  if (
+    !isInteractiveTarget &&
+    (key === 'p' || key === 'P' || key === ' ')
+  ) {
+    return {type: 'toggle_pause'};
+  }
+
+  return {type: 'none'};
+}
+
+/**
+ * Builds the `session_scores` IndexedDB payload strictly matching Tahap 6A + 6B specification
  * (no student full names, compatible with existing Core SessionScoreRecord schema).
  */
 export function buildMillionaireSessionScorePayload(
@@ -737,9 +1237,14 @@ export function buildMillionaireSessionScorePayload(
     turn_mode: `${state.config.confirmationMode}_${deviceClass}`,
     correct_count: state.correctCount,
     incorrect_count: state.incorrectCount,
-    timeout_count: 0,
+    timeout_count: state.timeoutCount,
     final_position: state.reachedLevel,
-    winner: endStatus === 'WINNER' ? 'left' : endStatus === 'WALK_AWAY' ? 'draw' : 'right',
+    winner:
+      endStatus === 'WINNER'
+        ? 'left'
+        : endStatus === 'WALK_AWAY'
+          ? 'draw'
+          : 'right',
     duration: durationSeconds,
     completed_at: completedAtMs,
     synced: false,

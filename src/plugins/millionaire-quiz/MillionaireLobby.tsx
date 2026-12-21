@@ -3,22 +3,27 @@ import {
   AlertCircle,
   ArrowLeft,
   CheckCircle2,
+  Clock,
   Compass,
   FolderOpen,
+  Keyboard,
   Mountain,
   Play,
   Plus,
   ShieldCheck,
-  Sparkles,
+  Volume2,
+  VolumeX,
 } from 'lucide-react';
 import {PHASE_LABELS, type EducationPhase, type QuestionPackRecord} from '../../sdk';
 import {
   LADDER_SIZE_OPTIONS,
+  TIMER_SECONDS_OPTIONS,
   buildMountainLadder,
   formatAltitudeMdpl,
   type ConfirmationMode,
   type LadderSizePreset,
   type MillionaireConfig,
+  type MillionaireTimerOption,
 } from './engine';
 
 interface MillionaireLobbyProps {
@@ -406,28 +411,113 @@ export const MillionaireLobby: React.FC<MillionaireLobbyProps> = ({
               </div>
 
               <p className="mt-2.5 text-xs font-medium text-[#CBD5E1]">
-                Bantuan aktif: <strong className="text-white">Kompas 50:50</strong>{' '}
-                (1× pakai) &amp; <strong className="text-white">Berhenti Aman</strong>.
+                3 bantuan siap:{' '}
+                <strong className="text-white">50:50</strong>,{' '}
+                <strong className="text-white">Tanya Kelas</strong>, &amp;{' '}
+                <strong className="text-white">Petunjuk / Ganti Soal</strong>.
               </p>
             </div>
           </div>
 
-          {/* Clean Tahap 6B Upcoming Note (Unboxed subtle strip, zero clutter) */}
-          <div className="mt-3.5 flex items-start gap-2 rounded-xl border border-[#23395D] bg-[#0B152A] px-3.5 py-2.5 text-xs text-[#94A3B8]">
-            <Sparkles className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#60A5FA]" aria-hidden="true" />
-            <p className="leading-relaxed">
-              <strong className="text-[#CBD5E1]">Fitur V1.1 (Tahap 6B):</strong>{' '}
-              Tanya Kelas, Petunjuk / Ganti Soal, Timer Soal, Navigasi Keyboard,
-              dan saklar Kurangi Animasi akan diaktifkan pada pembaruan berikutnya.
-            </p>
+          {/* Row 3: Optional Question Timer (Nonaktif / 30 / 45 / 60 dtk) + Efek Suara */}
+          <div className="mt-3.5 grid grid-cols-1 gap-3.5 md:grid-cols-12">
+            {/* 3A: Timer Soal Opsional */}
+            <div className="rounded-2xl border border-[#2A3F66] bg-[#132342] p-3.5 md:col-span-8">
+              <div className="flex items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5 text-sm font-extrabold text-white">
+                  <Clock className="h-4 w-4 text-[#60A5FA]" aria-hidden="true" />
+                  <span>Timer Per Soal</span>
+                </span>
+                <span className="text-xs font-bold text-[#93C5FD]">
+                  {(config.timerSeconds ?? 0) === 0
+                    ? 'Santai Tanpa Batas'
+                    : `${config.timerSeconds} detik / soal`}
+                </span>
+              </div>
+
+              <div className="mt-2.5 grid grid-cols-4 gap-2">
+                {TIMER_SECONDS_OPTIONS.map((sec: MillionaireTimerOption) => {
+                  const active = (config.timerSeconds ?? 0) === sec;
+                  return (
+                    <button
+                      key={sec}
+                      type="button"
+                      data-testid={`mq-timer-${sec}`}
+                      aria-pressed={active}
+                      onClick={() =>
+                        onChangeConfig({...config, timerSeconds: sec})
+                      }
+                      className={`sdp-pressable flex min-h-[46px] items-center justify-center rounded-xl border-2 px-2 text-xs font-extrabold transition-colors sm:text-sm ${
+                        active
+                          ? 'border-[#60A5FA] bg-[#172D54] text-white'
+                          : 'border-[#2A3F66] bg-[#0B152A] text-[#CBD5E1] hover:border-[#4B6CA3]'
+                      }`}
+                    >
+                      {sec === 0 ? 'Nonaktif' : `${sec} dtk`}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* 3B: Efek Suara Studio 0 KB */}
+            <div className="flex flex-col justify-between rounded-2xl border border-[#2A3F66] bg-[#132342] p-3.5 md:col-span-4">
+              <div className="flex items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5 text-sm font-extrabold text-white">
+                  {(config.sfxEnabled ?? true) ? (
+                    <Volume2 className="h-4 w-4 text-[#34D399]" aria-hidden="true" />
+                  ) : (
+                    <VolumeX className="h-4 w-4 text-[#94A3B8]" aria-hidden="true" />
+                  )}
+                  <span>Efek Suara</span>
+                </span>
+                <span className="text-xs font-bold text-[#CBD5E1]">
+                  {(config.sfxEnabled ?? true) ? 'Aktif' : 'Bisu'}
+                </span>
+              </div>
+
+              <button
+                type="button"
+                data-testid="mq-lobby-sfx-toggle"
+                aria-pressed={config.sfxEnabled ?? true}
+                onClick={() =>
+                  onChangeConfig({
+                    ...config,
+                    sfxEnabled: !(config.sfxEnabled ?? true),
+                  })
+                }
+                className={`sdp-pressable mt-2.5 flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl border-2 px-3 text-xs font-extrabold transition-colors sm:text-sm ${
+                  (config.sfxEnabled ?? true)
+                    ? 'border-[#34D399] bg-[#0A2922] text-[#D1FAE5]'
+                    : 'border-[#334155] bg-[#0B152A] text-[#94A3B8]'
+                }`}
+              >
+                {(config.sfxEnabled ?? true) ? (
+                  <>
+                    <Volume2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    <span>Suara Studio Aktif</span>
+                  </>
+                ) : (
+                  <>
+                    <VolumeX className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    <span>Suara Dimatikan</span>
+                  </>
+                )}
+              </button>
+            </div>
           </div>
 
           {/* Primary Start CTA */}
-          <div className="mt-4 flex flex-col items-center gap-2 sm:flex-row sm:justify-between">
+          <div className="mt-4 flex flex-col items-center gap-2.5 sm:flex-row sm:justify-between">
             <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-xs font-semibold text-[#CBD5E1]">
               <span className="inline-flex items-center gap-1">
                 <Compass className="h-3.5 w-3.5 text-[#FBBF24]" aria-hidden="true" />
-                <span>50:50 Kompas</span>
+                <span>3 Bantuan Aktif</span>
+              </span>
+              <span aria-hidden="true">·</span>
+              <span className="inline-flex items-center gap-1">
+                <Keyboard className="h-3.5 w-3.5 text-[#60A5FA]" aria-hidden="true" />
+                <span>A–D / 1–3 / P</span>
               </span>
               <span aria-hidden="true">·</span>
               <span className="inline-flex items-center gap-1">

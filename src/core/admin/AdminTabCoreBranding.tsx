@@ -23,7 +23,11 @@ import {
   type BrandLogoType,
 } from '../config/remoteConfig';
 import {uploadBrandingLogoAsset} from '../config/remoteConfigService';
-import {DEFAULT_BLOCK_B_RULES_TEMPLATE} from '../questions/promptBuilder';
+import {
+  DEFAULT_BLOCK_B_RULES_TEMPLATE,
+  PROMPT_CONTRACT_MAINTENANCE_NOTE,
+  PROMPT_CONTRACT_VERSION,
+} from '../questions/promptBuilder';
 
 interface AdminTabCoreBrandingProps {
   remoteConfig: AppRemoteConfig;
@@ -103,7 +107,7 @@ export const AdminTabCoreBranding: React.FC<AdminTabCoreBrandingProps> = ({
     setIsCustomBlockB(false);
     setNotice({
       type: 'success',
-      text: 'Template Blok B dikembalikan ke default bawaan Blueprint 3.1. Klik Simpan untuk menerapkan.',
+      text: `Template Blok B dikembalikan ke Standar Kontrak Soal ${PROMPT_CONTRACT_VERSION}. Klik Simpan untuk menerapkan.`,
     });
   };
 
@@ -224,7 +228,9 @@ export const AdminTabCoreBranding: React.FC<AdminTabCoreBrandingProps> = ({
               <div className="flex items-center justify-between gap-2 px-3.5 py-2.5">
                 <dt className="text-[#5F6A7B]">Blok B Prompt</dt>
                 <dd className="font-bold text-[#1B4FD8]">
-                  {isCustomBlockB ? 'Kustom' : 'Default 3.1'}
+                  {isCustomBlockB
+                    ? `Override (${PROMPT_CONTRACT_VERSION})`
+                    : `Standar ${PROMPT_CONTRACT_VERSION}`}
                 </dd>
               </div>
             </dl>
@@ -460,11 +466,15 @@ export const AdminTabCoreBranding: React.FC<AdminTabCoreBrandingProps> = ({
 
         <section className="rounded-2xl border border-[#DFDCD4] bg-white p-4 sm:p-5 xl:col-span-7">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#EFECE6] pb-3">
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <Sparkles className="h-4 w-4 text-[#1B4FD8]" aria-hidden="true" />
               <h2 className="font-display text-sm font-extrabold text-[#151B26]">
                 Template Blok B Prompt Builder
               </h2>
+              <span className="rounded-md border border-[#C7D7FE] bg-[#EEF3FF] px-2 py-0.5 text-[10px] font-extrabold text-[#1B4FD8]">
+                Kontrak Soal {PROMPT_CONTRACT_VERSION}
+                {isCustomBlockB ? ' · Override' : ' · Standar'}
+              </span>
             </div>
 
             <button
@@ -474,7 +484,7 @@ export const AdminTabCoreBranding: React.FC<AdminTabCoreBrandingProps> = ({
               className="sdp-pressable inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-[#DFDCD4] bg-[#F9F8F5] px-3 text-xs font-bold text-[#151B26] hover:bg-[#EFECE6] whitespace-nowrap"
             >
               <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Reset Default</span>
+              <span>Reset ke Standar {PROMPT_CONTRACT_VERSION}</span>
             </button>
           </div>
 
@@ -483,11 +493,14 @@ export const AdminTabCoreBranding: React.FC<AdminTabCoreBrandingProps> = ({
               className="mt-0.5 h-3.5 w-3.5 shrink-0"
               aria-hidden="true"
             />
-            <p>
-              <strong>Hati-hati:</strong> Mengubah kontrak JSON / LaTeX secara
-              keliru dapat membuat hasil AI gagal diimpor. Gunakan Reset Default
-              kapan saja.
-            </p>
+            <div className="space-y-1">
+              <p>
+                <strong>Hati-hati:</strong> Mengubah kontrak JSON / LaTeX secara
+                keliru dapat membuat hasil AI gagal diimpor. Gunakan tombol
+                Reset ke Standar {PROMPT_CONTRACT_VERSION} kapan saja.
+              </p>
+              <p className="text-[#78350F]">{PROMPT_CONTRACT_MAINTENANCE_NOTE}</p>
+            </div>
           </div>
 
           <textarea

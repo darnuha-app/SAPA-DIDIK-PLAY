@@ -204,6 +204,8 @@ export const CACHE_KEYS = {
   REMOTE_CONFIG: 'app_remote_config_v1',
   GAME_PLAY_STATS: 'game_play_stats_v1',
   ADMIN_PROMPT_VAULT: 'admin_prompt_vault_v1',
+  PROMPT_TEMPLATES: 'prompt_templates_v1',
+  PROMPT_TEMPLATE_SYNC_QUEUE: 'prompt_template_sync_queue_v1',
 } as const;
 
 export const DEFAULT_TEACHER_PROFILE: LocalTeacherProfile = {

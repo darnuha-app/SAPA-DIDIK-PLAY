@@ -1,3 +1,8 @@
+import {
+  PROMPT_CONTRACT_MAINTENANCE_NOTE,
+  PROMPT_CONTRACT_VERSION,
+} from '../questions/promptBuilder';
+
 export const PROMPT_VAULT_CATEGORIES = [
   'game_sdk',
   'question_pack',
@@ -135,16 +140,18 @@ Setelah memanggil \`getQuestionItemsByPack(activePack.id)\` dan \`recordToUniver
   },
   {
     id: 'official_question_pack_audio',
-    title: 'Master Prompt Pengembangan Paket Soal Resmi & Audio',
+    title: `Master Prompt Pengembangan Paket Soal Resmi & Audio (Kontrak Soal ${PROMPT_CONTRACT_VERSION})`,
     category: 'question_pack',
     summary:
-      'Format JSON aktual 6 tipe soal SapaDidik, aturan LaTeX KaTeX double-backslash, daftar 14 ID SVG lokal, dan panduan audio/TTS.',
+      `Kontrak Soal ${PROMPT_CONTRACT_VERSION} — format JSON aktual 6 tipe soal SapaDidik, metadata opsional difficulty/hint, aturan LaTeX KaTeX double-backslash, 14 ID SVG lokal, dan panduan audio/TTS.`,
     isSystem: true,
     sortOrder: 20,
     updatedAt: '2026-01-01T00:00:00.000Z',
-    content: `# MASTER PROMPT: PENYUSUNAN PAKET SOAL RESMI SAPADIDIK PLAY
+    content: `# MASTER PROMPT: PENYUSUNAN PAKET SOAL RESMI SAPADIDIK PLAY (KONTRAK SOAL ${PROMPT_CONTRACT_VERSION})
 
-Susun 1 paket soal edukatif berbahasa Indonesia yang siap diimpor langsung ke **Bank Soal / Kurasi Root Admin SapaDidik Play** tanpa error validasi.
+Susun 1 paket soal edukatif berbahasa Indonesia yang siap diimpor langsung ke **Bank Soal / Kurasi Root Admin SapaDidik Play** tanpa error validasi (100% kompatibel dengan \`src/core/questions/universalSchema.ts\` & \`autoSanitizer.ts\`).
+
+> **${PROMPT_CONTRACT_MAINTENANCE_NOTE}**
 
 ## 1. ATURAN OUTPUT JSON KETAT
 - Keluarkan **HANYA 1 blok JSON murni** (tanpa teks pembuka/penutup dan tanpa trailing comma).
@@ -175,11 +182,14 @@ Nilai valid:
 ## 3. SKEMA PERSIS 6 TIPE SOAL DASAR (\`src/core/questions/universalSchema.ts\`)
 Setiap item di dalam array \`soal\` WAJIB memiliki field dasar:
 \`id\`, \`tipe\`, \`pertanyaan\`, \`visual_type\` (\`"none" | "emoji" | "svg" | "url"\`), \`visual_content\`, \`audio_type\` (\`"none" | "tts" | "blob" | "url"\`), \`audio_content\`, \`enable_tts\` (\`boolean\`), \`pembahasan\`.
+Field opsional yang didukung Game Engine (misal Puncak Juara Ilmu):
+- \`difficulty\`: \`"easy" | "medium" | "hard"\`
+- \`hint\`: petunjuk singkat 1 kalimat tanpa membocorkan kunci jawaban.
 
 1. **\`pilihan_ganda\`** (minimal 2 opsi; \`kunci\` WAJIB persis sama dengan salah satu isi \`opsi\`):
-   \`{ "id": "q1", "tipe": "pilihan_ganda", "pertanyaan": "...", "opsi": ["A", "B", "C", "D"], "kunci": "A", "visual_type": "emoji", "visual_content": "🍎", "audio_type": "tts", "audio_content": "", "enable_tts": true, "pembahasan": "..." }\`
+   \`{ "id": "q1", "tipe": "pilihan_ganda", "pertanyaan": "...", "opsi": ["A", "B", "C", "D"], "kunci": "A", "difficulty": "easy", "hint": "Petunjuk singkat...", "visual_type": "emoji", "visual_content": "🍎", "audio_type": "tts", "audio_content": "", "enable_tts": true, "pembahasan": "..." }\`
 2. **\`boolean\`** (\`kunci\` WAJIB persis sama dengan \`label_benar\` atau \`label_salah\`):
-   \`{ "id": "q2", "tipe": "boolean", "pertanyaan": "...", "label_benar": "Benar", "label_salah": "Salah", "kunci": "Benar", ... }\`
+   \`{ "id": "q2", "tipe": "boolean", "pertanyaan": "...", "label_benar": "Benar", "label_salah": "Salah", "kunci": "Benar", "difficulty": "easy", "hint": "...", ... }\`
 3. **\`pair\`** (minimal 2 pasangan; sisi \`kiri\` unik):
    \`{ "id": "q3", "tipe": "pair", "pertanyaan": "...", "pasangan": [{ "kiri": "Jawa Barat", "kanan": "Bandung" }, { "kiri": "Jawa Timur", "kanan": "Surabaya" }], ... }\`
 4. **\`sequence\`** (minimal 2 langkah berurutan dari awal ke akhir):

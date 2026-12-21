@@ -1049,6 +1049,7 @@ export const BankSoalManager: React.FC<BankSoalManagerProps> = ({
             <PromptBuilderPanel
               onProceedToImport={() => setAiSubStep('import')}
               customBlockBTemplate={customBlockBTemplate}
+              isOnline={isOnline}
             />
           ) : (
             <JsonImportSanitizerPanel
