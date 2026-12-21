@@ -58,6 +58,11 @@ import {
   buildStagePackCatalog,
   type LockedStagePackInfo,
 } from './core/games/stagePackSelectorLogic';
+import {
+  filterAndSortPacks,
+  loadPackDiscoveryPrefs,
+  recordPackUsed,
+} from './core/questions/packDiscovery';
 import {IFPAuthGate} from './core/ifp/IFPAuthGate';
 import {IFPTeachingStage} from './core/ifp/IFPTeachingStage';
 import {useIFPSessionGuard} from './core/ifp/useIFPSessionGuard';
@@ -760,13 +765,18 @@ export default function App() {
         currentPack !== null &&
         checkPluginCompatibility(plugin, currentPack).compatible;
 
+      let resolvedPackId = currentPack?.id ?? null;
       if (!currentCompatible) {
         const firstCompatible = packs.find(
           (p) => checkPluginCompatibility(plugin, p).compatible,
         );
         if (firstCompatible) {
+          resolvedPackId = firstCompatible.id;
           setSelectedPackId(firstCompatible.id);
         }
+      }
+      if (resolvedPackId) {
+        recordPackUsed(resolvedPackId);
       }
 
       setStageOrigin('home');
@@ -781,6 +791,9 @@ export default function App() {
 
   const handleLaunchPlugin = useCallback(
     (plugin: GamePluginDefinition) => {
+      if (selectedPackId) {
+        recordPackUsed(selectedPackId);
+      }
       setStageOrigin('ifp_hub');
       setActivePlugin(plugin);
       setMode('ifp_stage');
@@ -788,7 +801,7 @@ export default function App() {
         setGamePlayStats(res.stats);
       });
     },
-    [isOnline],
+    [isOnline, selectedPackId],
   );
 
   const handleCreatePackFromLobby = useCallback(() => {
@@ -920,6 +933,7 @@ export default function App() {
 
       const existsLocally = packs.some((p) => p.id === packId);
       if (existsLocally) {
+        recordPackUsed(packId);
         setSelectedPackId(packId);
         return;
       }
@@ -933,14 +947,25 @@ export default function App() {
           } catch {
             // Non-fatal fallback
           }
+          recordPackUsed(packId);
           setSelectedPackId(packId);
         })();
         return;
       }
 
+      recordPackUsed(packId);
       setSelectedPackId(packId);
     },
     [stagePackCatalog.lockedPacksById, packs, publicStudentPacks, loadStorageData],
+  );
+
+  const orderedStagePacks = useMemo(
+    () =>
+      filterAndSortPacks(stagePackCatalog.selectablePacks, {
+        sortBy: 'recommended',
+        prefs: loadPackDiscoveryPrefs(),
+      }),
+    [stagePackCatalog.selectablePacks, selectedPackId],
   );
 
   // Honest identity on IFP header: real paired teacher when connected, player identity for Siswa/Umum, or guest trial
@@ -1137,7 +1162,7 @@ export default function App() {
             onDataMutated={loadStorageData}
             companionSpeakerActive={companionSpeakerEnabled}
             onCompanionAudioDispatch={handleCompanionAudioDispatch}
-            availablePacks={stagePackCatalog.selectablePacks}
+            availablePacks={orderedStagePacks}
             onSelectPack={handleSelectStagePack}
             onCreateNewPack={
               stagePackCatalog.canCreateNewPack

@@ -179,30 +179,30 @@ export const MillionaireArena: React.FC<MillionaireArenaProps> = ({
       </svg>
 
       {/* Compact Top HUD Strip */}
-      <div className="relative z-10 flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[#23395D] bg-[#0B152A] px-3 py-2 sm:px-4 sm:py-2.5 min-[1440px]:px-6! min-[1440px]:py-3!">
+      <div className="relative z-10 flex shrink-0 flex-nowrap items-center justify-between gap-1 border-b border-[#23395D] bg-[#0B152A] px-1.5 py-1.5 sm:flex-wrap sm:gap-2 sm:px-4 sm:py-2.5 min-[1440px]:px-6! min-[1440px]:py-3!">
         {/* Left: Current Pos + Elevation Readout */}
-        <div className="flex min-w-0 items-center gap-2 sm:gap-3">
+        <div className="flex min-w-0 items-center gap-1.5 sm:gap-3">
           <div
             data-testid="mq-hud-pos"
-            className="inline-flex items-center gap-1.5 rounded-xl border border-[#3B5B8C] bg-[#132342] px-2.5 py-1.5 sm:gap-2 sm:px-3.5"
+            className="inline-flex min-w-0 items-center gap-1 rounded-xl border border-[#3B5B8C] bg-[#132342] px-1.5 py-1 sm:gap-2 sm:px-3.5 sm:py-1.5"
           >
             {rung.isSummit ? (
-              <Flag className="h-4 w-4 shrink-0 text-[#FBBF24]" aria-hidden="true" />
+              <Flag className="h-3.5 w-3.5 shrink-0 text-[#FBBF24] sm:h-4 sm:w-4" aria-hidden="true" />
             ) : rung.isSafeHaven ? (
               <Star
-                className="h-4 w-4 shrink-0 fill-[#FBBF24] text-[#FBBF24]"
+                className="h-3.5 w-3.5 shrink-0 fill-[#FBBF24] text-[#FBBF24] sm:h-4 sm:w-4"
                 aria-hidden="true"
               />
             ) : (
-              <Shield className="h-4 w-4 shrink-0 text-[#60A5FA]" aria-hidden="true" />
+              <Shield className="h-3.5 w-3.5 shrink-0 text-[#60A5FA] sm:h-4 sm:w-4" aria-hidden="true" />
             )}
-            <span className="text-xs font-extrabold tracking-tight text-white tabular-nums sm:text-sm min-[1440px]:text-base!">
+            <span className="whitespace-nowrap text-[11px] font-extrabold tracking-tight text-white tabular-nums sm:text-sm min-[1440px]:text-base!">
               Pos {rung.level}/{totalRungs}
             </span>
             <span aria-hidden="true" className="text-[#64748B]">
               ·
             </span>
-            <span className="font-mono text-xs font-extrabold text-[#FDE68A] tabular-nums sm:text-sm min-[1440px]:text-base!">
+            <span className="whitespace-nowrap font-mono text-[11px] font-extrabold text-[#FDE68A] tabular-nums sm:text-sm min-[1440px]:text-base!">
               {formatAltitudeMdpl(rung.altitude)}
             </span>
           </div>
@@ -219,7 +219,7 @@ export const MillionaireArena: React.FC<MillionaireArenaProps> = ({
             data-paused={timerPausedByState ? 'true' : 'false'}
             role="timer"
             aria-label={`Sisa waktu ${remainingSec} detik`}
-            className={`inline-flex items-center gap-1.5 rounded-xl border-2 px-2.5 py-1 font-mono text-xs font-extrabold tabular-nums sm:px-3.5 sm:py-1.5 sm:text-sm min-[1440px]:text-base! ${
+            className={`inline-flex shrink-0 items-center gap-1 rounded-xl border-2 px-1.5 py-1 font-mono text-[11px] font-extrabold tabular-nums sm:gap-1.5 sm:px-3.5 sm:py-1.5 sm:text-sm min-[1440px]:text-base! ${
               timerPausedByState
                 ? 'border-[#64748B] bg-[#1E293B] text-[#CBD5E1]'
                 : isTimerDanger
@@ -230,13 +230,17 @@ export const MillionaireArena: React.FC<MillionaireArenaProps> = ({
             }`}
           >
             {isTimerDanger ? (
-              <AlertTriangle className="h-4 w-4 shrink-0 text-[#F87171]" aria-hidden="true" />
+              <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-[#F87171] sm:h-4 sm:w-4" aria-hidden="true" />
             ) : (
-              <Clock className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <Clock className="h-3.5 w-3.5 shrink-0 sm:h-4 sm:w-4" aria-hidden="true" />
             )}
-            <span>{remainingSec} dtk</span>
+            <span>
+              {remainingSec}
+              <span className="hidden sm:inline"> dtk</span>
+              <span className="sm:hidden">s</span>
+            </span>
             {timerPausedByState && (
-              <span className="font-sans text-[10px] font-bold uppercase tracking-wide text-[#94A3B8]">
+              <span className="hidden font-sans text-[10px] font-bold uppercase tracking-wide text-[#94A3B8] sm:inline">
                 (Jeda)
               </span>
             )}
@@ -244,15 +248,16 @@ export const MillionaireArena: React.FC<MillionaireArenaProps> = ({
         )}
 
         {/* Right: Pause + Mobile Ladder Drawer + Walk Away */}
-        <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+        <div className="flex shrink-0 items-center gap-1 sm:gap-2">
           {/* Pause Button */}
           <button
             type="button"
             data-testid="mq-pause-btn"
             aria-label={isPaused ? 'Lanjutkan permainan' : 'Jeda permainan'}
+            title={isPaused ? 'Lanjutkan permainan' : 'Jeda permainan'}
             disabled={!canTogglePause}
             onClick={onTogglePause}
-            className="sdp-pressable inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border-2 border-[#3B5B8C] bg-[#132342] px-2.5 text-xs font-extrabold text-white hover:bg-[#1E3A66] disabled:cursor-not-allowed disabled:opacity-45 whitespace-nowrap sm:px-3 min-[1440px]:min-h-[48px]! min-[1440px]:text-sm!"
+            className="sdp-pressable inline-flex min-h-[36px] items-center justify-center gap-1.5 rounded-xl border-2 border-[#3B5B8C] bg-[#132342] px-1.5 text-xs font-extrabold text-white hover:bg-[#1E3A66] disabled:cursor-not-allowed disabled:opacity-45 whitespace-nowrap sm:min-h-[42px] sm:px-3 min-[1440px]:min-h-[48px]! min-[1440px]:text-sm!"
           >
             {isPaused ? (
               <Play className="h-4 w-4 text-[#34D399]" aria-hidden="true" />
@@ -266,20 +271,23 @@ export const MillionaireArena: React.FC<MillionaireArenaProps> = ({
           <button
             type="button"
             data-testid="mq-open-ladder-drawer-btn"
+            aria-label="Buka tangga pendakian"
+            title="Tangga Pendakian"
             onClick={() => onDrawerOpenChange(true)}
-            className="sdp-pressable inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border-2 border-[#3B5B8C] bg-[#15284A] px-2.5 text-xs font-extrabold text-white hover:bg-[#1E3A66] whitespace-nowrap sm:px-3 lg:hidden"
+            className="sdp-pressable inline-flex min-h-[36px] items-center justify-center gap-1 rounded-xl border-2 border-[#3B5B8C] bg-[#15284A] px-1.5 text-[11px] font-extrabold text-white hover:bg-[#1E3A66] whitespace-nowrap sm:min-h-[42px] sm:gap-1.5 sm:px-3 sm:text-xs lg:hidden"
           >
-            <Layers className="h-4 w-4 text-[#FBBF24]" aria-hidden="true" />
-            <span>Tangga</span>
+            <Layers className="h-3.5 w-3.5 text-[#FBBF24] sm:h-4 sm:w-4" aria-hidden="true" />
+            <span className={hasTimer ? 'hidden sm:inline' : 'inline'}>Tangga</span>
           </button>
 
           {/* Safe Walk Away Button */}
           <button
             type="button"
             data-testid="mq-walkaway-btn"
+            aria-label="Berhenti dan simpan pos"
             disabled={isLockedInteraction}
             onClick={() => onWalkAwayDialogOpenChange(true)}
-            className="sdp-pressable inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border-2 border-[#3B5B8C] bg-[#132342] px-2.5 text-xs font-extrabold text-[#E2E8F0] hover:border-[#60A5FA] hover:bg-[#1B325C] disabled:cursor-not-allowed disabled:opacity-45 whitespace-nowrap sm:px-3.5 min-[1440px]:min-h-[48px]! min-[1440px]:text-sm!"
+            className="sdp-pressable inline-flex min-h-[36px] items-center justify-center gap-1 rounded-xl border-2 border-[#3B5B8C] bg-[#132342] px-1.5 text-[11px] font-extrabold text-[#E2E8F0] hover:border-[#60A5FA] hover:bg-[#1B325C] disabled:cursor-not-allowed disabled:opacity-45 whitespace-nowrap sm:min-h-[42px] sm:gap-1.5 sm:px-3.5 sm:text-xs min-[1440px]:min-h-[48px]! min-[1440px]:text-sm!"
           >
             <Shield className="h-3.5 w-3.5 text-[#34D399]" aria-hidden="true" />
             <span className="hidden sm:inline">Berhenti &amp; Simpan Pos</span>
@@ -288,10 +296,10 @@ export const MillionaireArena: React.FC<MillionaireArenaProps> = ({
         </div>
       </div>
 
-      {/* Mobile / Tablet Compact 3-Lifeline Bar (< lg) — zero overflow on 390px */}
+      {/* Mobile / Tablet Compact 3-Lifeline Bar (< lg) — zero overflow & zero truncation on 375px */}
       <div
         data-testid="mq-mobile-lifelines"
-        className="relative z-10 grid shrink-0 grid-cols-3 gap-1.5 border-b border-[#1E3356] bg-[#0D1930] px-3 py-2 sm:gap-2 sm:px-4 lg:hidden"
+        className="relative z-10 grid shrink-0 grid-cols-3 gap-1.5 border-b border-[#1E3356] bg-[#0D1930] px-2 py-1.5 sm:gap-2 sm:px-4 sm:py-2 lg:hidden"
       >
         <button
           type="button"
@@ -299,7 +307,7 @@ export const MillionaireArena: React.FC<MillionaireArenaProps> = ({
           disabled={!fiftyFifty.available}
           title={fiftyFifty.reason ?? 'Kompas 50:50 — Hapus 2 opsi salah'}
           onClick={onUseFiftyFifty}
-          className={`sdp-pressable flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl border-2 px-2 text-xs font-extrabold ${
+          className={`sdp-pressable flex min-h-[36px] items-center justify-center gap-1 rounded-xl border-2 px-1.5 text-[11px] font-extrabold sm:min-h-[42px] sm:gap-1.5 sm:px-2 sm:text-xs ${
             fiftyFifty.used
               ? 'cursor-not-allowed border-[#475569] bg-[#1E293B] text-[#94A3B8] line-through'
               : !fiftyFifty.available
@@ -321,7 +329,7 @@ export const MillionaireArena: React.FC<MillionaireArenaProps> = ({
           disabled={!askClass.available}
           title={askClass.reason ?? 'Tanya Kelas — Diskusi Regu'}
           onClick={onOpenAskClass}
-          className={`sdp-pressable flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl border-2 px-2 text-xs font-extrabold ${
+          className={`sdp-pressable flex min-h-[36px] items-center justify-center gap-1 rounded-xl border-2 px-1.5 text-[11px] font-extrabold sm:min-h-[42px] sm:gap-1.5 sm:px-2 sm:text-xs ${
             askClass.used
               ? 'cursor-not-allowed border-[#475569] bg-[#1E293B] text-[#94A3B8] line-through'
               : !askClass.available
@@ -334,7 +342,8 @@ export const MillionaireArena: React.FC<MillionaireArenaProps> = ({
           ) : (
             <Users className="h-3.5 w-3.5 shrink-0 text-[#38BDF8]" aria-hidden="true" />
           )}
-          <span className="truncate">Tanya Kelas</span>
+          <span className="truncate sm:hidden">Kelas</span>
+          <span className="hidden truncate sm:inline">Tanya Kelas</span>
         </button>
 
         <button
@@ -343,7 +352,7 @@ export const MillionaireArena: React.FC<MillionaireArenaProps> = ({
           disabled={!hintOrSwap.available}
           title={hintButtonSubtitle}
           onClick={onUseHintOrSwap}
-          className={`sdp-pressable flex min-h-[42px] items-center justify-center gap-1 rounded-xl border-2 px-1.5 text-[11px] font-extrabold sm:px-2 sm:text-xs ${
+          className={`sdp-pressable flex min-h-[36px] items-center justify-center gap-1 rounded-xl border-2 px-1.5 text-[11px] font-extrabold sm:min-h-[42px] sm:px-2 sm:text-xs ${
             hintOrSwap.used
               ? 'cursor-not-allowed border-[#475569] bg-[#1E293B] text-[#94A3B8] line-through'
               : !hintOrSwap.available
@@ -361,11 +370,14 @@ export const MillionaireArena: React.FC<MillionaireArenaProps> = ({
           <span className="truncate">
             {hintOrSwap.mode === 'exhausted' ? (
               <>
-                <span className="sm:hidden">Ganti: Habis</span>
+                <span className="sm:hidden">Habis</span>
                 <span className="hidden sm:inline">Ganti (Habis)</span>
               </>
             ) : hintOrSwap.mode === 'swap' ? (
-              'Ganti Soal'
+              <>
+                <span className="sm:hidden">Ganti</span>
+                <span className="hidden sm:inline">Ganti Soal</span>
+              </>
             ) : (
               'Petunjuk'
             )}
@@ -374,22 +386,22 @@ export const MillionaireArena: React.FC<MillionaireArenaProps> = ({
       </div>
 
       {/* Main Split Stage: ~72% Question & Options (Left/Center) + ~28% 3 Lifelines & Mountain Ladder (Right on lg+) */}
-      <div className="relative z-10 flex min-h-0 flex-1 flex-col gap-2.5 p-3 sm:gap-3 sm:p-4 lg:flex-row lg:gap-4 min-[1440px]:gap-6! min-[1440px]:p-6!">
+      <div className="relative z-10 flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto p-2 sm:gap-3 sm:overflow-hidden sm:p-4 lg:flex-row lg:gap-4 min-[1440px]:gap-6! min-[1440px]:p-6!">
         {/* LEFT / CENTER STAGE (~72% on lg+) */}
         <div
           className={`flex min-h-0 flex-1 flex-col lg:w-[72%] ${
-            childTouchZone ? 'justify-end' : 'justify-between'
-          } gap-2.5 sm:gap-3 min-[1440px]:gap-4!`}
+            childTouchZone ? 'justify-between sm:justify-end' : 'justify-between'
+          } gap-2 sm:gap-3 min-[1440px]:gap-4!`}
         >
           {/* Solid High-Contrast Question Card */}
           <section
             aria-label="Kartu Pertanyaan"
             data-testid="mq-question-card"
-            className="flex min-h-0 flex-1 flex-col justify-between gap-2.5 overflow-y-auto rounded-2xl border-2 border-[#3B5B8C] bg-[#0F1B33] p-3.5 shadow-lg sm:gap-3 sm:p-5 min-[1440px]:rounded-3xl! min-[1440px]:p-7!"
+            className="flex min-h-[144px] flex-1 flex-col justify-between gap-2 overflow-y-auto rounded-2xl border-2 border-[#3B5B8C] bg-[#0F1B33] p-2.5 shadow-lg sm:min-h-0 sm:gap-3 sm:p-5 min-[1440px]:rounded-3xl! min-[1440px]:p-7!"
           >
             {/* Question Kicker + Audio Speaker Control */}
-            <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[#1E3356] pb-2">
-              <div className="flex items-center gap-2 text-xs font-bold text-[#93C5FD] min-[1440px]:text-sm!">
+            <div className="flex shrink-0 flex-wrap items-center justify-between gap-1.5 border-b border-[#1E3356] pb-1.5 sm:gap-2 sm:pb-2">
+              <div className="flex items-center gap-1.5 text-[11px] font-bold text-[#93C5FD] sm:gap-2 sm:text-xs min-[1440px]:text-sm!">
                 <span>
                   {rung.isSummit
                     ? 'SOAL PUNCAK ★'
@@ -425,7 +437,7 @@ export const MillionaireArena: React.FC<MillionaireArenaProps> = ({
               <div
                 data-testid="mq-swapped-banner"
                 role="status"
-                className="flex items-center gap-2 rounded-xl border border-[#34D399]/70 bg-[#0A2922] px-3 py-2 text-xs font-bold text-[#D1FAE5] sm:text-sm"
+                className="flex shrink-0 items-center gap-2 rounded-xl border border-[#34D399]/70 bg-[#0A2922] px-3 py-1.5 text-xs font-bold text-[#D1FAE5] sm:py-2 sm:text-sm"
               >
                 <RefreshCw className="h-4 w-4 shrink-0 text-[#34D399]" aria-hidden="true" />
                 <span>
@@ -440,7 +452,7 @@ export const MillionaireArena: React.FC<MillionaireArenaProps> = ({
               <div
                 data-testid="mq-hint-banner"
                 role="status"
-                className="flex items-start gap-2 rounded-xl border-2 border-[#38BDF8] bg-[#0C2547] px-3.5 py-2.5 text-xs text-[#E0F2FE] sm:text-sm"
+                className="flex shrink-0 items-start gap-2 rounded-xl border-2 border-[#38BDF8] bg-[#0C2547] px-3 py-2 text-xs text-[#E0F2FE] sm:px-3.5 sm:py-2.5 sm:text-sm"
               >
                 <Lightbulb className="mt-0.5 h-4 w-4 shrink-0 text-[#FBBF24]" aria-hidden="true" />
                 <p className="leading-snug">
@@ -453,21 +465,22 @@ export const MillionaireArena: React.FC<MillionaireArenaProps> = ({
             )}
 
             {/* Optional Visual + High-Contrast Question Stem */}
-            <div className="flex flex-1 flex-col items-center justify-center gap-3 py-1 sm:flex-row sm:items-center sm:gap-5">
+            <div className="flex min-h-[64px] flex-1 flex-col items-center justify-center gap-2 py-1 sm:flex-row sm:items-center sm:gap-5">
               {question.visualType !== 'none' && question.visualContent && (
                 <VisualMediaRenderer
                   visualType={question.visualType}
                   visualContent={question.visualContent}
                   isOnline={isOnline}
                   alt="Ilustrasi soal"
-                  size="md"
+                  size="sm"
                 />
               )}
 
               <div
+                data-testid="mq-question-stem"
                 className="w-full min-w-0 font-display leading-snug font-extrabold text-white sm:flex-1"
                 style={{
-                  fontSize: 'clamp(16px, 2.2vw, 32px)',
+                  fontSize: 'clamp(15px, 2.2vw, 32px)',
                 }}
               >
                 <MathTextRenderer text={question.pertanyaan} />
@@ -479,10 +492,10 @@ export const MillionaireArena: React.FC<MillionaireArenaProps> = ({
               <div
                 data-testid="mq-correct-banner"
                 role="status"
-                className="rounded-xl border-2 border-[#10B981] bg-[#0A2922] px-4 py-2.5 text-[#D1FAE5]"
+                className="shrink-0 rounded-xl border-2 border-[#10B981] bg-[#0A2922] px-3 py-2 text-[#D1FAE5] sm:px-4 sm:py-2.5"
               >
-                <div className="flex items-center gap-2 text-sm font-extrabold sm:text-base">
-                  <Check className="h-5 w-5 shrink-0 text-[#34D399]" aria-hidden="true" />
+                <div className="flex items-center gap-2 text-xs font-extrabold sm:text-base">
+                  <Check className="h-4 w-4 shrink-0 text-[#34D399] sm:h-5 sm:w-5" aria-hidden="true" />
                   <span>
                     Benar! Berhasil naik ke Pos {rung.level} (
                     {formatAltitudeMdpl(rung.altitude)})
@@ -502,7 +515,7 @@ export const MillionaireArena: React.FC<MillionaireArenaProps> = ({
               <div
                 data-testid="mq-revealing-banner"
                 role="status"
-                className="flex items-center gap-2.5 rounded-xl border-2 border-[#F59E0B] bg-[#2D220D] px-4 py-2.5 text-sm font-extrabold text-[#FEF3C7] sm:text-base"
+                className="flex shrink-0 items-center gap-2 rounded-xl border-2 border-[#F59E0B] bg-[#2D220D] px-3 py-2 text-xs font-extrabold text-[#FEF3C7] sm:gap-2.5 sm:px-4 sm:py-2.5 sm:text-base"
               >
                 <Lock className="h-4 w-4 shrink-0 text-[#FBBF24]" aria-hidden="true" />
                 <span>
@@ -513,13 +526,11 @@ export const MillionaireArena: React.FC<MillionaireArenaProps> = ({
             )}
           </section>
 
-          {/* Answer Options Grid: Vertical stack on HP (<640px, >=54px), 2x2 on Tablet/Laptop/IFP (>=84px on IFP) */}
+          {/* Answer Options Grid: Compact 2x2 on HP (<640px) & spacious 2x2 on Tablet/Laptop/IFP */}
           <div
             data-testid="mq-options-grid"
-            className={`grid shrink-0 gap-2 sm:gap-3 min-[1440px]:gap-4! ${
-              isTwoOption
-                ? 'grid-cols-1 sm:grid-cols-2'
-                : 'grid-cols-1 sm:grid-cols-2'
+            className={`grid shrink-0 grid-cols-2 gap-1.5 sm:gap-3 min-[1440px]:gap-4! ${
+              isTwoOption ? 'grid-cols-2' : 'grid-cols-2'
             }`}
           >
             {question.options.map((opt, idx) => {
@@ -541,7 +552,7 @@ export const MillionaireArena: React.FC<MillionaireArenaProps> = ({
                   'cursor-not-allowed border-[#1E293B] bg-[#0B1324]/70 text-[#475569] opacity-40';
                 badgeClass = 'bg-[#1E293B] text-[#64748B]';
                 statusSymbol = (
-                  <X className="h-4 w-4 shrink-0 text-[#64748B]" aria-hidden="true" />
+                  <X className="h-3.5 w-3.5 shrink-0 text-[#64748B] sm:h-4 sm:w-4" aria-hidden="true" />
                 );
                 stateTag = 'eliminated';
               } else if (isCorrectWait && isCorrectRevealed) {
@@ -549,8 +560,8 @@ export const MillionaireArena: React.FC<MillionaireArenaProps> = ({
                   'border-[#10B981] bg-[#064E3B] text-white ring-2 ring-[#34D399]/60';
                 badgeClass = 'bg-[#10B981] text-[#052E16]';
                 statusSymbol = (
-                  <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#10B981] text-[#052E16]">
-                    <Check className="h-4 w-4 stroke-[3]" aria-label="Jawaban Benar" />
+                  <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#10B981] text-[#052E16] sm:h-7 sm:w-7">
+                    <Check className="h-3.5 w-3.5 stroke-[3] sm:h-4 sm:w-4" aria-label="Jawaban Benar" />
                   </span>
                 );
                 stateTag = 'correct';
@@ -559,9 +570,9 @@ export const MillionaireArena: React.FC<MillionaireArenaProps> = ({
                   'border-[#F59E0B] bg-[#78350F] text-[#FFFBEB] ring-2 ring-[#FBBF24]';
                 badgeClass = 'bg-[#F59E0B] text-[#0B1324]';
                 statusSymbol = (
-                  <span className="inline-flex items-center gap-1 rounded-lg bg-[#F59E0B] px-2 py-0.5 text-xs font-extrabold text-[#0B1324]">
-                    <Lock className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>Terkunci</span>
+                  <span className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-[#F59E0B] px-1.5 py-0.5 text-[11px] font-extrabold text-[#0B1324] sm:px-2 sm:text-xs">
+                    <Lock className="h-3 w-3 sm:h-3.5 sm:w-3.5" aria-hidden="true" />
+                    <span className="hidden sm:inline">Terkunci</span>
                   </span>
                 );
                 stateTag = 'locked';
@@ -570,9 +581,9 @@ export const MillionaireArena: React.FC<MillionaireArenaProps> = ({
                   'border-[#F59E0B] bg-[#452809] text-[#FEF3C7] ring-2 ring-[#F59E0B]/70';
                 badgeClass = 'bg-[#F59E0B] text-[#0B1324]';
                 statusSymbol = (
-                  <span className="inline-flex items-center gap-1 rounded-lg bg-[#F59E0B] px-2 py-0.5 text-xs font-extrabold text-[#0B1324]">
-                    <HelpCircle className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>Terpilih</span>
+                  <span className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-[#F59E0B] px-1.5 py-0.5 text-[11px] font-extrabold text-[#0B1324] sm:px-2 sm:text-xs">
+                    <HelpCircle className="h-3 w-3 sm:h-3.5 sm:w-3.5" aria-hidden="true" />
+                    <span className="hidden sm:inline">Terpilih</span>
                   </span>
                 );
                 stateTag = 'selected';
@@ -586,23 +597,26 @@ export const MillionaireArena: React.FC<MillionaireArenaProps> = ({
                   data-state={stateTag}
                   disabled={isEliminated || isLockedInteraction}
                   onClick={() => onSelectOption(idx)}
-                  className={`${reducedMotion ? '' : 'sdp-pressable'} flex min-h-[54px] w-full items-center justify-between gap-3 rounded-2xl border-2 px-3.5 py-2.5 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FBBF24] sm:min-h-[64px] sm:px-4 min-[1440px]:min-h-[84px]! min-[1440px]:px-5! ${cardClass}`}
+                  className={`${reducedMotion ? '' : 'sdp-pressable'} flex min-h-[52px] w-full items-center justify-between gap-1.5 rounded-xl border-2 px-2 py-2 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FBBF24] sm:min-h-[64px] sm:gap-3 sm:rounded-2xl sm:px-4 sm:py-2.5 min-[1440px]:min-h-[84px]! min-[1440px]:px-5! ${cardClass}`}
                 >
-                  <div className="flex min-w-0 flex-1 items-center gap-3">
+                  <div className="flex min-w-0 flex-1 items-center gap-2 sm:gap-3">
                     <span
-                      className={`inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl font-display text-sm font-extrabold sm:h-9 sm:w-9 sm:text-base min-[1440px]:h-11! min-[1440px]:w-11! min-[1440px]:text-lg! ${badgeClass}`}
+                      className={`inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg font-display text-xs font-extrabold sm:h-9 sm:w-9 sm:rounded-xl sm:text-base min-[1440px]:h-11! min-[1440px]:w-11! min-[1440px]:text-lg! ${badgeClass}`}
                     >
                       {opt.letter}
                     </span>
                     <span
-                      className="min-w-0 flex-1 font-bold leading-snug"
+                      className="min-w-0 flex-1 break-words font-bold leading-snug"
                       style={{
-                        fontSize: 'clamp(14px, 1.55vw, 22px)',
+                        fontSize: 'clamp(13px, 1.55vw, 22px)',
                       }}
                     >
                       {isEliminated ? (
                         <span className="line-through opacity-60">
-                          Dihilangkan (50:50)
+                          <span className="sm:hidden">50:50</span>
+                          <span className="hidden sm:inline">
+                            Dihilangkan (50:50)
+                          </span>
                         </span>
                       ) : (
                         <MathTextRenderer text={opt.label} />
@@ -617,16 +631,17 @@ export const MillionaireArena: React.FC<MillionaireArenaProps> = ({
           </div>
 
           {/* Action Bar + Quick Teacher Controls (Efek Suara & Kurangi Animasi) */}
-          <div className="flex shrink-0 flex-wrap items-center justify-between gap-2">
+          <div className="flex shrink-0 flex-nowrap items-center justify-between gap-1.5 sm:flex-wrap sm:gap-2">
             {/* Compact Teacher Quick Controls */}
-            <div className="flex items-center gap-1.5">
+            <div className="flex shrink-0 items-center gap-1 sm:gap-1.5">
               <button
                 type="button"
                 data-testid="mq-arena-sfx-btn"
                 aria-pressed={sfxEnabled}
                 aria-label={sfxEnabled ? 'Matikan efek suara' : 'Aktifkan efek suara'}
+                title={sfxEnabled ? 'Efek Suara Aktif' : 'Efek Suara Bisu'}
                 onClick={onToggleSfx}
-                className={`inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border px-2.5 text-xs font-bold transition-colors ${
+                className={`inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-xl border px-2.5 text-xs font-bold transition-colors sm:min-h-[40px] ${
                   sfxEnabled
                     ? 'border-[#334E7B] bg-[#132342] text-[#CBD5E1] hover:border-[#60A5FA] hover:text-white'
                     : 'border-[#475569] bg-[#0B152A] text-[#94A3B8]'
@@ -647,15 +662,18 @@ export const MillionaireArena: React.FC<MillionaireArenaProps> = ({
                 data-testid="mq-arena-motion-btn"
                 aria-pressed={reducedMotion}
                 aria-label="Kurangi Animasi"
+                title={reducedMotion ? 'Animasi Ringan Aktif' : 'Kurangi Animasi'}
                 onClick={onToggleReducedMotion}
-                className={`inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border px-2.5 text-xs font-bold transition-colors ${
+                className={`inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-xl border px-2.5 text-xs font-bold transition-colors sm:min-h-[40px] ${
                   reducedMotion
                     ? 'border-[#F59E0B] bg-[#2D220D] text-[#FEF3C7]'
                     : 'border-[#334E7B] bg-[#132342] text-[#CBD5E1] hover:border-[#60A5FA] hover:text-white'
                 }`}
               >
                 <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>{reducedMotion ? 'Animasi Ringan' : 'Kurangi Animasi'}</span>
+                <span className="hidden sm:inline">
+                  {reducedMotion ? 'Animasi Ringan' : 'Kurangi Animasi'}
+                </span>
               </button>
 
               <span className="hidden pl-1 text-[11px] font-semibold text-[#64748B] xl:inline">
@@ -669,10 +687,10 @@ export const MillionaireArena: React.FC<MillionaireArenaProps> = ({
                 type="button"
                 data-testid="mq-next-pos-btn"
                 onClick={onAdvanceNext}
-                className="sdp-pressable inline-flex min-h-[50px] w-full items-center justify-center gap-2 rounded-2xl bg-[#10B981] px-6 font-display text-sm font-extrabold text-[#052E16] shadow-md hover:bg-[#34D399] sm:w-auto sm:min-w-[220px] sm:text-base min-[1440px]:min-h-[60px]! min-[1440px]:text-xl!"
+                className="sdp-pressable inline-flex min-h-[42px] min-w-0 flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#10B981] px-3 font-display text-xs font-extrabold text-[#052E16] shadow-md hover:bg-[#34D399] sm:min-h-[50px] sm:flex-none sm:min-w-[220px] sm:gap-2 sm:rounded-2xl sm:px-6 sm:text-base min-[1440px]:min-h-[60px]! min-[1440px]:text-xl!"
               >
-                <span>Lanjut ke Pos {rung.level + 1}</span>
-                <ArrowRight className="h-5 w-5" aria-hidden="true" />
+                <span className="truncate">Lanjut ke Pos {rung.level + 1}</span>
+                <ArrowRight className="h-4 w-4 shrink-0 sm:h-5 sm:w-5" aria-hidden="true" />
               </button>
             ) : isPlaying &&
               gameState.config.confirmationMode === 'confirm' &&
@@ -681,10 +699,12 @@ export const MillionaireArena: React.FC<MillionaireArenaProps> = ({
                 type="button"
                 data-testid="mq-lock-answer-btn"
                 onClick={onLockAnswer}
-                className="sdp-pressable inline-flex min-h-[50px] w-full items-center justify-center gap-2 rounded-2xl bg-[#F59E0B] px-6 font-display text-sm font-extrabold text-[#0B1324] shadow-md hover:bg-[#FBBF24] sm:w-auto sm:min-w-[240px] sm:text-base min-[1440px]:min-h-[60px]! min-[1440px]:text-xl!"
+                className="sdp-pressable inline-flex min-h-[42px] min-w-0 flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#F59E0B] px-3 font-display text-xs font-extrabold text-[#0B1324] shadow-md hover:bg-[#FBBF24] sm:min-h-[50px] sm:flex-none sm:min-w-[240px] sm:gap-2 sm:rounded-2xl sm:px-6 sm:text-base min-[1440px]:min-h-[60px]! min-[1440px]:text-xl!"
               >
-                <Lock className="h-4 w-4 shrink-0" aria-hidden="true" />
-                <span>Yakin? Kunci Jawaban ({selectedOption.letter})</span>
+                <Lock className="h-3.5 w-3.5 shrink-0 sm:h-4 sm:w-4" aria-hidden="true" />
+                <span className="truncate">
+                  Yakin? Kunci ({selectedOption.letter})
+                </span>
               </button>
             ) : null}
           </div>

@@ -172,40 +172,41 @@ export const TugOfWarArena: React.FC<TugOfWarArenaProps> = ({
       {/* 1. Top Tug-of-War HUD Bar (-T .. 0 .. +T) + Circular Timer + SFX Mute */}
       <section
         data-testid="tug-hud-bar"
-        className="grid grid-cols-12 items-center gap-2 rounded-2xl border border-[#D2DAE4] bg-white px-3 py-1.5 sm:gap-2.5 sm:px-4 sm:py-2"
+        className="grid grid-cols-12 items-center gap-1.5 rounded-2xl border border-[#D2DAE4] bg-white px-2 py-1.5 sm:gap-2.5 sm:px-4 sm:py-2"
       >
         {/* Left Team Scoreboard (Harimau Merah) */}
         <div
-          className={`col-span-4 flex min-w-0 items-center gap-2 rounded-xl border-2 px-2.5 py-1 transition-colors sm:col-span-3 ${
+          className={`order-1 col-span-5 flex min-w-0 items-center gap-1.5 rounded-xl border-2 px-1.5 py-1 transition-colors sm:order-1 sm:col-span-3 sm:gap-2 sm:px-2.5 ${
             leftCardActive
               ? 'border-[#DC2626] bg-[#FEF2F2]'
               : 'border-[#E2E8F0] bg-[#F8FAFC]'
           }`}
         >
-          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#FEF2F2] ring-1 ring-[#FECACA]">
-            <LeftTeamCrest className="h-8 w-8" />
+          <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[#FEF2F2] ring-1 ring-[#FECACA] sm:h-9 sm:w-9">
+            <LeftTeamCrest className="h-6 w-6 sm:h-8 sm:w-8" />
           </div>
           <div className="min-w-0 flex-1">
             <p
               data-testid="hud-left-team-name"
-              className="font-display truncate text-xs font-extrabold text-[#151B26] sm:text-sm"
+              className="font-display truncate text-[11px] font-extrabold text-[#151B26] sm:text-sm"
             >
               {leftTeamName}
             </p>
             <p
               data-testid="hud-left-spotlight"
-              className="truncate text-[11px] font-bold text-[#B91C1C] tabular-nums"
+              className="truncate text-[10px] font-bold text-[#B91C1C] tabular-nums sm:text-[11px]"
             >
-              Peserta #{leftHighlightedPlayer} · {leftCorrect} benar
+              <span className="hidden sm:inline">Peserta </span>#
+              {leftHighlightedPlayer} · {leftCorrect} benar
             </p>
           </div>
         </div>
 
         {/* Center Scale (-T .. 0 .. +T) + Active Turn / Mode Label */}
-        <div className="col-span-4 flex min-w-0 flex-col items-center sm:col-span-5">
+        <div className="order-3 col-span-12 flex min-w-0 flex-col items-center border-t border-[#E2E8F0] pt-1 sm:order-2 sm:col-span-5 sm:border-t-0 sm:pt-0">
           <div
             data-testid="hud-active-turn"
-            className={`mb-1 inline-flex max-w-full items-center gap-1.5 text-xs font-extrabold sm:text-sm ${
+            className={`mb-1 inline-flex max-w-full items-center gap-1.5 text-[11px] font-extrabold sm:text-sm ${
               isVictoryVisual || isBuzzMode
                 ? 'text-[#0F766E]'
                 : awaitingTeacherPick
@@ -217,13 +218,13 @@ export const TugOfWarArena: React.FC<TugOfWarArenaProps> = ({
           >
             {!isVictoryVisual &&
               (awaitingTeacherPick ? (
-                <Hand className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <Hand className="h-3.5 w-3.5 shrink-0 sm:h-4 sm:w-4" aria-hidden="true" />
               ) : isBuzzMode ? (
-                <Zap className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <Zap className="h-3.5 w-3.5 shrink-0 sm:h-4 sm:w-4" aria-hidden="true" />
               ) : activeTeam === 'left' ? (
-                <LeftTeamCrest className="h-4 w-4 shrink-0" />
+                <LeftTeamCrest className="h-3.5 w-3.5 shrink-0 sm:h-4 sm:w-4" />
               ) : (
-                <RightTeamCrest className="h-4 w-4 shrink-0" />
+                <RightTeamCrest className="h-3.5 w-3.5 shrink-0 sm:h-4 sm:w-4" />
               ))}
             <span className="truncate">
               {isVictoryVisual
@@ -242,7 +243,7 @@ export const TugOfWarArena: React.FC<TugOfWarArenaProps> = ({
 
           {/* Synchronized Step Meter (-T .. 0 .. +T) */}
           <div className="relative w-full max-w-md px-2">
-            <div className="relative h-3 w-full overflow-hidden rounded-full bg-[#E2E8F0]">
+            <div className="relative h-2.5 w-full overflow-hidden rounded-full bg-[#E2E8F0] sm:h-3">
               <div className="absolute inset-y-0 left-0 w-1/2 bg-[#FEE2E2]" />
               <div className="absolute inset-y-0 right-0 w-1/2 bg-[#DBEAFE]" />
               <div className="absolute inset-y-0 left-1/2 w-0.5 -translate-x-1/2 bg-[#0F1B2D]" />
@@ -260,14 +261,14 @@ export const TugOfWarArena: React.FC<TugOfWarArenaProps> = ({
                     ? 'left 110ms ease-out'
                     : 'left 580ms cubic-bezier(0.22, 1, 0.36, 1)',
               }}
-              className="pointer-events-none absolute top-1.5 -translate-x-1/2 -translate-y-1/2"
+              className="pointer-events-none absolute top-[5px] -translate-x-1/2 -translate-y-1/2 sm:top-1.5"
             >
-              <div className="flex h-6 w-6 items-center justify-center rounded-full border-2 border-white bg-[#F59E0B] text-[10px] font-extrabold text-[#151B26] shadow-sm tabular-nums">
+              <div className="flex h-5 w-5 items-center justify-center rounded-full border-2 border-white bg-[#F59E0B] text-[9px] font-extrabold text-[#151B26] shadow-sm tabular-nums sm:h-6 sm:w-6 sm:text-[10px]">
                 {position > 0 ? `+${position}` : position}
               </div>
             </div>
 
-            <div className="mt-1.5 flex items-center justify-between text-[10px] font-extrabold text-[#5F6A7B] tabular-nums">
+            <div className="mt-1 flex items-center justify-between text-[9px] font-extrabold text-[#5F6A7B] tabular-nums sm:mt-1.5 sm:text-[10px]">
               {ticks.map((tick) => (
                 <span
                   key={tick}
@@ -289,9 +290,9 @@ export const TugOfWarArena: React.FC<TugOfWarArenaProps> = ({
         </div>
 
         {/* Right Team Scoreboard (Elang Biru) + Circular Timer Ring + Separate SFX Mute */}
-        <div className="col-span-4 flex min-w-0 items-center justify-end gap-1.5 sm:gap-2">
+        <div className="order-2 col-span-7 flex min-w-0 items-center justify-end gap-1 sm:order-3 sm:col-span-4 sm:gap-2">
           <div
-            className={`flex min-w-0 flex-1 items-center gap-2 rounded-xl border-2 px-2.5 py-1 transition-colors ${
+            className={`flex min-w-0 flex-1 items-center gap-1.5 rounded-xl border-2 px-1.5 py-1 transition-colors sm:gap-2 sm:px-2.5 ${
               rightCardActive
                 ? 'border-[#1D4ED8] bg-[#EFF6FF]'
                 : 'border-[#E2E8F0] bg-[#F8FAFC]'
@@ -300,19 +301,20 @@ export const TugOfWarArena: React.FC<TugOfWarArenaProps> = ({
             <div className="min-w-0 flex-1 text-right">
               <p
                 data-testid="hud-right-team-name"
-                className="font-display truncate text-xs font-extrabold text-[#151B26] sm:text-sm"
+                className="font-display truncate text-[11px] font-extrabold text-[#151B26] sm:text-sm"
               >
                 {rightTeamName}
               </p>
               <p
                 data-testid="hud-right-spotlight"
-                className="truncate text-[11px] font-bold text-[#1D4ED8] tabular-nums"
+                className="truncate text-[10px] font-bold text-[#1D4ED8] tabular-nums sm:text-[11px]"
               >
-                Peserta #{rightHighlightedPlayer} · {rightCorrect} benar
+                <span className="hidden sm:inline">Peserta </span>#
+                {rightHighlightedPlayer} · {rightCorrect} benar
               </p>
             </div>
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#EFF6FF] ring-1 ring-[#BFDBFE]">
-              <RightTeamCrest className="h-8 w-8" />
+            <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[#EFF6FF] ring-1 ring-[#BFDBFE] sm:h-9 sm:w-9">
+              <RightTeamCrest className="h-6 w-6 sm:h-8 sm:w-8" />
             </div>
           </div>
 
@@ -324,7 +326,7 @@ export const TugOfWarArena: React.FC<TugOfWarArenaProps> = ({
               data-timer-warning={isTimerWarning ? 'true' : 'false'}
               role="timer"
               aria-label={`Sisa waktu menjawab ${displaySeconds} detik`}
-              className={`relative flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border-2 transition-colors ${
+              className={`relative flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border-2 transition-colors sm:h-12 sm:w-12 ${
                 isTimerIdle
                   ? 'border-[#CBD5E1] bg-[#F8FAFC]'
                   : isTimerWarning
@@ -334,7 +336,7 @@ export const TugOfWarArena: React.FC<TugOfWarArenaProps> = ({
             >
               <svg
                 viewBox="0 0 48 48"
-                className="h-11 w-11 -rotate-90"
+                className="h-8 w-8 -rotate-90 sm:h-11 sm:w-11"
                 aria-hidden="true"
               >
                 <circle
@@ -367,7 +369,7 @@ export const TugOfWarArena: React.FC<TugOfWarArenaProps> = ({
                 />
               </svg>
               <span
-                className={`absolute font-display text-sm font-extrabold tabular-nums ${
+                className={`absolute font-display text-[11px] font-extrabold tabular-nums sm:text-sm ${
                   isTimerIdle
                     ? 'text-[#475569]'
                     : isTimerWarning
@@ -387,22 +389,22 @@ export const TugOfWarArena: React.FC<TugOfWarArenaProps> = ({
             aria-label={sfxMuted ? 'Aktifkan efek suara game' : 'Bisukan efek suara game'}
             title={sfxMuted ? 'Efek Suara Bisu (Ketuk untuk aktifkan)' : 'Bisukan Efek Suara'}
             onClick={onToggleSfxMute}
-            className={`sdp-pressable inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border-2 transition-colors ${
+            className={`sdp-pressable inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border-2 transition-colors sm:h-12 sm:w-12 ${
               sfxMuted
                 ? 'border-[#FDE68A] bg-[#FEF7E6] text-[#92400E]'
                 : 'border-[#D2DAE4] bg-[#F8FAFC] text-[#151B26] hover:bg-[#E8EEF5]'
             }`}
           >
             {sfxMuted ? (
-              <VolumeX className="h-5 w-5" aria-hidden="true" />
+              <VolumeX className="h-4 w-4 sm:h-5 sm:w-5" aria-hidden="true" />
             ) : (
-              <Volume2 className="h-5 w-5 text-[#0F766E]" aria-hidden="true" />
+              <Volume2 className="h-4 w-4 text-[#0F766E] sm:h-5 sm:w-5" aria-hidden="true" />
             )}
           </button>
         </div>
       </section>
 
-      {/* 2. School Stadium Green Field Arena (adapts smoothly to dual-panel Rebutan height budget) */}
+      {/* 2. School Stadium Green Field Arena (adapts smoothly to mobile & dual-panel Rebutan height budgets) */}
       <section
         data-testid="tug-field-arena"
         data-arena-state={arenaState}
@@ -410,8 +412,8 @@ export const TugOfWarArena: React.FC<TugOfWarArenaProps> = ({
         aria-label={`Arena tarik tambang posisi ${position} dari target ${targetSteps}`}
         className={`relative w-full overflow-hidden rounded-2xl border-2 border-[#14532D] bg-gradient-to-b from-[#22994A] via-[#1B823E] to-[#166B33] shadow-inner ${
           compactField
-            ? 'h-[clamp(124px,17.8vh,228px)]'
-            : 'h-[clamp(146px,21.5vh,242px)]'
+            ? 'h-[clamp(76px,12.5dvh,104px)] sm:h-[clamp(124px,17.8vh,228px)]'
+            : 'h-[clamp(92px,14.5dvh,118px)] sm:h-[clamp(146px,21.5vh,242px)]'
         } ${isPaused ? 'tow-paused' : ''} ${reducedMotion ? 'tow-reduced-motion' : ''}`}
       >
         <svg

@@ -10,6 +10,7 @@ import {
   Search,
   ShieldCheck,
   Sparkles,
+  Star,
   WifiOff,
 } from 'lucide-react';
 import type {InspectorState} from '../../shell/InspectorPanel';
@@ -21,6 +22,19 @@ import {
   type QuestionPackRecord,
   type QuestionType,
 } from '../storage/schema';
+import {
+  LIBRARY_PAGE_SIZE,
+  PACK_SORT_LABELS,
+  extractCascadingSubjects,
+  filterAndSortPacks,
+  loadPackDiscoveryPrefs,
+  paginateItems,
+  recordPackUsed,
+  subscribePackDiscoveryChanges,
+  togglePinnedPack,
+  type PackDiscoveryPrefs,
+  type PackSortOrder,
+} from '../questions/packDiscovery';
 import {
   copySharedLibraryEntryToMyBankSoal,
   downloadSharedLibraryPackForOffline,
@@ -82,11 +96,23 @@ export const SharedLibraryPanel: React.FC<SharedLibraryPanelProps> = ({
   const [phaseFilter, setPhaseFilter] = useState<EducationPhase | 'ALL'>('ALL');
   const [subjectFilter, setSubjectFilter] = useState<string>('ALL');
   const [typeFilter, setTypeFilter] = useState<QuestionType | 'ALL'>('ALL');
+  const [downloadedOnly, setDownloadedOnly] = useState(false);
+  const [sortBy, setSortBy] = useState<PackSortOrder>('recommended');
+  const [visibleCount, setVisibleCount] = useState(LIBRARY_PAGE_SIZE);
+  const [discoveryPrefs, setDiscoveryPrefs] = useState<PackDiscoveryPrefs>(() =>
+    loadPackDiscoveryPrefs(),
+  );
   const [busyPackId, setBusyPackId] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{
     type: 'info' | 'error';
     text: string;
   } | null>(null);
+
+  useEffect(() => {
+    return subscribePackDiscoveryChanges(() => {
+      setDiscoveryPrefs(loadPackDiscoveryPrefs());
+    });
+  }, []);
 
   const cachedLibraryMap = useMemo(() => {
     const map = new Map<string, QuestionPackRecord>();
@@ -155,34 +181,75 @@ export const SharedLibraryPanel: React.FC<SharedLibraryPanelProps> = ({
     return Array.from(byId.values());
   }, [cachedLibraryMap, catalog, isOnline]);
 
-  const uniqueSubjects = useMemo(() => {
-    const set = new Set<string>();
-    for (const item of displayedEntries) {
-      if (item.subject.trim()) set.add(item.subject.trim());
-    }
-    return Array.from(set).sort((a, b) => a.localeCompare(b));
-  }, [displayedEntries]);
+  // Cascading Mapel dropdown narrowed by active Phase
+  const uniqueSubjects = useMemo(
+    () => extractCascadingSubjects(displayedEntries, phaseFilter),
+    [displayedEntries, phaseFilter],
+  );
 
-  const filteredEntries = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    return displayedEntries.filter((entry) => {
-      if (phaseFilter !== 'ALL' && entry.phase !== phaseFilter) return false;
-      if (subjectFilter !== 'ALL' && entry.subject.trim() !== subjectFilter) {
-        return false;
-      }
-      if (
-        typeFilter !== 'ALL' &&
-        !entry.supportedTypes.includes(typeFilter)
-      ) {
-        return false;
-      }
-      if (q) {
-        const hay = `${entry.title} ${entry.subject} ${entry.authorLabel} ${entry.voiceLabel}`.toLowerCase();
-        if (!hay.includes(q)) return false;
-      }
-      return true;
-    });
-  }, [displayedEntries, phaseFilter, subjectFilter, typeFilter, searchQuery]);
+  useEffect(() => {
+    if (subjectFilter !== 'ALL' && !uniqueSubjects.includes(subjectFilter)) {
+      setSubjectFilter('ALL');
+    }
+  }, [subjectFilter, uniqueSubjects]);
+
+  useEffect(() => {
+    setVisibleCount(LIBRARY_PAGE_SIZE);
+  }, [
+    searchQuery,
+    phaseFilter,
+    subjectFilter,
+    typeFilter,
+    downloadedOnly,
+    sortBy,
+  ]);
+
+  const pinnedIdSet = useMemo(
+    () => new Set(discoveryPrefs.pinnedIds),
+    [discoveryPrefs.pinnedIds],
+  );
+
+  const downloadedCount = useMemo(
+    () => displayedEntries.filter((e) => e.isDownloaded).length,
+    [displayedEntries],
+  );
+
+  const filteredEntries = useMemo(
+    () =>
+      filterAndSortPacks(displayedEntries, {
+        searchQuery,
+        phaseFilter,
+        subjectFilter,
+        typeFilter,
+        downloadedOnly,
+        sortBy,
+        prefs: discoveryPrefs,
+      }),
+    [
+      displayedEntries,
+      searchQuery,
+      phaseFilter,
+      subjectFilter,
+      typeFilter,
+      downloadedOnly,
+      sortBy,
+      discoveryPrefs,
+    ],
+  );
+
+  const paginatedEntries = useMemo(
+    () => paginateItems(filteredEntries, LIBRARY_PAGE_SIZE, visibleCount),
+    [filteredEntries, visibleCount],
+  );
+
+  const handleTogglePin = useCallback((packId: string) => {
+    setDiscoveryPrefs(togglePinnedPack(packId));
+  }, []);
+
+  const handleLaunchDownloaded = useCallback((packId: string) => {
+    setDiscoveryPrefs(recordPackUsed(packId));
+    onEnterTeachingRef.current(packId);
+  }, []);
 
   const selectedEntry = useMemo(
     () => displayedEntries.find((e) => e.id === selectedId) ?? null,
@@ -263,15 +330,37 @@ export const SharedLibraryPanel: React.FC<SharedLibraryPanelProps> = ({
           <div className="space-y-4" data-testid={`library-inspector-${entry.id}`}>
             {/* Primary Action */}
             {entry.isDownloaded ? (
-              <button
-                type="button"
-                data-testid={`library-open-ifp-${entry.id}`}
-                onClick={() => onEnterTeachingRef.current(entry.id)}
-                className="sdp-pressable flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-[#0F766E] px-4 text-sm font-extrabold text-white hover:bg-[#115E59]"
-              >
-                <MonitorPlay className="h-4 w-4 shrink-0" aria-hidden="true" />
-                <span>Tampilkan di Layar Kelas</span>
-              </button>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  data-testid={`library-open-ifp-${entry.id}`}
+                  onClick={() => handleLaunchDownloaded(entry.id)}
+                  className="sdp-pressable flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-xl bg-[#0F766E] px-4 text-sm font-extrabold text-white hover:bg-[#115E59]"
+                >
+                  <MonitorPlay className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span>Tampilkan di Layar Kelas</span>
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={pinnedIdSet.has(entry.id)}
+                  aria-label={
+                    pinnedIdSet.has(entry.id)
+                      ? `Lepas sematan ${entry.title}`
+                      : `Sematkan ${entry.title}`
+                  }
+                  onClick={() => handleTogglePin(entry.id)}
+                  className={`sdp-pressable inline-flex h-[44px] w-[44px] shrink-0 items-center justify-center rounded-xl border ${
+                    pinnedIdSet.has(entry.id)
+                      ? 'border-[#F59E0B] bg-[#FFFBEB] text-[#B45309]'
+                      : 'border-[#DFDCD4] bg-white text-[#5F6A7B] hover:bg-[#F9F8F5]'
+                  }`}
+                >
+                  <Star
+                    className={`h-4 w-4 ${pinnedIdSet.has(entry.id) ? 'fill-current' : ''}`}
+                    aria-hidden="true"
+                  />
+                </button>
+              </div>
             ) : (
               <button
                 type="button"
@@ -379,7 +468,10 @@ export const SharedLibraryPanel: React.FC<SharedLibraryPanelProps> = ({
       busyPackId,
       handleCopyToMyBank,
       handleDownloadOffline,
+      handleLaunchDownloaded,
+      handleTogglePin,
       isOnline,
+      pinnedIdSet,
     ],
   );
 
@@ -483,13 +575,32 @@ export const SharedLibraryPanel: React.FC<SharedLibraryPanelProps> = ({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              data-testid="library-downloaded-filter-btn"
+              aria-pressed={downloadedOnly}
+              onClick={() => setDownloadedOnly((prev) => !prev)}
+              className={`sdp-pressable inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border px-2.5 text-xs font-bold whitespace-nowrap transition-colors ${
+                downloadedOnly
+                  ? 'border-[#0F766E] bg-[#ECFAF8] text-[#0F766E]'
+                  : 'border-[#DFDCD4] bg-white text-[#3D4756] hover:bg-[#EFECE6]'
+              }`}
+            >
+              <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Sudah Diunduh ({downloadedCount})</span>
+            </button>
+
             <select
               aria-label="Filter mapel Perpustakaan"
               value={subjectFilter}
               onChange={(e) => setSubjectFilter(e.target.value)}
               className="min-h-[38px] max-w-full rounded-lg border border-[#DFDCD4] bg-white px-2.5 text-xs font-semibold text-[#151B26]"
             >
-              <option value="ALL">Semua Mapel</option>
+              <option value="ALL">
+                {phaseFilter === 'ALL'
+                  ? 'Semua Mapel'
+                  : `Semua Mapel (F.${phaseFilter})`}
+              </option>
               {uniqueSubjects.map((subj) => (
                 <option key={subj} value={subj}>
                   {subj}
@@ -511,6 +622,19 @@ export const SharedLibraryPanel: React.FC<SharedLibraryPanelProps> = ({
                   {QUESTION_TYPE_LABELS[type]}
                 </option>
               ))}
+            </select>
+
+            <select
+              aria-label="Urutkan katalog Perpustakaan"
+              data-testid="library-sort-select"
+              value={sortBy}
+              onChange={(e) => setSortBy(e.target.value as PackSortOrder)}
+              className="min-h-[38px] max-w-full rounded-lg border border-[#DFDCD4] bg-white px-2.5 text-xs font-semibold text-[#151B26]"
+            >
+              <option value="recommended">Urut: {PACK_SORT_LABELS.recommended}</option>
+              <option value="title_asc">Urut: {PACK_SORT_LABELS.title_asc}</option>
+              <option value="items_desc">Urut: {PACK_SORT_LABELS.items_desc}</option>
+              <option value="recent">Urut: {PACK_SORT_LABELS.recent}</option>
             </select>
 
             {isOnline && (
@@ -551,6 +675,7 @@ export const SharedLibraryPanel: React.FC<SharedLibraryPanelProps> = ({
                   setPhaseFilter('ALL');
                   setSubjectFilter('ALL');
                   setTypeFilter('ALL');
+                  setDownloadedOnly(false);
                 }}
                 className="mt-3 min-h-[38px] rounded-xl border border-[#DFDCD4] bg-[#F9F8F5] px-4 text-xs font-bold text-[#151B26] hover:bg-[#EFECE6]"
               >
@@ -577,7 +702,7 @@ export const SharedLibraryPanel: React.FC<SharedLibraryPanelProps> = ({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#EFECE6]">
-                  {filteredEntries.map((entry) => {
+                  {paginatedEntries.visibleItems.map((entry) => {
                     const isOfficial = entry.visibility === 'official';
                     const isSelected = selectedId === entry.id;
                     const busy = busyPackId === entry.id;
@@ -639,7 +764,7 @@ export const SharedLibraryPanel: React.FC<SharedLibraryPanelProps> = ({
                                 type="button"
                                 onClick={(e) => {
                                   e.stopPropagation();
-                                  onEnterTeachingMode(entry.id);
+                                  handleLaunchDownloaded(entry.id);
                                 }}
                                 className="sdp-pressable inline-flex min-h-[32px] items-center gap-1 rounded-lg border border-[#99F6E4] bg-[#ECFAF8] px-2 text-[11px] font-bold text-[#0F766E] hover:bg-[#0F766E] hover:text-white"
                               >
@@ -697,7 +822,7 @@ export const SharedLibraryPanel: React.FC<SharedLibraryPanelProps> = ({
 
             {/* Mobile Compact List Rows (< sm, tap opens Slide-up Bottom Sheet Inspector) */}
             <div className="divide-y divide-[#EFECE6] sm:hidden">
-              {filteredEntries.map((entry) => {
+              {paginatedEntries.visibleItems.map((entry) => {
                 const isOfficial = entry.visibility === 'official';
                 const isSelected = selectedId === entry.id;
                 return (
@@ -736,9 +861,30 @@ export const SharedLibraryPanel: React.FC<SharedLibraryPanelProps> = ({
               })}
             </div>
 
-            <div className="flex items-center justify-between border-t border-[#EFECE6] bg-[#F9F8F5] px-4 py-2 text-[11px] font-medium text-[#5F6A7B]">
+            {paginatedEntries.hasMore && (
+              <div className="flex justify-center border-t border-[#EFECE6] bg-white px-4 py-3">
+                <button
+                  type="button"
+                  data-testid="library-load-more-btn"
+                  onClick={() =>
+                    setVisibleCount(paginatedEntries.nextVisibleCount)
+                  }
+                  className="sdp-pressable inline-flex min-h-[40px] items-center justify-center rounded-xl border border-[#DFDCD4] bg-[#F9F8F5] px-4 text-xs font-bold text-[#151B26] hover:bg-[#EFECE6]"
+                >
+                  Muat Lebih Banyak (+
+                  {Math.min(
+                    LIBRARY_PAGE_SIZE,
+                    paginatedEntries.remainingCount,
+                  )}{' '}
+                  · tersisa {paginatedEntries.remainingCount})
+                </button>
+              </div>
+            )}
+
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#EFECE6] bg-[#F9F8F5] px-4 py-2 text-[11px] font-medium text-[#5F6A7B]">
               <span className="tabular-nums">
-                {filteredEntries.length} paket tersedia
+                Menampilkan {paginatedEntries.visibleCount} dari{' '}
+                {filteredEntries.length} paket
               </span>
               <span>Klik baris untuk detail &amp; unduh</span>
             </div>

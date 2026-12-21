@@ -2,6 +2,7 @@ import {gamePluginRegistry} from '../core/registry/pluginRegistry';
 import {ergonomicSandboxPlugin} from './ergonomic-sandbox';
 import {matchAndConnectPlugin} from './match-and-connect';
 import {millionaireQuizPlugin} from './millionaire-quiz';
+import {sortAndClassifyPlugin} from './sort-and-classify';
 import {tugOfWarPlugin} from './tug-of-war';
 
 let initialized = false;
@@ -17,6 +18,7 @@ export function registerAllGamePlugins(): void {
   gamePluginRegistry.register(tugOfWarPlugin);
   gamePluginRegistry.register(matchAndConnectPlugin);
   gamePluginRegistry.register(millionaireQuizPlugin);
+  gamePluginRegistry.register(sortAndClassifyPlugin);
   gamePluginRegistry.register(ergonomicSandboxPlugin);
   initialized = true;
 }

@@ -256,7 +256,7 @@ export const TugOfWarLobby: React.FC<TugOfWarLobbyProps> = ({
   return (
     <div
       data-testid="tug-lobby"
-      className="flex min-h-0 flex-1 flex-col justify-between gap-2.5 overflow-y-auto"
+      className="flex min-h-0 flex-1 flex-col gap-2.5 overflow-y-auto lg:justify-between"
     >
       {/* Compact Pack Selector & Quick Controls Strip */}
       <div className="flex shrink-0 flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-[#DFDCD4] bg-white px-4 py-2.5 sm:px-5">
@@ -316,7 +316,7 @@ export const TugOfWarLobby: React.FC<TugOfWarLobbyProps> = ({
           )}
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
           <button
             type="button"
             data-testid="lobby-explanation-toggle-btn"
@@ -327,7 +327,7 @@ export const TugOfWarLobby: React.FC<TugOfWarLobbyProps> = ({
                 showExplanation: !config.showExplanation,
               })
             }
-            className={`sdp-pressable inline-flex min-h-[48px] items-center gap-1.5 rounded-xl border-2 px-3 text-xs font-extrabold whitespace-nowrap sm:text-sm ${
+            className={`sdp-pressable inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border-2 px-2.5 text-xs font-extrabold whitespace-nowrap sm:min-h-[48px] sm:px-3 sm:text-sm ${
               config.showExplanation
                 ? 'border-[#0F766E] bg-[#F0FDFA] text-[#0F766E]'
                 : 'border-[#D2DAE4] bg-[#F8FAFC] text-[#5F6A7B] hover:bg-[#E8EEF5]'
@@ -346,7 +346,7 @@ export const TugOfWarLobby: React.FC<TugOfWarLobbyProps> = ({
             data-testid="lobby-reduce-motion-btn"
             aria-pressed={reducedMotion}
             onClick={onToggleReducedMotion}
-            className={`sdp-pressable inline-flex min-h-[48px] items-center gap-1.5 rounded-xl border-2 px-3 text-xs font-extrabold whitespace-nowrap sm:text-sm ${
+            className={`sdp-pressable inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border-2 px-2.5 text-xs font-extrabold whitespace-nowrap sm:min-h-[48px] sm:px-3 sm:text-sm ${
               reducedMotion
                 ? 'border-[#1B4FD8] bg-[#EEF3FF] text-[#1B4FD8]'
                 : 'border-[#D2DAE4] bg-[#F8FAFC] text-[#151B26] hover:bg-[#E8EEF5]'
@@ -363,7 +363,7 @@ export const TugOfWarLobby: React.FC<TugOfWarLobbyProps> = ({
             data-testid="lobby-sfx-mute-btn"
             aria-pressed={sfxMuted}
             onClick={onToggleSfxMute}
-            className={`sdp-pressable inline-flex min-h-[48px] items-center gap-1.5 rounded-xl border-2 px-3 text-xs font-extrabold whitespace-nowrap sm:text-sm ${
+            className={`sdp-pressable inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border-2 px-2.5 text-xs font-extrabold whitespace-nowrap sm:min-h-[48px] sm:px-3 sm:text-sm ${
               sfxMuted
                 ? 'border-[#FDE68A] bg-[#FEF7E6] text-[#92400E]'
                 : 'border-[#D2DAE4] bg-[#F8FAFC] text-[#151B26] hover:bg-[#E8EEF5]'
@@ -380,7 +380,7 @@ export const TugOfWarLobby: React.FC<TugOfWarLobbyProps> = ({
       </div>
 
       {/* Main 2-Column Compact Setup Grid */}
-      <div className="grid min-h-0 flex-1 grid-cols-1 gap-3 lg:grid-cols-12">
+      <div className="grid shrink-0 grid-cols-1 gap-3 lg:min-h-0 lg:flex-1 lg:grid-cols-12">
         {/* Left: Teams, Formation 3v3..7v7, and 3 Turn Modes */}
         <section className="flex flex-col justify-between gap-3 rounded-3xl border border-[#D2DAE4] bg-white p-4 sm:p-4.5 lg:col-span-7">
           <div>
@@ -692,11 +692,11 @@ export const TugOfWarLobby: React.FC<TugOfWarLobbyProps> = ({
           data-start="true"
           disabled={!canStart}
           onClick={onStartGame}
-          className={`sdp-pressable inline-flex items-center justify-center gap-3 rounded-2xl bg-[#15803D] px-8 text-lg font-extrabold text-white shadow-sm hover:bg-[#166534] disabled:cursor-not-allowed disabled:bg-[#CBD5E1] disabled:text-[#64748B] whitespace-nowrap ${
-            childTouchZone ? 'min-h-[64px]' : 'min-h-[58px]'
+          className={`sdp-pressable inline-flex w-full items-center justify-center gap-3 rounded-2xl bg-[#15803D] px-8 text-base font-extrabold text-white shadow-sm hover:bg-[#166534] disabled:cursor-not-allowed disabled:bg-[#CBD5E1] disabled:text-[#64748B] whitespace-nowrap sm:w-auto sm:text-lg ${
+            childTouchZone ? 'min-h-[56px] sm:min-h-[64px]' : 'min-h-[52px] sm:min-h-[58px]'
           }`}
         >
-          <Play className="h-6 w-6 shrink-0 fill-current" aria-hidden="true" />
+          <Play className="h-5 w-5 shrink-0 fill-current sm:h-6 sm:w-6" aria-hidden="true" />
           <span>Mulai Bermain</span>
         </button>
       </div>

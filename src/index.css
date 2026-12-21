@@ -297,6 +297,99 @@ body.ifp-viewport-locked {
   transition-duration: 80ms !important;
 }
 
+/* Pilah Cepat! (sort_and_classify) lightweight compositor-only micro-interactions */
+@keyframes sac-wrong-shake {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+  20% {
+    transform: translate3d(-7px, 0, 0) rotate(-1.5deg);
+  }
+  45% {
+    transform: translate3d(7px, 0, 0) rotate(1.5deg);
+  }
+  70% {
+    transform: translate3d(-4px, 0, 0) rotate(-0.8deg);
+  }
+  88% {
+    transform: translate3d(3px, 0, 0);
+  }
+}
+
+@keyframes sac-basket-sway {
+  0% {
+    transform: scale(1) rotate(0deg);
+  }
+  30% {
+    transform: scale(1.035, 0.96) rotate(-1.6deg);
+  }
+  65% {
+    transform: scale(0.99, 1.02) rotate(1.2deg);
+  }
+  100% {
+    transform: scale(1) rotate(0deg);
+  }
+}
+
+@keyframes sac-token-pop {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 8px, 0) scale(0.5);
+  }
+  70% {
+    opacity: 1;
+    transform: translate3d(0, -2px, 0) scale(1.08);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes sac-card-enter {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 10px, 0) scale(0.96);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes sac-streak-shimmer {
+  0%,
+  100% {
+    transform: scale(1);
+    box-shadow: 0 0 0 0 rgba(245, 158, 11, 0.35);
+  }
+  50% {
+    transform: scale(1.04);
+    box-shadow: 0 0 0 6px rgba(245, 158, 11, 0);
+  }
+}
+
+.sac-wrong-shake {
+  animation: sac-wrong-shake 300ms cubic-bezier(0.36, 0.07, 0.19, 0.97) 1;
+}
+
+.sac-basket-sway {
+  animation: sac-basket-sway 320ms cubic-bezier(0.22, 1, 0.36, 1) 1;
+}
+
+.sac-token-pop {
+  animation: sac-token-pop 240ms cubic-bezier(0.16, 1, 0.3, 1) 1;
+}
+
+.sac-card-enter {
+  animation: sac-card-enter 180ms cubic-bezier(0.16, 1, 0.3, 1) 1;
+}
+
+.sac-streak-shimmer {
+  animation: sac-streak-shimmer 1.6s ease-in-out infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

@@ -11,6 +11,7 @@ import {
   Play,
   Search,
   SlidersHorizontal,
+  Star,
   WifiOff,
   X,
   XCircle,
@@ -34,6 +35,17 @@ import {
 import {IFPTeachingStage} from '../core/ifp/IFPTeachingStage';
 import {gamePluginRegistry} from '../core/registry/pluginRegistry';
 import type {GamePluginDefinition} from '../core/registry/types';
+import {
+  IFP_HUB_PAGE_SIZE,
+  extractCascadingSubjects,
+  filterAndSortPacks,
+  loadPackDiscoveryPrefs,
+  paginateItems,
+  recordPackUsed,
+  subscribePackDiscoveryChanges,
+  togglePinnedPack,
+  type PackDiscoveryPrefs,
+} from '../core/questions/packDiscovery';
 import {
   QUESTION_TYPES,
   QUESTION_TYPE_LABELS,
@@ -112,21 +124,58 @@ export const IFPGameHub: React.FC<IFPGameHubProps> = ({
   userTier = 'free',
 }) => {
   const [phaseFilter, setPhaseFilter] = useState<EducationPhase | 'ALL'>('ALL');
+  const [subjectFilter, setSubjectFilter] = useState<string>('ALL');
   const [typeFilter, setTypeFilter] = useState<QuestionType | 'ALL'>('ALL');
+  const [gameFilterId, setGameFilterId] = useState<string>('ALL');
+  const [pinnedOnly, setPinnedOnly] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [filterDrawerOpen, setFilterDrawerOpen] = useState(false);
   const [materialSource, setMaterialSource] =
     useState<HubMaterialSource>('mine');
+  const [mineVisibleCount, setMineVisibleCount] = useState(IFP_HUB_PAGE_SIZE);
+  const [libraryVisibleCount, setLibraryVisibleCount] =
+    useState(IFP_HUB_PAGE_SIZE);
+  const [discoveryPrefs, setDiscoveryPrefs] = useState<PackDiscoveryPrefs>(() =>
+    loadPackDiscoveryPrefs(),
+  );
   const [libraryCatalog, setLibraryCatalog] = useState<
     SharedLibraryCatalogEntry[]
   >([]);
   const [libraryBusyId, setLibraryBusyId] = useState<string | null>(null);
   const [hubStatusMsg, setHubStatusMsg] = useState<string | null>(null);
 
+  useEffect(() => {
+    return subscribePackDiscoveryChanges(() => {
+      setDiscoveryPrefs(loadPackDiscoveryPrefs());
+    });
+  }, []);
+
+  const allRegisteredPlugins = useMemo(() => gamePluginRegistry.getAll(), []);
+  const activeGameFilter = useMemo(
+    () =>
+      gameFilterId === 'ALL'
+        ? null
+        : (allRegisteredPlugins.find((p) => p.id === gameFilterId) ?? null),
+    [allRegisteredPlugins, gameFilterId],
+  );
+
+  const gameFilterTypes = activeGameFilter?.supportedQuestionTypes ?? null;
+  const gameFilterPhases = useMemo(() => {
+    if (!activeGameFilter) return null;
+    const rawOverride = remoteConfig.gameOverrides[activeGameFilter.id];
+    if (rawOverride?.supportedPhases && rawOverride.supportedPhases.length > 0) {
+      return rawOverride.supportedPhases;
+    }
+    return activeGameFilter.supportedPhases;
+  }, [activeGameFilter, remoteConfig.gameOverrides]);
+
   const normalizedQuery = searchQuery.trim().toLowerCase();
   const activeFilterCount =
     (phaseFilter !== 'ALL' ? 1 : 0) +
+    (subjectFilter !== 'ALL' ? 1 : 0) +
     (typeFilter !== 'ALL' ? 1 : 0) +
+    (gameFilterId !== 'ALL' ? 1 : 0) +
+    (pinnedOnly ? 1 : 0) +
     (normalizedQuery.length > 0 ? 1 : 0);
 
   // Filter out confusing local-preview boilerplate so beginners never think the screen is broken
@@ -147,6 +196,11 @@ export const IFPGameHub: React.FC<IFPGameHubProps> = ({
     [packs],
   );
 
+  const pinnedIdSet = useMemo(
+    () => new Set(discoveryPrefs.pinnedIds),
+    [discoveryPrefs.pinnedIds],
+  );
+
   const loadLibraryCatalog = useCallback(async () => {
     const res = await fetchSharedLibraryCatalog({
       isOnline,
@@ -161,63 +215,164 @@ export const IFPGameHub: React.FC<IFPGameHubProps> = ({
     }
   }, [materialSource, loadLibraryCatalog]);
 
-  const matchesSearch = useCallback(
-    (title: string, subject: string, phase: EducationPhase) => {
-      if (!normalizedQuery) return true;
-      const haystack = `${title} ${subject} ${FRIENDLY_PHASE_LABEL[phase]} fase ${phase}`.toLowerCase();
-      return haystack.includes(normalizedQuery);
-    },
-    [normalizedQuery],
+  const rawMinePacks = useMemo(
+    () => packs.filter((p) => p.source !== 'library_cached'),
+    [packs],
   );
+
+  const rawCachedLibraryPacks = useMemo(
+    () => packs.filter((p) => p.source === 'library_cached'),
+    [packs],
+  );
+
+  const rawDownloadableLibraryEntries = useMemo(
+    () =>
+      isOnline
+        ? libraryCatalog.filter((entry) => !cachedLibraryIds.has(entry.id))
+        : [],
+    [isOnline, libraryCatalog, cachedLibraryIds],
+  );
+
+  const cascadingSubjects = useMemo(() => {
+    const sourceItems =
+      materialSource === 'mine'
+        ? rawMinePacks
+        : [...rawCachedLibraryPacks, ...rawDownloadableLibraryEntries];
+    return extractCascadingSubjects(sourceItems, phaseFilter, gameFilterTypes);
+  }, [
+    materialSource,
+    rawMinePacks,
+    rawCachedLibraryPacks,
+    rawDownloadableLibraryEntries,
+    phaseFilter,
+    gameFilterTypes,
+  ]);
+
+  useEffect(() => {
+    if (
+      subjectFilter !== 'ALL' &&
+      !cascadingSubjects.includes(subjectFilter)
+    ) {
+      setSubjectFilter('ALL');
+    }
+  }, [subjectFilter, cascadingSubjects]);
+
+  useEffect(() => {
+    setMineVisibleCount(IFP_HUB_PAGE_SIZE);
+    setLibraryVisibleCount(IFP_HUB_PAGE_SIZE);
+  }, [
+    searchQuery,
+    phaseFilter,
+    subjectFilter,
+    typeFilter,
+    gameFilterId,
+    pinnedOnly,
+    materialSource,
+  ]);
 
   const myAndBundledPacks = useMemo(
     () =>
-      packs.filter((p) => {
-        if (p.source === 'library_cached') return false;
-        if (phaseFilter !== 'ALL' && p.phase !== phaseFilter) return false;
-        if (typeFilter !== 'ALL' && !p.supportedTypes.includes(typeFilter)) {
-          return false;
-        }
-        return matchesSearch(p.title, p.subject, p.phase);
+      filterAndSortPacks(rawMinePacks, {
+        searchQuery,
+        phaseFilter,
+        subjectFilter,
+        typeFilter,
+        compatibleWithTypes: gameFilterTypes,
+        compatibleWithPhases: gameFilterPhases,
+        pinnedOnly,
+        sortBy: 'recommended',
+        prefs: discoveryPrefs,
       }),
-    [packs, phaseFilter, typeFilter, matchesSearch],
+    [
+      rawMinePacks,
+      searchQuery,
+      phaseFilter,
+      subjectFilter,
+      typeFilter,
+      gameFilterTypes,
+      gameFilterPhases,
+      pinnedOnly,
+      discoveryPrefs,
+    ],
+  );
+
+  const paginatedMinePacks = useMemo(
+    () => paginateItems(myAndBundledPacks, IFP_HUB_PAGE_SIZE, mineVisibleCount),
+    [myAndBundledPacks, mineVisibleCount],
   );
 
   const cachedLibraryPacks = useMemo(
     () =>
-      packs.filter((p) => {
-        if (p.source !== 'library_cached') return false;
-        if (phaseFilter !== 'ALL' && p.phase !== phaseFilter) return false;
-        if (typeFilter !== 'ALL' && !p.supportedTypes.includes(typeFilter)) {
-          return false;
-        }
-        return matchesSearch(p.title, p.subject, p.phase);
+      filterAndSortPacks(rawCachedLibraryPacks, {
+        searchQuery,
+        phaseFilter,
+        subjectFilter,
+        typeFilter,
+        compatibleWithTypes: gameFilterTypes,
+        compatibleWithPhases: gameFilterPhases,
+        pinnedOnly,
+        sortBy: 'recommended',
+        prefs: discoveryPrefs,
       }),
-    [packs, phaseFilter, typeFilter, matchesSearch],
+    [
+      rawCachedLibraryPacks,
+      searchQuery,
+      phaseFilter,
+      subjectFilter,
+      typeFilter,
+      gameFilterTypes,
+      gameFilterPhases,
+      pinnedOnly,
+      discoveryPrefs,
+    ],
   );
 
-  const downloadableLibraryEntries = useMemo(() => {
-    if (!isOnline) return [];
-    return libraryCatalog.filter((entry) => {
-      if (cachedLibraryIds.has(entry.id)) return false;
-      if (phaseFilter !== 'ALL' && entry.phase !== phaseFilter) return false;
-      if (typeFilter !== 'ALL' && !entry.supportedTypes.includes(typeFilter)) {
-        return false;
-      }
-      return matchesSearch(entry.title, entry.subject, entry.phase);
-    });
-  }, [
-    isOnline,
-    libraryCatalog,
-    cachedLibraryIds,
-    phaseFilter,
-    typeFilter,
-    matchesSearch,
-  ]);
+  const downloadableLibraryEntries = useMemo(
+    () =>
+      filterAndSortPacks(rawDownloadableLibraryEntries, {
+        searchQuery,
+        phaseFilter,
+        subjectFilter,
+        typeFilter,
+        compatibleWithTypes: gameFilterTypes,
+        compatibleWithPhases: gameFilterPhases,
+        pinnedOnly: false,
+        sortBy: 'recommended',
+        prefs: discoveryPrefs,
+      }),
+    [
+      rawDownloadableLibraryEntries,
+      searchQuery,
+      phaseFilter,
+      subjectFilter,
+      typeFilter,
+      gameFilterTypes,
+      gameFilterPhases,
+      discoveryPrefs,
+    ],
+  );
+
+  const paginatedDownloadableEntries = useMemo(
+    () =>
+      paginateItems(
+        downloadableLibraryEntries,
+        IFP_HUB_PAGE_SIZE,
+        libraryVisibleCount,
+      ),
+    [downloadableLibraryEntries, libraryVisibleCount],
+  );
+
+  const handleTogglePin = useCallback((packId: string) => {
+    setDiscoveryPrefs(togglePinnedPack(packId));
+  }, []);
 
   const activePack = useMemo(
-    () => packs.find((pack) => pack.id === selectedPackId) ?? packs[0] ?? null,
-    [packs, selectedPackId],
+    () =>
+      packs.find((pack) => pack.id === selectedPackId) ??
+      myAndBundledPacks[0] ??
+      packs[0] ??
+      null,
+    [packs, selectedPackId, myAndBundledPacks],
   );
 
   // Dynamic query from Plugin Registry merged with Remote Config catalog overrides & Multi-Tier access
@@ -296,7 +451,10 @@ export const IFPGameHub: React.FC<IFPGameHubProps> = ({
 
   const handleResetFilters = () => {
     setPhaseFilter('ALL');
+    setSubjectFilter('ALL');
     setTypeFilter('ALL');
+    setGameFilterId('ALL');
+    setPinnedOnly(false);
     setSearchQuery('');
   };
 
@@ -338,12 +496,12 @@ export const IFPGameHub: React.FC<IFPGameHubProps> = ({
           </div>
         )}
 
-        {/* Main 2-Column Flow (Active from md / 768px+ so compact IFP & preview screens never stack-clip) */}
-        <div className="grid min-h-0 flex-1 grid-cols-1 gap-3.5 md:grid-cols-12">
+        {/* Main 2-Column Flow (Active from md / 768px+; stacks cleanly without overlap on mobile) */}
+        <div className="flex flex-col gap-3.5 md:grid md:min-h-0 md:flex-1 md:grid-cols-12">
           {/* STEP 1 (Left): Pilih Materi */}
           <section
             aria-label="Langkah 1: Pilih Materi"
-            className="flex min-h-0 flex-col rounded-2xl border border-[#DFDCD4] bg-white p-3.5 sm:p-4 md:col-span-5"
+            className="flex shrink-0 flex-col rounded-2xl border border-[#DFDCD4] bg-white p-3.5 sm:p-4 md:col-span-5 md:min-h-0 md:shrink"
           >
             {/* Step 1 Header + Optional Compact Filter Button */}
             <div className="shrink-0 space-y-2.5 border-b border-[#EFECE6] pb-3">
@@ -456,7 +614,43 @@ export const IFPGameHub: React.FC<IFPGameHubProps> = ({
                     ))}
                   </div>
 
-                  <div className="flex items-center justify-between gap-2">
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                    <select
+                      aria-label="Saring materi sesuai permainan"
+                      data-testid="ifp-game-compat-filter"
+                      value={gameFilterId}
+                      onChange={(e) => setGameFilterId(e.target.value)}
+                      className="min-h-[36px] min-w-0 rounded-lg border border-[#DFDCD4] bg-white px-2.5 text-xs font-semibold text-[#151B26]"
+                    >
+                      <option value="ALL">Cocok: Semua Permainan</option>
+                      {allRegisteredPlugins.map((plugin) => (
+                        <option key={plugin.id} value={plugin.id}>
+                          Cocok: {plugin.name}
+                        </option>
+                      ))}
+                    </select>
+
+                    <select
+                      aria-label="Saring mata pelajaran"
+                      data-testid="ifp-subject-filter"
+                      value={subjectFilter}
+                      onChange={(e) => setSubjectFilter(e.target.value)}
+                      className="min-h-[36px] min-w-0 rounded-lg border border-[#DFDCD4] bg-white px-2.5 text-xs font-semibold text-[#151B26]"
+                    >
+                      <option value="ALL">
+                        {phaseFilter === 'ALL'
+                          ? 'Semua Mapel'
+                          : `Mapel (${FRIENDLY_PHASE_SHORT[phaseFilter]})`}
+                      </option>
+                      {cascadingSubjects.map((subj) => (
+                        <option key={subj} value={subj}>
+                          {subj}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-2">
                     <select
                       id="hub-question-type-filter"
                       aria-label="Saring bentuk soal"
@@ -474,6 +668,24 @@ export const IFPGameHub: React.FC<IFPGameHubProps> = ({
                       ))}
                     </select>
 
+                    <button
+                      type="button"
+                      data-testid="ifp-pinned-only-btn"
+                      aria-pressed={pinnedOnly}
+                      onClick={() => setPinnedOnly((prev) => !prev)}
+                      className={`inline-flex min-h-[36px] shrink-0 items-center gap-1 rounded-lg border px-2.5 text-xs font-bold transition-colors ${
+                        pinnedOnly
+                          ? 'border-[#F59E0B] bg-[#FFFBEB] text-[#B45309]'
+                          : 'border-[#DFDCD4] bg-white text-[#475569] hover:bg-[#EFECE6]'
+                      }`}
+                    >
+                      <Star
+                        className={`h-3.5 w-3.5 ${pinnedOnly ? 'fill-current' : ''}`}
+                        aria-hidden="true"
+                      />
+                      <span>Disematkan</span>
+                    </button>
+
                     {activeFilterCount > 0 && (
                       <button
                         type="button"
@@ -490,7 +702,7 @@ export const IFPGameHub: React.FC<IFPGameHubProps> = ({
 
             {/* Pack List Body */}
             {materialSource === 'mine' ? (
-              <div className="mt-3 flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto pr-0.5">
+              <div className="mt-3 flex max-h-[340px] flex-col gap-2 overflow-y-auto pr-0.5 md:max-h-none md:min-h-0 md:flex-1">
                 {myAndBundledPacks.length === 0 ? (
                   <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-[#DFDCD4] p-5 text-center">
                     <p className="text-xs font-semibold text-[#5F6A7B]">
@@ -507,55 +719,122 @@ export const IFPGameHub: React.FC<IFPGameHubProps> = ({
                     )}
                   </div>
                 ) : (
-                  myAndBundledPacks.map((pack) => {
-                    const selected = activePack?.id === pack.id;
-                    return (
-                      <button
-                        key={pack.id}
-                        type="button"
-                        data-testid={`ifp-pack-item-${pack.id}`}
-                        onClick={() => onSelectPack(pack.id)}
-                        aria-pressed={selected}
-                        className={`sdp-pressable flex min-h-[68px] w-full min-w-0 items-center justify-between gap-3 rounded-xl border-2 px-3.5 py-2.5 text-left transition-colors ${
-                          selected
-                            ? 'border-[#1B4FD8] bg-[#EEF3FF]'
-                            : 'border-[#EAE7DF] bg-[#FAF9F6] hover:border-[#C5C0B4] hover:bg-white'
-                        }`}
-                      >
-                        <div className="min-w-0 flex-1">
-                          <div className="flex items-center gap-2">
-                            <span className="font-display truncate text-sm font-extrabold text-[#151B26]">
-                              {cleanPackTitle(pack.title)}
-                            </span>
-                          </div>
-                          <p className="mt-0.5 truncate text-xs font-medium text-[#5F6A7B]">
-                            {FRIENDLY_PHASE_LABEL[pack.phase]} · {pack.subject} ·{' '}
-                            {pack.itemCount} soal
-                          </p>
-                          {pack.voiceLabel && (
-                            <p className="mt-0.5 flex min-w-0 items-center gap-1 text-[11px] font-semibold text-[#1B4FD8]">
-                              <Mic className="h-3 w-3 shrink-0" aria-hidden="true" />
-                              <span className="truncate">{pack.voiceLabel}</span>
-                            </p>
-                          )}
-                        </div>
-
-                        {selected && (
-                          <span
-                            aria-hidden="true"
-                            className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#1B4FD8] text-white"
+                  <>
+                    {paginatedMinePacks.visibleItems.map((pack) => {
+                      const selected = activePack?.id === pack.id;
+                      const isPinned = pinnedIdSet.has(pack.id);
+                      const isRecent = Boolean(discoveryPrefs.recentUses[pack.id]);
+                      return (
+                        <div
+                          key={pack.id}
+                          className={`flex min-h-[68px] w-full min-w-0 items-center gap-2 rounded-xl border-2 px-3 py-2.5 transition-colors ${
+                            selected
+                              ? 'border-[#1B4FD8] bg-[#EEF3FF]'
+                              : 'border-[#EAE7DF] bg-[#FAF9F6] hover:border-[#C5C0B4] hover:bg-white'
+                          }`}
+                        >
+                          <button
+                            type="button"
+                            data-testid={`ifp-pack-item-${pack.id}`}
+                            onClick={() => onSelectPack(pack.id)}
+                            aria-pressed={selected}
+                            className="sdp-pressable flex min-w-0 flex-1 items-center justify-between gap-2.5 text-left"
                           >
-                            <Check className="h-3.5 w-3.5" />
-                          </span>
-                        )}
+                            <div className="min-w-0 flex-1">
+                              <div className="flex items-center gap-1.5">
+                                {isPinned && (
+                                  <Star
+                                    className="h-3.5 w-3.5 shrink-0 fill-[#F59E0B] text-[#F59E0B]"
+                                    aria-label="Disematkan"
+                                  />
+                                )}
+                                <span className="font-display truncate text-sm font-extrabold text-[#151B26]">
+                                  {cleanPackTitle(pack.title)}
+                                </span>
+                              </div>
+                              <p className="mt-0.5 truncate text-xs font-medium text-[#5F6A7B]">
+                                {FRIENDLY_PHASE_LABEL[pack.phase]} · {pack.subject}{' '}
+                                · {pack.itemCount} soal
+                                {isRecent && !isPinned ? ' · Terakhir dipakai' : ''}
+                              </p>
+                              {pack.voiceLabel && (
+                                <p className="mt-0.5 flex min-w-0 items-center gap-1 text-[11px] font-semibold text-[#1B4FD8]">
+                                  <Mic
+                                    className="h-3 w-3 shrink-0"
+                                    aria-hidden="true"
+                                  />
+                                  <span className="truncate">
+                                    {pack.voiceLabel}
+                                  </span>
+                                </p>
+                              )}
+                            </div>
+
+                            {selected && (
+                              <span
+                                aria-hidden="true"
+                                className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#1B4FD8] text-white"
+                              >
+                                <Check className="h-3.5 w-3.5" />
+                              </span>
+                            )}
+                          </button>
+
+                          <button
+                            type="button"
+                            data-testid={`ifp-pin-pack-${pack.id}`}
+                            aria-pressed={isPinned}
+                            aria-label={
+                              isPinned
+                                ? `Lepas sematan ${cleanPackTitle(pack.title)}`
+                                : `Sematkan ${cleanPackTitle(pack.title)}`
+                            }
+                            title={
+                              isPinned
+                                ? 'Lepas sematan favorit'
+                                : 'Sematkan ke atas'
+                            }
+                            onClick={() => handleTogglePin(pack.id)}
+                            className={`inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border transition-colors ${
+                              isPinned
+                                ? 'border-[#F59E0B] bg-[#FFFBEB] text-[#B45309]'
+                                : 'border-[#DFDCD4] bg-white text-[#5F6A7B] hover:bg-[#EFECE6]'
+                            }`}
+                          >
+                            <Star
+                              className={`h-3.5 w-3.5 ${isPinned ? 'fill-current' : ''}`}
+                              aria-hidden="true"
+                            />
+                          </button>
+                        </div>
+                      );
+                    })}
+
+                    {paginatedMinePacks.hasMore && (
+                      <button
+                        type="button"
+                        data-testid="ifp-mine-load-more-btn"
+                        onClick={() =>
+                          setMineVisibleCount(
+                            paginatedMinePacks.nextVisibleCount,
+                          )
+                        }
+                        className="sdp-pressable mt-1 min-h-[42px] w-full rounded-xl border border-[#DFDCD4] bg-[#F9F8F5] px-3 text-xs font-bold text-[#151B26] hover:bg-[#EFECE6]"
+                      >
+                        Muat Lebih Banyak (+
+                        {Math.min(
+                          IFP_HUB_PAGE_SIZE,
+                          paginatedMinePacks.remainingCount,
+                        )}{' '}
+                        · tersisa {paginatedMinePacks.remainingCount})
                       </button>
-                    );
-                  })
+                    )}
+                  </>
                 )}
               </div>
             ) : (
               <div
-                className="mt-3 flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto pr-0.5"
+                className="mt-3 flex max-h-[340px] flex-col gap-2 overflow-y-auto pr-0.5 md:max-h-none md:min-h-0 md:flex-1"
                 data-testid="ifp-library-list"
               >
                 {!isOnline && (
@@ -605,7 +884,7 @@ export const IFPGameHub: React.FC<IFPGameHubProps> = ({
                   );
                 })}
 
-                {downloadableLibraryEntries.map((entry) => (
+                {paginatedDownloadableEntries.visibleItems.map((entry) => (
                   <div
                     key={entry.id}
                     data-testid={`ifp-online-library-${entry.id}`}
@@ -643,6 +922,26 @@ export const IFPGameHub: React.FC<IFPGameHubProps> = ({
                   </div>
                 ))}
 
+                {paginatedDownloadableEntries.hasMore && (
+                  <button
+                    type="button"
+                    data-testid="ifp-library-load-more-btn"
+                    onClick={() =>
+                      setLibraryVisibleCount(
+                        paginatedDownloadableEntries.nextVisibleCount,
+                      )
+                    }
+                    className="sdp-pressable mt-1 min-h-[42px] w-full rounded-xl border border-[#DFDCD4] bg-[#F9F8F5] px-3 text-xs font-bold text-[#151B26] hover:bg-[#EFECE6]"
+                  >
+                    Muat Lebih Banyak (+
+                    {Math.min(
+                      IFP_HUB_PAGE_SIZE,
+                      paginatedDownloadableEntries.remainingCount,
+                    )}{' '}
+                    · tersisa {paginatedDownloadableEntries.remainingCount})
+                  </button>
+                )}
+
                 {cachedLibraryPacks.length === 0 &&
                   downloadableLibraryEntries.length === 0 && (
                     <p className="rounded-xl border border-dashed border-[#DFDCD4] p-4 text-center text-xs font-semibold text-[#5F6A7B]">
@@ -658,7 +957,7 @@ export const IFPGameHub: React.FC<IFPGameHubProps> = ({
           {/* STEP 2 (Right): Pilih Permainan & Mulai Main */}
           <section
             aria-label="Langkah 2: Pilih Permainan"
-            className="flex min-h-0 flex-col rounded-2xl border border-[#DFDCD4] bg-white p-3.5 sm:p-4 md:col-span-7"
+            className="flex shrink-0 flex-col rounded-2xl border border-[#DFDCD4] bg-white p-3.5 sm:p-4 md:col-span-7 md:min-h-0 md:shrink"
           >
             <div className="shrink-0 border-b border-[#EFECE6] pb-3">
               <div className="flex items-center gap-2.5">
@@ -857,7 +1156,14 @@ export const IFPGameHub: React.FC<IFPGameHubProps> = ({
                               type="button"
                               data-testid={`launch-plugin-${plugin.id}`}
                               disabled={!canLaunchNow}
-                              onClick={() => onLaunchPlugin(plugin)}
+                              onClick={() => {
+                                if (activePack) {
+                                  setDiscoveryPrefs(
+                                    recordPackUsed(activePack.id),
+                                  );
+                                }
+                                onLaunchPlugin(plugin);
+                              }}
                               className={`sdp-pressable inline-flex items-center justify-center gap-2 rounded-xl px-6 text-sm font-extrabold transition-colors whitespace-nowrap sm:text-base ${
                                 childTouchZone ? 'min-h-[64px]' : 'min-h-[52px]'
                               } ${
