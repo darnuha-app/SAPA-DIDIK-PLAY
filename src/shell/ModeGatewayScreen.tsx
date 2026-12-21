@@ -1,22 +1,26 @@
 import React, {useMemo, useState} from 'react';
 import {
-  ChevronRight,
+  ArrowRight,
+  Compass,
   ExternalLink,
   Gamepad2,
   KeyRound,
+  Link2,
   Lock,
   LogIn,
   Megaphone,
+  Monitor,
   QrCode,
   RotateCcw,
+  Search,
   UserCircle2,
+  Users,
   X,
 } from 'lucide-react';
 import type {UserRole} from '../core/auth/licenseGrace';
 import {canAccessTeacherWorkspace} from '../core/auth/roleLogic';
 import {
   DEFAULT_HOME_POPULAR_LIMIT,
-  filterAndSortHomeGames,
   GAME_CATALOG_FILTER_LABELS,
   GAME_CATALOG_SORT_FILTERS,
   type GameCatalogSortFilter,
@@ -36,6 +40,12 @@ import {gamePluginRegistry} from '../core/registry/pluginRegistry';
 import type {GamePluginDefinition} from '../core/registry/types';
 import type {LocalTeacherProfile} from '../core/storage/schema';
 import {resolveLocalSvgAsset} from '../design/localShapes';
+import {GameCardBannerSvg} from './GameCardBannerSvg';
+import {
+  filterHomeGamesWithSearch,
+  getGameCategoryMeta,
+  type HomeGameCategoryMeta,
+} from './homeCatalogHelpers';
 
 export type HomeFeatureIntent =
   | 'ruang_guru'
@@ -76,13 +86,25 @@ function formatEducationLevelsSummary(levels: readonly EducationLevel[]): string
   return levels.map((lvl) => EDUCATION_LEVEL_LABELS[lvl]).join(', ');
 }
 
+function renderCategoryIcon(kind: HomeGameCategoryMeta['iconKind']) {
+  if (kind === 'teams') {
+    return <Users className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />;
+  }
+  if (kind === 'link') {
+    return <Link2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />;
+  }
+  if (kind === 'compass') {
+    return <Compass className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />;
+  }
+  return <Monitor className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />;
+}
+
 /**
- * Halaman Utama "Game-First" Minimal (Tahap 3C):
- * - Header bersih dengan brand dan tombol Masuk / Daftar (atau Ruang Guru / Profil Saya setelah masuk).
- * - Secara default menampilkan 6 game terpopuler dinamis (berdasarkan statistik penggunaan).
- * - Filter ganda yang dapat dikombinasikan: Urutan/Lisensi (Terpopuler, Terbaru, Gratis, Plus, Pro, Platinum, Semua Game)
- *   + Jenjang Pendidikan (Semua, PAUD, SD, SMP, SMA).
- * - Kartu game minimal: Ikon Game + Nama Singkat + Deskripsi Singkat (seluruhnya dapat diedit dari Root Admin).
+ * Halaman Utama "Game-First" (Kombinasi Bersih):
+ * - Header bersih dengan identitas brand + subtitle, kolom pencarian cepat, dan tombol Masuk / Ruang Guru.
+ * - Filter ganda yang dapat dikombinasikan: Urutan/Lisensi + Jenjang Pendidikan (PAUD–SMA).
+ * - Kartu game 16:9 dengan ilustrasi vektor offline default (menghormati override Admin bila diubah),
+ *   tag kategori singkat, deskripsi ringkas, dan CTA "Main Sekarang ->".
  */
 export const ModeGatewayScreen: React.FC<ModeGatewayScreenProps> = ({
   remoteConfig,
@@ -100,6 +122,7 @@ export const ModeGatewayScreen: React.FC<ModeGatewayScreenProps> = ({
   const [failedCardIcons, setFailedCardIcons] = useState<
     Record<string, boolean>
   >({});
+  const [searchQuery, setSearchQuery] = useState('');
   const [sortFilter, setSortFilter] =
     useState<GameCatalogSortFilter>('popular');
   const [educationLevelFilter, setEducationLevelFilter] = useState<
@@ -133,13 +156,14 @@ export const ModeGatewayScreen: React.FC<ModeGatewayScreenProps> = ({
 
   const filterResult = useMemo(
     () =>
-      filterAndSortHomeGames({
+      filterHomeGamesWithSearch({
         items: resolvedCatalogItems,
         filter: sortFilter,
         educationLevel: educationLevelFilter,
         playStats,
         showAll: showAllPopular,
         popularLimit: DEFAULT_HOME_POPULAR_LIMIT,
+        searchQuery,
       }),
     [
       resolvedCatalogItems,
@@ -147,6 +171,7 @@ export const ModeGatewayScreen: React.FC<ModeGatewayScreenProps> = ({
       educationLevelFilter,
       playStats,
       showAllPopular,
+      searchQuery,
     ],
   );
 
@@ -175,6 +200,7 @@ export const ModeGatewayScreen: React.FC<ModeGatewayScreenProps> = ({
   };
 
   const handleResetFilters = () => {
+    setSearchQuery('');
     setSortFilter('all');
     setEducationLevelFilter('all');
     setShowAllPopular(true);
@@ -182,9 +208,11 @@ export const ModeGatewayScreen: React.FC<ModeGatewayScreenProps> = ({
 
   const showLoginButton = !isAuthenticated;
   const isTeacherRole = canAccessTeacherWorkspace(userRole);
+  const trimmedSearch = searchQuery.trim();
 
-  const sectionSubtitle =
-    sortFilter === 'popular' && !showAllPopular
+  const sectionSubtitle = trimmedSearch
+    ? `${filterResult.visibleGames.length} hasil pencarian`
+    : sortFilter === 'popular' && !showAllPopular
       ? `${filterResult.visibleGames.length} permainan terpopuler`
       : `${filterResult.visibleGames.length} permainan tersedia`;
 
@@ -193,12 +221,12 @@ export const ModeGatewayScreen: React.FC<ModeGatewayScreenProps> = ({
       data-testid="mode-gateway"
       className="flex min-h-dvh flex-col bg-[#F7F6F2] text-[#151B26]"
     >
-      {/* Clean Single-Row Top Bar */}
+      {/* Clean Header: Brand + Search + Single Primary Auth/Workspace Action */}
       <header className="sticky top-0 z-20 border-b border-[#E6E3DB] bg-white/95 backdrop-blur-sm">
-        <div className="mx-auto flex w-full max-w-6xl items-center justify-between gap-4 px-4 py-3 sm:px-6">
-          {/* Zone 1: Clean Brand Wordmark */}
-          <div className="flex min-w-0 items-center gap-2.5">
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-[#DFDCD4] bg-[#F9F8F5] text-lg">
+        <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:flex-nowrap sm:gap-5 sm:px-6">
+          {/* Zone 1: Brand Wordmark + Short Classroom Subtitle */}
+          <div className="order-1 flex min-w-0 items-center gap-2.5">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-[#DFDCD4] bg-[#F9F8F5] text-lg">
               {remoteConfig.logoType === 'url' &&
               remoteConfig.logoValue &&
               !logoImgFailed ? (
@@ -219,16 +247,51 @@ export const ModeGatewayScreen: React.FC<ModeGatewayScreenProps> = ({
                 <span aria-hidden="true">{remoteConfig.logoValue || '🎓'}</span>
               )}
             </div>
-            <span
-              data-testid="gateway-brand-wordmark"
-              className="truncate font-display text-lg font-extrabold tracking-tight text-[#151B26] whitespace-nowrap"
-            >
-              {remoteConfig.appName}
-            </span>
+            <div className="min-w-0">
+              <span
+                data-testid="gateway-brand-wordmark"
+                className="block truncate font-display text-base font-extrabold leading-tight tracking-tight text-[#151B26] whitespace-nowrap sm:text-lg"
+              >
+                {remoteConfig.appName}
+              </span>
+              <span className="block truncate text-[11px] font-medium text-[#5F6A7B]">
+                Permainan Kelas Interaktif
+              </span>
+            </div>
           </div>
 
-          {/* Zone 2: Single Primary Auth / Workspace Action */}
-          <div className="flex shrink-0 items-center">
+          {/* Zone 2: Clean Header Search Input */}
+          <div className="order-3 w-full sm:order-2 sm:max-w-sm sm:flex-1 md:max-w-md">
+            <div className="relative flex items-center">
+              <Search
+                className="pointer-events-none absolute left-3 h-4 w-4 text-[#6B7280]"
+                aria-hidden="true"
+              />
+              <input
+                type="search"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Cari game..."
+                aria-label="Cari permainan"
+                data-testid="home-search-input"
+                className="h-10 w-full rounded-xl border border-[#DFDCD4] bg-[#F9F8F5] pl-9 pr-9 text-sm font-medium text-[#151B26] placeholder:text-[#6B7280] focus:border-[#1B4FD8] focus:bg-white focus:outline-none"
+              />
+              {searchQuery.length > 0 && (
+                <button
+                  type="button"
+                  data-testid="home-search-clear"
+                  aria-label="Hapus pencarian"
+                  onClick={() => setSearchQuery('')}
+                  className="absolute right-2 flex h-7 w-7 items-center justify-center rounded-lg text-[#5F6A7B] hover:bg-[#EFECE6] hover:text-[#151B26]"
+                >
+                  <X className="h-3.5 w-3.5" aria-hidden="true" />
+                </button>
+              )}
+            </div>
+          </div>
+
+          {/* Zone 3: Single Primary Auth / Workspace Action */}
+          <div className="order-2 flex shrink-0 items-center sm:order-3">
             <button
               type="button"
               data-testid="gateway-enter-teacher-btn"
@@ -241,7 +304,7 @@ export const ModeGatewayScreen: React.FC<ModeGatewayScreenProps> = ({
                       : 'login',
                 )
               }
-              className={`sdp-pressable inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl px-4 text-xs font-extrabold transition-colors whitespace-nowrap shrink-0 sm:min-h-[42px] sm:text-sm ${
+              className={`sdp-pressable inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl px-3.5 text-xs font-extrabold transition-colors whitespace-nowrap shrink-0 sm:min-h-[42px] sm:px-4 sm:text-sm ${
                 showLoginButton
                   ? 'bg-[#151B26] text-white hover:bg-[#1E293B]'
                   : 'border border-[#C7D7FE] bg-[#EEF3FF] text-[#1B4FD8] hover:bg-[#E0E9FF]'
@@ -393,7 +456,7 @@ export const ModeGatewayScreen: React.FC<ModeGatewayScreenProps> = ({
             </div>
           </div>
 
-          {/* Minimal Game Cards Grid */}
+          {/* Game Cards Grid with 16:9 Vector Banners */}
           {filterResult.visibleGames.length === 0 ? (
             <div
               data-testid="home-empty-state"
@@ -403,12 +466,16 @@ export const ModeGatewayScreen: React.FC<ModeGatewayScreenProps> = ({
                 <Gamepad2 className="h-6 w-6" aria-hidden="true" />
               </div>
               <p className="mt-3 font-display text-base font-extrabold text-[#151B26]">
-                Belum ada permainan untuk filter ini
+                {trimmedSearch
+                  ? `Tidak ada game yang cocok dengan "${trimmedSearch}"`
+                  : 'Belum ada permainan untuk filter ini'}
               </p>
               <p className="mx-auto mt-1 max-w-md text-xs leading-relaxed text-[#5F6A7B] sm:text-sm">
-                {educationLevelFilter !== 'all'
-                  ? `Belum ada permainan ${EDUCATION_LEVEL_LABELS[educationLevelFilter]} pada kategori ${GAME_CATALOG_FILTER_LABELS[sortFilter]}.`
-                  : `Belum ada permainan pada kategori ${GAME_CATALOG_FILTER_LABELS[sortFilter]}.`}
+                {trimmedSearch
+                  ? 'Coba kata kunci lain atau tampilkan semua permainan yang tersedia.'
+                  : educationLevelFilter !== 'all'
+                    ? `Belum ada permainan ${EDUCATION_LEVEL_LABELS[educationLevelFilter]} pada kategori ${GAME_CATALOG_FILTER_LABELS[sortFilter]}.`
+                    : `Belum ada permainan pada kategori ${GAME_CATALOG_FILTER_LABELS[sortFilter]}.`}
               </p>
               <button
                 type="button"
@@ -433,6 +500,11 @@ export const ModeGatewayScreen: React.FC<ModeGatewayScreenProps> = ({
                     : null;
                 const isComingSoon = resolved.status === 'coming_soon';
                 const iconUrlFailed = Boolean(failedCardIcons[plugin.id]);
+                const categoryMeta = getGameCategoryMeta(plugin);
+                const hasCustomUrlBanner =
+                  resolved.iconType === 'url' &&
+                  Boolean(resolved.iconValue) &&
+                  !iconUrlFailed;
 
                 return (
                   <button
@@ -441,94 +513,118 @@ export const ModeGatewayScreen: React.FC<ModeGatewayScreenProps> = ({
                     disabled={isComingSoon}
                     data-testid={`home-game-card-${plugin.id}`}
                     onClick={() => handleCardPlayClick(resolved)}
-                    className={`group sdp-pressable flex flex-col rounded-2xl border bg-white p-5 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1B4FD8] ${
+                    className={`group sdp-pressable flex flex-col rounded-2xl border bg-white p-3.5 text-left transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1B4FD8] sm:p-4 ${
                       isComingSoon
                         ? 'cursor-not-allowed border-[#E6E3DB] opacity-70'
-                        : 'border-[#DFDCD4] hover:border-[#B8C4DA]'
+                        : 'border-[#DFDCD4] hover:-translate-y-0.5 hover:border-[#B8C4DA] hover:shadow-sm'
                     }`}
                   >
-                    {/* Top Row: Game Icon + Quiet Launch/Lock Affordance */}
-                    <div className="flex w-full items-start justify-between gap-3">
-                      <div className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-[#F7F6F2] text-3xl">
-                        {resolved.iconType === 'url' &&
-                        resolved.iconValue &&
-                        !iconUrlFailed ? (
-                          <img
-                            src={resolved.iconValue}
-                            alt={resolved.title}
-                            referrerPolicy="no-referrer"
-                            onError={() =>
-                              setFailedCardIcons((prev) => ({
-                                ...prev,
-                                [plugin.id]: true,
-                              }))
-                            }
-                            className="h-full w-full object-cover"
-                          />
-                        ) : svgIcon ? (
+                    {/* Top 2:1 (16:8) Crisp Illustration Banner (respects Admin custom URL/SVG overrides) */}
+                    <div className="relative aspect-[2/1] w-full overflow-hidden rounded-xl border border-[#EFECE6] bg-[#F7F6F2]">
+                      {hasCustomUrlBanner ? (
+                        <img
+                          src={resolved.iconValue}
+                          alt={resolved.title}
+                          referrerPolicy="no-referrer"
+                          onError={() =>
+                            setFailedCardIcons((prev) => ({
+                              ...prev,
+                              [plugin.id]: true,
+                            }))
+                          }
+                          className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.02]"
+                        />
+                      ) : svgIcon ? (
+                        <div className="flex h-full w-full items-center justify-center bg-[#F4F7FC]">
                           <img
                             src={svgIcon.svgPath}
                             alt={resolved.title}
-                            className="h-9 w-9 object-contain"
+                            className="h-20 w-20 object-contain"
                           />
-                        ) : (
-                          <span aria-hidden="true">
-                            {resolved.iconValue || '🎮'}
-                          </span>
+                        </div>
+                      ) : (
+                        <GameCardBannerSvg
+                          pluginId={plugin.id}
+                          category={plugin.category}
+                          fallbackEmoji={resolved.iconValue || '🎮'}
+                        />
+                      )}
+                    </div>
+
+                    {/* Core Content: Single Category Tag + Title + Short Description */}
+                    <div className="flex flex-1 flex-col px-1 pt-3.5">
+                      <div>
+                        <span
+                          className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-[11px] font-bold"
+                          style={{
+                            backgroundColor: categoryMeta.bgHex,
+                            color: categoryMeta.textHex,
+                          }}
+                        >
+                          {renderCategoryIcon(categoryMeta.iconKind)}
+                          <span>{categoryMeta.label}</span>
+                        </span>
+                      </div>
+
+                      <h2 className="mt-2 font-display text-lg font-extrabold leading-snug text-[#151B26] group-hover:text-[#1B4FD8]">
+                        {resolved.title}
+                      </h2>
+                      <p className="mt-1 line-clamp-2 text-sm leading-relaxed text-[#5F6A7B]">
+                        {resolved.description}
+                      </p>
+                    </div>
+
+                    {/* Bottom Metadata + Clear Play CTA */}
+                    <div className="mt-4 flex w-full items-center justify-between gap-2 border-t border-[#EFECE6] px-1 pt-3">
+                      <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs font-medium text-[#5F6A7B]">
+                        <span className="truncate">
+                          {formatEducationLevelsSummary(
+                            resolved.educationLevels,
+                          )}
+                        </span>
+                        <span aria-hidden="true">·</span>
+                        <span
+                          className={
+                            resolved.minTier === 'free'
+                              ? 'font-semibold text-[#0F766E]'
+                              : 'font-semibold text-[#1B4FD8]'
+                          }
+                        >
+                          {SHORT_TIER_NAME[resolved.minTier]}
+                        </span>
+                        {resolved.isNew && (
+                          <>
+                            <span aria-hidden="true">·</span>
+                            <span className="font-bold text-[#0F766E]">
+                              Baru
+                            </span>
+                          </>
                         )}
                       </div>
 
                       {resolved.isTierLocked ? (
                         <span
                           data-testid={`home-locked-plugin-${plugin.id}`}
-                          className="inline-flex items-center gap-1 pt-1 text-xs font-bold text-[#B45309]"
+                          className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-[#FEF7E6] px-2.5 py-1.5 text-xs font-bold text-[#B45309] whitespace-nowrap"
                         >
                           <Lock className="h-3.5 w-3.5" aria-hidden="true" />
                           <span>{SHORT_TIER_NAME[resolved.minTier]}</span>
                         </span>
                       ) : isComingSoon ? (
-                        <span className="pt-1 text-xs font-semibold text-[#5F6A7B]">
+                        <span className="shrink-0 text-xs font-semibold text-[#5F6A7B] whitespace-nowrap">
                           Segera Hadir
                         </span>
                       ) : (
-                        <ChevronRight
+                        <span
                           data-testid={`home-play-plugin-${plugin.id}`}
-                          className="mt-1 h-5 w-5 shrink-0 text-[#9CA3AF] transition-transform group-hover:translate-x-0.5 group-hover:text-[#1B4FD8]"
-                          aria-hidden="true"
-                        />
-                      )}
-                    </div>
-
-                    {/* Minimal Core Content: Short Name + Short Description */}
-                    <div className="mt-4 flex-1">
-                      <h2 className="font-display text-lg font-extrabold leading-snug text-[#151B26] group-hover:text-[#1B4FD8]">
-                        {resolved.title}
-                      </h2>
-                      <p className="mt-1.5 line-clamp-2 text-sm leading-relaxed text-[#5F6A7B]">
-                        {resolved.description}
-                      </p>
-                    </div>
-
-                    {/* Quiet Unboxed Metadata Line (Zero Pill Discipline) */}
-                    <div className="mt-4 flex w-full flex-wrap items-center gap-x-2 gap-y-1 border-t border-[#EFECE6] pt-3 text-xs font-medium text-[#5F6A7B]">
-                      <span>
-                        {formatEducationLevelsSummary(resolved.educationLevels)}
-                      </span>
-                      <span aria-hidden="true">·</span>
-                      <span
-                        className={
-                          resolved.minTier === 'free'
-                            ? 'font-semibold text-[#0F766E]'
-                            : 'font-semibold text-[#1B4FD8]'
-                        }
-                      >
-                        {SHORT_TIER_NAME[resolved.minTier]}
-                      </span>
-                      {resolved.isNew && (
-                        <>
-                          <span aria-hidden="true">·</span>
-                          <span className="font-bold text-[#0F766E]">Baru</span>
-                        </>
+                          className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-[#DFDCD4] bg-[#F9F8F5] px-3 py-1.5 text-xs font-extrabold text-[#151B26] transition-colors group-hover:border-[#1B4FD8] group-hover:bg-[#1B4FD8] group-hover:text-white whitespace-nowrap"
+                        >
+                          <span>Main Sekarang</span>
+                          <ArrowRight
+                            className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5"
+                            aria-hidden="true"
+                          />
+                        </span>
                       )}
                     </div>
                   </button>
