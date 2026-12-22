@@ -35,6 +35,7 @@ import {
   createEmptyUniversalItem,
   defaultKelasForPhase,
   inferLevelFromPhase,
+  isMultiSelectMcq,
   validateUniversalItem,
   VISUAL_TYPES,
   type AudioType,
@@ -443,9 +444,22 @@ export const QuestionPackEditorModal: React.FC<
                     className="space-y-3 rounded-2xl border border-[#CBD5E1] bg-white p-4"
                   >
                     <div className="flex items-center justify-between gap-2 border-b border-[#E2E8F0] pb-2.5">
-                      <p className="text-xs font-extrabold text-[#1D4ED8]">
-                        Soal No. {idx + 1} · {QUESTION_TYPE_LABELS[item.tipe]}
-                      </p>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <p className="text-xs font-extrabold text-[#1D4ED8]">
+                          Soal No. {idx + 1} · {QUESTION_TYPE_LABELS[item.tipe]}
+                        </p>
+                        {item.tipe === 'pilihan_ganda' &&
+                          (Array.isArray(item.kunci_ganda) ||
+                            isMultiSelectMcq(item)) && (
+                            <span
+                              data-testid={`editor-pg-kompleks-badge-${idx}`}
+                              className="rounded-md border border-[#C7D7FE] bg-[#EEF3FF] px-2 py-0.5 text-[11px] font-extrabold text-[#1B4FD8]"
+                            >
+                              PG Kompleks (Multi-Centang ·{' '}
+                              {item.kunci_ganda?.length ?? 0} kunci)
+                            </span>
+                          )}
+                      </div>
                       {!isBundledReadOnly && items.length > 1 && (
                         <button
                           type="button"
@@ -509,107 +523,233 @@ export const QuestionPackEditorModal: React.FC<
                     </div>
 
                     {/* Type-Specific Fields */}
-                    {item.tipe === 'pilihan_ganda' && (
-                      <div className="space-y-2 rounded-xl bg-[#F8FAFC] p-3">
-                        <div className="flex items-center justify-between">
-                          <span className="text-xs font-bold text-[#334155]">
-                            Opsi Jawaban (Pilih 1 sebagai Kunci)
-                          </span>
-                          {!isBundledReadOnly && (
-                            <button
-                              type="button"
-                              onClick={() =>
-                                updateItem(idx, (prev) =>
-                                  prev.tipe === 'pilihan_ganda'
-                                    ? {
-                                        ...prev,
-                                        opsi: [
-                                          ...prev.opsi,
-                                          `Pilihan ${prev.opsi.length + 1}`,
-                                        ],
-                                      }
-                                    : prev,
-                                )
-                              }
-                              className="text-xs font-bold text-[#1D4ED8] hover:underline"
-                            >
-                              + Tambah Opsi
-                            </button>
-                          )}
-                        </div>
-                        {item.opsi.map((opt, optIdx) => {
-                          const isKey = item.kunci === opt;
-                          return (
-                            <div
-                              key={optIdx}
-                              className="flex items-center gap-2"
-                            >
-                              <input
-                                type="radio"
-                                name={`kunci-${item.id}`}
-                                disabled={isBundledReadOnly}
-                                checked={isKey}
-                                onChange={() =>
-                                  updateItem(idx, (prev) =>
-                                    prev.tipe === 'pilihan_ganda'
-                                      ? {...prev, kunci: opt}
-                                      : prev,
-                                  )
-                                }
-                                aria-label={`Jadikan opsi ${optIdx + 1} kunci jawaban`}
-                                className="h-5 w-5 accent-[#1D4ED8]"
-                              />
-                              <input
-                                type="text"
-                                disabled={isBundledReadOnly}
-                                value={opt}
-                                onChange={(e) => {
-                                  const nextVal = e.target.value;
-                                  updateItem(idx, (prev) => {
-                                    if (prev.tipe !== 'pilihan_ganda') return prev;
-                                    const nextOpsi = prev.opsi.map((o, i) =>
-                                      i === optIdx ? nextVal : o,
-                                    );
-                                    const nextKunci =
-                                      prev.kunci === opt ? nextVal : prev.kunci;
-                                    return {
-                                      ...prev,
-                                      opsi: nextOpsi,
-                                      kunci: nextKunci,
-                                    };
-                                  });
-                                }}
-                                className="min-h-[40px] flex-1 rounded-lg border border-[#CBD5E1] bg-white px-2.5 text-sm text-[#0B1324] disabled:bg-[#F1F5F9]"
-                              />
-                              {!isBundledReadOnly && item.opsi.length > 2 && (
+                    {item.tipe === 'pilihan_ganda' && (() => {
+                      const isComplexMode = Array.isArray(item.kunci_ganda);
+                      const multiKeys = item.kunci_ganda ?? [];
+                      return (
+                        <div className="space-y-2.5 rounded-xl bg-[#F8FAFC] p-3">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <span className="text-xs font-bold text-[#334155]">
+                              {isComplexMode
+                                ? 'Opsi Jawaban (Centang minimal 2 Kunci — tidak boleh semua opsi)'
+                                : 'Opsi Jawaban (Pilih 1 sebagai Kunci)'}
+                            </span>
+                            <div className="flex flex-wrap items-center gap-2">
+                              {!isBundledReadOnly && (
                                 <button
                                   type="button"
+                                  data-testid={`editor-toggle-multi-key-${idx}`}
                                   onClick={() =>
                                     updateItem(idx, (prev) => {
                                       if (prev.tipe !== 'pilihan_ganda')
                                         return prev;
-                                      const nextOpsi = prev.opsi.filter(
-                                        (_, i) => i !== optIdx,
+                                      if (Array.isArray(prev.kunci_ganda)) {
+                                        const fallbackKey =
+                                          prev.kunci_ganda[0] &&
+                                          prev.opsi.includes(prev.kunci_ganda[0])
+                                            ? prev.kunci_ganda[0]
+                                            : prev.opsi.includes(prev.kunci)
+                                              ? prev.kunci
+                                              : prev.opsi[0] ?? '';
+                                        const nextItem = {
+                                          ...prev,
+                                          kunci: fallbackKey,
+                                        };
+                                        delete nextItem.kunci_ganda;
+                                        return nextItem;
+                                      }
+                                      const ensureOpsi =
+                                        prev.opsi.length >= 3
+                                          ? prev.opsi
+                                          : [
+                                              ...prev.opsi,
+                                              `Pilihan ${prev.opsi.length + 1}`,
+                                            ];
+                                      const firstKey = ensureOpsi.includes(
+                                        prev.kunci,
+                                      )
+                                        ? prev.kunci
+                                        : ensureOpsi[0] ?? '';
+                                      const secondKey =
+                                        ensureOpsi.find((o) => o !== firstKey) ??
+                                        ensureOpsi[1] ??
+                                        '';
+                                      const seedMulti = [firstKey, secondKey].filter(
+                                        Boolean,
                                       );
                                       return {
                                         ...prev,
-                                        opsi: nextOpsi,
-                                        kunci: nextOpsi.includes(prev.kunci)
-                                          ? prev.kunci
-                                          : nextOpsi[0] ?? '',
+                                        opsi: ensureOpsi,
+                                        kunci: seedMulti[0] ?? firstKey,
+                                        kunci_ganda: seedMulti,
                                       };
                                     })
                                   }
-                                  className="px-2 text-xs font-bold text-[#B91C1C]"
+                                  className={`rounded-lg border px-2.5 py-1 text-[11px] font-extrabold transition-colors ${
+                                    isComplexMode
+                                      ? 'border-[#1B4FD8] bg-[#EEF3FF] text-[#1B4FD8]'
+                                      : 'border-[#CBD5E1] bg-white text-[#475569] hover:bg-[#F1F5F9]'
+                                  }`}
                                 >
-                                  ×
+                                  {isComplexMode
+                                    ? 'Mode: PG Kompleks (Multi-Centang)'
+                                    : 'Ubah ke PG Kompleks'}
+                                </button>
+                              )}
+                              {!isBundledReadOnly && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    updateItem(idx, (prev) =>
+                                      prev.tipe === 'pilihan_ganda'
+                                        ? {
+                                            ...prev,
+                                            opsi: [
+                                              ...prev.opsi,
+                                              `Pilihan ${prev.opsi.length + 1}`,
+                                            ],
+                                          }
+                                        : prev,
+                                    )
+                                  }
+                                  className="text-xs font-bold text-[#1D4ED8] hover:underline"
+                                >
+                                  + Tambah Opsi
                                 </button>
                               )}
                             </div>
-                          );
-                        })}
-                      </div>
-                    )}
+                          </div>
+                          {item.opsi.map((opt, optIdx) => {
+                            const isKey = isComplexMode
+                              ? multiKeys.includes(opt)
+                              : item.kunci === opt;
+                            return (
+                              <div
+                                key={optIdx}
+                                className="flex items-center gap-2"
+                              >
+                                {isComplexMode ? (
+                                  <input
+                                    type="checkbox"
+                                    disabled={isBundledReadOnly}
+                                    checked={isKey}
+                                    onChange={() =>
+                                      updateItem(idx, (prev) => {
+                                        if (prev.tipe !== 'pilihan_ganda')
+                                          return prev;
+                                        const cur = prev.kunci_ganda ?? [];
+                                        const exists = cur.includes(opt);
+                                        const nextMulti = exists
+                                          ? cur.filter((k) => k !== opt)
+                                          : [...cur, opt];
+                                        return {
+                                          ...prev,
+                                          kunci_ganda: nextMulti,
+                                          kunci:
+                                            nextMulti[0] ??
+                                            prev.opsi[0] ??
+                                            prev.kunci,
+                                        };
+                                      })
+                                    }
+                                    aria-label={`Centang opsi ${optIdx + 1} sebagai salah satu kunci jawaban`}
+                                    className="h-5 w-5 accent-[#1D4ED8]"
+                                  />
+                                ) : (
+                                  <input
+                                    type="radio"
+                                    name={`kunci-${item.id}`}
+                                    disabled={isBundledReadOnly}
+                                    checked={isKey}
+                                    onChange={() =>
+                                      updateItem(idx, (prev) =>
+                                        prev.tipe === 'pilihan_ganda'
+                                          ? {...prev, kunci: opt}
+                                          : prev,
+                                      )
+                                    }
+                                    aria-label={`Jadikan opsi ${optIdx + 1} kunci jawaban`}
+                                    className="h-5 w-5 accent-[#1D4ED8]"
+                                  />
+                                )}
+                                <input
+                                  type="text"
+                                  disabled={isBundledReadOnly}
+                                  value={opt}
+                                  onChange={(e) => {
+                                    const nextVal = e.target.value;
+                                    updateItem(idx, (prev) => {
+                                      if (prev.tipe !== 'pilihan_ganda')
+                                        return prev;
+                                      const nextOpsi = prev.opsi.map((o, i) =>
+                                        i === optIdx ? nextVal : o,
+                                      );
+                                      const nextKunciGanda = Array.isArray(
+                                        prev.kunci_ganda,
+                                      )
+                                        ? prev.kunci_ganda.map((k) =>
+                                            k === opt ? nextVal : k,
+                                          )
+                                        : undefined;
+                                      const nextKunci =
+                                        prev.kunci === opt
+                                          ? nextVal
+                                          : nextKunciGanda?.[0] ?? prev.kunci;
+                                      return {
+                                        ...prev,
+                                        opsi: nextOpsi,
+                                        kunci: nextKunci,
+                                        ...(nextKunciGanda
+                                          ? {kunci_ganda: nextKunciGanda}
+                                          : {}),
+                                      };
+                                    });
+                                  }}
+                                  className="min-h-[40px] flex-1 rounded-lg border border-[#CBD5E1] bg-white px-2.5 text-sm text-[#0B1324] disabled:bg-[#F1F5F9]"
+                                />
+                                {!isBundledReadOnly &&
+                                  item.opsi.length > (isComplexMode ? 3 : 2) && (
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        updateItem(idx, (prev) => {
+                                          if (prev.tipe !== 'pilihan_ganda')
+                                            return prev;
+                                          const nextOpsi = prev.opsi.filter(
+                                            (_, i) => i !== optIdx,
+                                          );
+                                          const nextKunciGanda = Array.isArray(
+                                            prev.kunci_ganda,
+                                          )
+                                            ? prev.kunci_ganda.filter((k) =>
+                                                nextOpsi.includes(k),
+                                              )
+                                            : undefined;
+                                          return {
+                                            ...prev,
+                                            opsi: nextOpsi,
+                                            kunci: nextKunciGanda?.[0]
+                                              ? nextKunciGanda[0]
+                                              : nextOpsi.includes(prev.kunci)
+                                                ? prev.kunci
+                                                : nextOpsi[0] ?? '',
+                                            ...(nextKunciGanda
+                                              ? {kunci_ganda: nextKunciGanda}
+                                              : {}),
+                                          };
+                                        })
+                                      }
+                                      className="px-2 text-xs font-bold text-[#B91C1C]"
+                                    >
+                                      ×
+                                    </button>
+                                  )}
+                              </div>
+                            );
+                          })}
+                        </div>
+                      );
+                    })()}
 
                     {item.tipe === 'pair' && (
                       <div className="space-y-2 rounded-xl bg-[#F8FAFC] p-3">

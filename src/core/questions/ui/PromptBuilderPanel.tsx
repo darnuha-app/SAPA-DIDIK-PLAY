@@ -40,6 +40,8 @@ import {
   MAPEL_PRESETS,
   MAX_REFERENCE_CHARS,
   normalizePromptBuilderConfig,
+  PG_KOMPLEKS_PRESET_LABEL,
+  PG_KOMPLEKS_PRESET_VALUE,
   PROMPT_CONTRACT_VERSION,
   RUJUKAN_PRESETS,
   TOPIK_PRESETS,
@@ -264,6 +266,13 @@ export const PromptBuilderPanel: React.FC<PromptBuilderPanelProps> = ({
       patchConfig({
         tipeSoalPreset: CUSTOM_OPTION_VALUE,
         customSelectedTypes: currentSelected,
+      });
+      return;
+    }
+    if (value === PG_KOMPLEKS_PRESET_VALUE) {
+      patchConfig({
+        tipeSoalPreset: PG_KOMPLEKS_PRESET_VALUE,
+        tipeSoal: 'pilihan_ganda',
       });
       return;
     }
@@ -637,9 +646,11 @@ export const PromptBuilderPanel: React.FC<PromptBuilderPanelProps> = ({
                     </div>
                     <p className="mt-0.5 truncate text-xs text-[#5F6A7B]">
                       {tplJenjang} · {tplMapel} ·{' '}
-                      {tplTypes
-                        .map((t) => QUESTION_TYPE_LABELS[t])
-                        .join(' + ')}
+                      {tpl.config.tipeSoalPreset === PG_KOMPLEKS_PRESET_VALUE
+                        ? PG_KOMPLEKS_PRESET_LABEL
+                        : tplTypes
+                            .map((t) => QUESTION_TYPE_LABELS[t])
+                            .join(' + ')}
                     </p>
                   </div>
 
@@ -916,6 +927,9 @@ export const PromptBuilderPanel: React.FC<PromptBuilderPanelProps> = ({
                   {QUESTION_TYPE_LABELS[type]} ({type})
                 </option>
               ))}
+              <option value={PG_KOMPLEKS_PRESET_VALUE}>
+                {PG_KOMPLEKS_PRESET_LABEL} (pilihan_ganda + kunci_ganda)
+              </option>
               <option value={CUSTOM_OPTION_VALUE}>
                 Kustom (Campuran / Instruksi Khusus)...
               </option>

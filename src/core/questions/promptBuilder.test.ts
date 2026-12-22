@@ -21,7 +21,7 @@ import {
   validateUniversalItem,
 } from './universalSchema';
 
-test('Blok B System Contract locks pure JSON inside 1 markdown json block, Kontrak Soal v1.1, double-backslash LaTeX, and Fase A Emoji+TTS priority', () => {
+test('Blok B System Contract locks pure JSON inside 1 markdown json block, Kontrak Soal v1.2, double-backslash LaTeX, and Fase A Emoji+TTS priority', () => {
   const faseAConfig = {
     ...DEFAULT_PROMPT_CONFIG,
     fase: 'A' as const,
@@ -29,8 +29,8 @@ test('Blok B System Contract locks pure JSON inside 1 markdown json block, Kontr
   };
   const contract = buildLockedSystemContract(faseAConfig);
 
-  assert.equal(PROMPT_CONTRACT_VERSION, 'v1.1');
-  assert.match(contract, /KONTRAK SOAL v1\.1/);
+  assert.equal(PROMPT_CONTRACT_VERSION, 'v1.2');
+  assert.match(contract, /KONTRAK SOAL v1\.2/);
   assert.match(contract, /JSON murni/i);
   assert.match(contract, /1 blok kode markdown/i);
   assert.ok(contract.includes('```json'));
@@ -38,6 +38,7 @@ test('Blok B System Contract locks pure JSON inside 1 markdown json block, Kontr
   assert.match(contract, /"visual_type": "emoji"/);
   assert.match(contract, /"enable_tts": true/);
   assert.match(contract, /"kunci" WAJIB sama persis/);
+  assert.match(contract, /"kunci_ganda"/);
   assert.match(contract, /"difficulty"/);
   assert.match(contract, /"hint"/);
 });

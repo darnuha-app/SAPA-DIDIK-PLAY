@@ -32,6 +32,7 @@ interface MillionaireLobbyProps {
   onSelectPack?: (packId: string) => void;
   onCreateNewPack?: () => void;
   playableQuestionCount: number;
+  skippedMultiSelectCount?: number;
   loadingQuestions: boolean;
   config: MillionaireConfig;
   onChangeConfig: (next: MillionaireConfig) => void;
@@ -62,6 +63,7 @@ export const MillionaireLobby: React.FC<MillionaireLobbyProps> = ({
   onSelectPack,
   onCreateNewPack,
   playableQuestionCount,
+  skippedMultiSelectCount = 0,
   loadingQuestions,
   config,
   onChangeConfig,
@@ -124,11 +126,15 @@ export const MillionaireLobby: React.FC<MillionaireLobbyProps> = ({
             <AlertCircle className="h-9 w-9" aria-hidden="true" />
           </div>
           <h2 className="font-display mt-4 text-xl font-extrabold text-white sm:text-2xl">
-            Paket Soal Belum Siap untuk Pendakian
+            {skippedMultiSelectCount > 0
+              ? 'Paket Ini Khusus PG Kompleks (Multi-Centang)'
+              : 'Paket Soal Belum Siap untuk Pendakian'}
           </h2>
           <p className="mt-2 text-sm leading-relaxed text-[#CBD5E1]">
             {activePack
-              ? `Paket "${cleanPackTitle(activePack.title)}" belum memiliki soal Pilihan Ganda atau Benar/Salah. Pilih paket lain di bawah untuk memulai Puncak Juara Ilmu.`
+              ? skippedMultiSelectCount > 0
+                ? `Paket "${cleanPackTitle(activePack.title)}" berisi ${skippedMultiSelectCount} soal Pilihan Ganda Kompleks (multi-centang) yang disiapkan untuk game simulasi TKA / multi-centang. Puncak Juara Ilmu hanya memainkan Pilihan Ganda tunggal atau Benar/Salah. Pilih paket lain di bawah untuk memulai pendakian.`
+                : `Paket "${cleanPackTitle(activePack.title)}" belum memiliki soal Pilihan Ganda atau Benar/Salah. Pilih paket lain di bawah untuk memulai Puncak Juara Ilmu.`
               : 'Belum ada paket soal aktif yang dipilih. Pilih paket berisi soal Pilihan Ganda atau Benar/Salah di bawah.'}
           </p>
 
@@ -246,7 +252,7 @@ export const MillionaireLobby: React.FC<MillionaireLobbyProps> = ({
                   Paket Soal Aktif (
                   {loadingQuestions
                     ? 'memuat...'
-                    : `${playableQuestionCount} soal PG/Benar-Salah siap`}
+                    : `${playableQuestionCount} soal PG/Benar-Salah siap${skippedMultiSelectCount > 0 ? ` · ${skippedMultiSelectCount} PG Kompleks dilewati` : ''}`}
                   )
                 </span>
               </label>

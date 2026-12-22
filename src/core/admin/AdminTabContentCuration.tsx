@@ -34,8 +34,20 @@ import {
   updateAdminCloudPackCuration,
   type AdminCloudPackRecord,
 } from './adminService';
+import {
+  executeSequentialBatchCuration,
+  getBatchVisibilityActionLabel,
+  getBatchVisibilityConfirmMessage,
+  pruneSelectedPackIds,
+  togglePackSelection,
+  toggleSelectAllVisiblePacks,
+  type BatchCurationProgress,
+  type BatchCurationSummary,
+  type BatchCurationVisibility,
+} from './batchCurationLogic';
 
 interface AdminTabContentCurationProps {
+  isRootAdmin?: boolean;
   isOnline: boolean;
   onInspect?: (inspector: InspectorState | null, openPanel?: boolean) => void;
 }
@@ -54,12 +66,22 @@ const PHASES: Array<EducationPhase | 'ALL'> = [
 
 export const AdminTabContentCuration: React.FC<
   AdminTabContentCurationProps
-> = ({isOnline, onInspect}) => {
+> = ({isRootAdmin = false, isOnline, onInspect}) => {
   const [packs, setPacks] = useState<AdminCloudPackRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [phaseFilter, setPhaseFilter] = useState<EducationPhase | 'ALL'>('ALL');
   const [visFilter, setVisFilter] = useState<PackVisibility | 'ALL'>('ALL');
   const [search, setSearch] = useState('');
+
+  // Bulk selection & sequential publish state (Root Admin only)
+  const [selectedBatchIds, setSelectedBatchIds] = useState<string[]>([]);
+  const [pendingBulkAction, setPendingBulkAction] =
+    useState<BatchCurationVisibility | null>(null);
+  const [bulkProgress, setBulkProgress] =
+    useState<BatchCurationProgress | null>(null);
+  const [bulkSummary, setBulkSummary] = useState<BatchCurationSummary | null>(
+    null,
+  );
 
   // Closed by default until admin selects a pack row
   const [selectedPackId, setSelectedPackId] = useState<string | null>(null);
@@ -90,6 +112,7 @@ export const AdminTabContentCuration: React.FC<
     });
     if (res.ok && res.packs) {
       setPacks(res.packs);
+      setSelectedBatchIds((prev) => pruneSelectedPackIds(prev, res.packs!));
     } else if (res.error) {
       setNotice({type: 'error', text: res.error});
     }
@@ -99,6 +122,65 @@ export const AdminTabContentCuration: React.FC<
   useEffect(() => {
     void loadPacks();
   }, [loadPacks]);
+
+  const selectedBatchIdSet = useMemo(
+    () => new Set(selectedBatchIds),
+    [selectedBatchIds],
+  );
+
+  const allVisibleSelected =
+    packs.length > 0 && packs.every((pack) => selectedBatchIdSet.has(pack.id));
+  const isBulkRunning = bulkProgress !== null;
+
+  const handleRunBulkVisibility = useCallback(
+    async (targetVisibility: BatchCurationVisibility) => {
+      if (!isRootAdmin || isBulkRunning) return;
+      const targetPacks = packs.filter((pack) =>
+        selectedBatchIdSet.has(pack.id),
+      );
+      if (targetPacks.length === 0) return;
+
+      setPendingBulkAction(null);
+      setBulkSummary(null);
+      setNotice(null);
+
+      const summary = await executeSequentialBatchCuration({
+        packs: targetPacks,
+        targetVisibility,
+        updateOne: async (pack, nextVisibility) =>
+          updateAdminCloudPackCuration({
+            packId: pack.id,
+            title: pack.title,
+            subject: pack.subject,
+            phase: pack.phase,
+            voiceLabel: pack.voiceLabel,
+            authorLabel: pack.authorLabel,
+            visibility: nextVisibility,
+            isStarterFree:
+              nextVisibility === 'private' ? false : pack.isStarterFree,
+            audienceScope:
+              nextVisibility === 'private'
+                ? 'teacher_only'
+                : pack.audienceScope,
+            minTier: pack.minTier,
+          }),
+        onProgress: (progress) => setBulkProgress(progress),
+      });
+
+      setBulkProgress(null);
+      setBulkSummary(summary);
+      setNotice({
+        type: summary.failedCount === 0 ? 'success' : 'error',
+        text: summary.summaryText,
+      });
+
+      // Keep only failed packs selected (for easy retry) and clear succeeded ones
+      const failedIdSet = new Set(summary.failures.map((f) => f.packId));
+      setSelectedBatchIds((prev) => prev.filter((id) => failedIdSet.has(id)));
+      await loadPacks();
+    },
+    [isBulkRunning, isRootAdmin, loadPacks, packs, selectedBatchIdSet],
+  );
 
   const selectedPack = useMemo(
     () => packs.find((p) => p.id === selectedPackId) ?? null,
@@ -557,20 +639,37 @@ export const AdminTabContentCuration: React.FC<
         <div
           role="status"
           data-testid="admin-curation-notice"
-          className={`flex items-center justify-between gap-3 rounded-xl border px-3.5 py-2.5 text-xs font-bold ${
+          className={`rounded-xl border px-3.5 py-2.5 text-xs font-bold ${
             notice.type === 'error'
               ? 'border-[#FECACA] bg-[#FEF2F2] text-[#991B1B]'
               : 'border-[#A7F3D0] bg-[#ECFDF5] text-[#065F46]'
           }`}
         >
-          <span>{notice.text}</span>
-          <button
-            type="button"
-            onClick={() => setNotice(null)}
-            className="shrink-0 underline"
-          >
-            Tutup
-          </button>
+          <div className="flex items-center justify-between gap-3">
+            <span>{notice.text}</span>
+            <button
+              type="button"
+              onClick={() => {
+                setNotice(null);
+                setBulkSummary(null);
+              }}
+              className="shrink-0 underline"
+            >
+              Tutup
+            </button>
+          </div>
+          {bulkSummary && bulkSummary.failures.length > 0 && (
+            <ul
+              data-testid="curation-bulk-failure-list"
+              className="mt-2 list-disc space-y-1 pl-4 text-[11px] font-medium"
+            >
+              {bulkSummary.failures.map((item) => (
+                <li key={item.packId}>
+                  <span className="font-bold">{item.title}:</span> {item.reason}
+                </li>
+              ))}
+            </ul>
+          )}
         </div>
       )}
 
@@ -623,24 +722,195 @@ export const AdminTabContentCuration: React.FC<
             </select>
           </div>
 
-          <button
-            type="button"
-            onClick={() => void loadPacks()}
-            disabled={loading}
-            className="sdp-pressable inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-[#DFDCD4] bg-white px-3 text-xs font-bold text-[#151B26] hover:bg-[#EFECE6] whitespace-nowrap"
-          >
-            <RefreshCw
-              className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`}
-              aria-hidden="true"
-            />
-            <span>Segarkan ({packs.length})</span>
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            {isRootAdmin && packs.length > 0 && (
+              <button
+                type="button"
+                data-testid="curation-select-all-btn"
+                disabled={loading || isBulkRunning}
+                onClick={() => {
+                  setPendingBulkAction(null);
+                  setSelectedBatchIds((prev) =>
+                    toggleSelectAllVisiblePacks(prev, packs),
+                  );
+                }}
+                className="sdp-pressable inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-[#DFDCD4] bg-white px-3 text-xs font-bold text-[#151B26] hover:bg-[#EFECE6] disabled:opacity-50 whitespace-nowrap"
+              >
+                <span>
+                  {allVisibleSelected
+                    ? 'Batalkan Semua'
+                    : `Pilih Semua (${packs.length})`}
+                </span>
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={() => void loadPacks()}
+              disabled={loading || isBulkRunning}
+              className="sdp-pressable inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-[#DFDCD4] bg-white px-3 text-xs font-bold text-[#151B26] hover:bg-[#EFECE6] disabled:opacity-50 whitespace-nowrap"
+            >
+              <RefreshCw
+                className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`}
+                aria-hidden="true"
+              />
+              <span>Segarkan ({packs.length})</span>
+            </button>
+          </div>
         </div>
 
+        {/* Root Admin Bulk Action Bar (only visible for root_admin when >= 1 pack selected or processing) */}
+        {isRootAdmin && (selectedBatchIds.length > 0 || isBulkRunning) && (
+          <div
+            data-testid="curation-bulk-action-bar"
+            className="space-y-2.5 border-b border-[#BFDBFE] bg-[#EFF6FF] px-4 py-3"
+          >
+            <div className="flex flex-col gap-2.5 lg:flex-row lg:items-center lg:justify-between">
+              <div className="flex flex-wrap items-center justify-between gap-2 lg:justify-start">
+                <span
+                  data-testid="curation-bulk-selected-count"
+                  className="text-xs font-extrabold text-[#1E3A8A] tabular-nums"
+                >
+                  {selectedBatchIds.length} paket dipilih
+                </span>
+                {!isBulkRunning && (
+                  <button
+                    type="button"
+                    data-testid="curation-bulk-clear-btn"
+                    onClick={() => {
+                      setSelectedBatchIds([]);
+                      setPendingBulkAction(null);
+                    }}
+                    className="text-xs font-bold text-[#475569] underline hover:text-[#151B26]"
+                  >
+                    Batalkan Pilihan
+                  </button>
+                )}
+              </div>
+
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-3 lg:flex lg:flex-wrap lg:items-center">
+                <button
+                  type="button"
+                  data-testid="curation-bulk-official-btn"
+                  disabled={isBulkRunning || selectedBatchIds.length === 0}
+                  onClick={() => setPendingBulkAction('official')}
+                  className="sdp-pressable inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl bg-[#0F766E] px-3.5 text-xs font-extrabold text-white hover:bg-[#115E59] disabled:opacity-50 whitespace-nowrap"
+                >
+                  <CheckCircle2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  <span>Terbitkan Resmi</span>
+                </button>
+
+                <button
+                  type="button"
+                  data-testid="curation-bulk-curated-btn"
+                  disabled={isBulkRunning || selectedBatchIds.length === 0}
+                  onClick={() => setPendingBulkAction('community_curated')}
+                  className="sdp-pressable inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl bg-[#1B4FD8] px-3.5 text-xs font-extrabold text-white hover:bg-[#163FB0] disabled:opacity-50 whitespace-nowrap"
+                >
+                  <Sparkles className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  <span>Terbitkan Kurasi</span>
+                </button>
+
+                <button
+                  type="button"
+                  data-testid="curation-bulk-private-btn"
+                  disabled={isBulkRunning || selectedBatchIds.length === 0}
+                  onClick={() => setPendingBulkAction('private')}
+                  className="sdp-pressable inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-[#CBD5E1] bg-white px-3.5 text-xs font-extrabold text-[#3D4756] hover:bg-[#F8FAFC] disabled:opacity-50 whitespace-nowrap"
+                >
+                  <EyeOff className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  <span>Tarik ke Pribadi</span>
+                </button>
+              </div>
+            </div>
+
+            {/* Inline Confirmation Strip (iframe-safe, zero window.confirm) */}
+            {pendingBulkAction && !isBulkRunning && (
+              <div
+                data-testid="curation-bulk-confirm-strip"
+                className="flex flex-col gap-2 rounded-xl border border-[#93C5FD] bg-white p-3 sm:flex-row sm:items-center sm:justify-between"
+              >
+                <p className="text-xs font-bold text-[#151B26]">
+                  {getBatchVisibilityConfirmMessage(
+                    pendingBulkAction,
+                    selectedBatchIds.length,
+                  )}
+                </p>
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    data-testid="curation-bulk-confirm-btn"
+                    onClick={() => void handleRunBulkVisibility(pendingBulkAction)}
+                    className="inline-flex min-h-[40px] flex-1 items-center justify-center rounded-lg bg-[#151B26] px-3.5 text-xs font-extrabold text-white hover:bg-[#334155] sm:flex-initial"
+                  >
+                    Ya, {getBatchVisibilityActionLabel(pendingBulkAction)}
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="curation-bulk-cancel-btn"
+                    onClick={() => setPendingBulkAction(null)}
+                    className="inline-flex min-h-[40px] flex-1 items-center justify-center rounded-lg border border-[#CBD5E1] bg-[#F8FAFC] px-3 text-xs font-bold text-[#475569] hover:text-[#151B26] sm:flex-initial"
+                  >
+                    Batal
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* Live Sequential Progress Indicator */}
+            {bulkProgress && (
+              <div
+                role="status"
+                data-testid="curation-bulk-progress"
+                className="space-y-1.5 rounded-xl border border-[#93C5FD] bg-white p-3 text-xs font-bold text-[#1E3A8A]"
+              >
+                <div className="flex items-center justify-between gap-2 tabular-nums">
+                  <span className="truncate">
+                    Memproses: {bulkProgress.currentTitle}
+                  </span>
+                  <span className="shrink-0">
+                    {bulkProgress.completed}/{bulkProgress.total} selesai
+                  </span>
+                </div>
+                <div className="h-2 w-full overflow-hidden rounded-full bg-[#DBEAFE]">
+                  <div
+                    className="h-full rounded-full bg-[#1B4FD8] transition-all duration-150"
+                    style={{
+                      width: `${Math.round(
+                        (bulkProgress.completed /
+                          Math.max(1, bulkProgress.total)) *
+                          100,
+                      )}%`,
+                    }}
+                  />
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[580px] border-collapse text-left text-xs">
+          <table className="w-full min-w-[600px] border-collapse text-left text-xs">
             <thead className="bg-[#F9F8F5]">
               <tr className="border-b border-[#EFECE6] text-[11px] text-[#5F6A7B]">
+                {isRootAdmin && (
+                  <th className="w-11 px-3 py-2.5 text-center">
+                    <input
+                      type="checkbox"
+                      aria-label="Pilih semua paket yang ditampilkan"
+                      data-testid="curation-select-all-checkbox"
+                      checked={allVisibleSelected}
+                      disabled={packs.length === 0 || isBulkRunning}
+                      onChange={() => {
+                        setPendingBulkAction(null);
+                        setSelectedBatchIds((prev) =>
+                          toggleSelectAllVisiblePacks(prev, packs),
+                        );
+                      }}
+                      className="h-4 w-4 rounded accent-[#1B4FD8]"
+                    />
+                  </th>
+                )}
                 <th className="px-4 py-2.5 font-bold">Judul Paket &amp; Suara</th>
                 <th className="px-3 py-2.5 font-bold">Fase / Mapel</th>
                 <th className="px-3 py-2.5 text-right font-bold">Soal</th>
@@ -651,6 +921,7 @@ export const AdminTabContentCuration: React.FC<
             <tbody className="divide-y divide-[#EFECE6] bg-white">
               {packs.map((pack) => {
                 const active = selectedPackId === pack.id;
+                const isChecked = selectedBatchIdSet.has(pack.id);
                 return (
                   <tr
                     key={pack.id}
@@ -661,9 +932,36 @@ export const AdminTabContentCuration: React.FC<
                       setOpenPulse((p) => p + 1);
                     }}
                     className={`cursor-pointer transition-colors ${
-                      active ? 'bg-[#EEF3FF]/80' : 'hover:bg-[#F9F8F5]'
+                      active
+                        ? 'bg-[#EEF3FF]/80'
+                        : isChecked
+                          ? 'bg-[#F5F9FF]'
+                          : 'hover:bg-[#F9F8F5]'
                     }`}
                   >
+                    {isRootAdmin && (
+                      <td
+                        className="w-11 px-2 py-2 text-center"
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        <label className="inline-flex min-h-[40px] min-w-[36px] cursor-pointer items-center justify-center">
+                          <input
+                            type="checkbox"
+                            data-testid={`curation-pack-checkbox-${pack.id}`}
+                            aria-label={`Pilih paket ${pack.title}`}
+                            checked={isChecked}
+                            disabled={isBulkRunning}
+                            onChange={() => {
+                              setPendingBulkAction(null);
+                              setSelectedBatchIds((prev) =>
+                                togglePackSelection(prev, pack.id),
+                              );
+                            }}
+                            className="h-4 w-4 rounded accent-[#1B4FD8]"
+                          />
+                        </label>
+                      </td>
+                    )}
                     <td className="max-w-[300px] px-4 py-2.5">
                       <p className="truncate font-bold text-[#151B26]">
                         {pack.title}
@@ -731,7 +1029,7 @@ export const AdminTabContentCuration: React.FC<
               {packs.length === 0 && (
                 <tr>
                   <td
-                    colSpan={5}
+                    colSpan={isRootAdmin ? 6 : 5}
                     className="py-8 text-center font-semibold text-[#5F6A7B]"
                   >
                     Belum ada paket soal pada filter ini.

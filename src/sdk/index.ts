@@ -53,6 +53,7 @@ export {
   defaultKelasForPhase,
   extractSupportedTypes,
   inferLevelFromPhase,
+  isMultiSelectMcq,
   recordToUniversalItem,
   universalItemToRecord,
   validateUniversalItem,

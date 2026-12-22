@@ -135,7 +135,11 @@ export const RootAdminDashboard: React.FC<RootAdminDashboardProps> = ({
         <AdminTabDailyCS isOnline={isOnline} onInspect={onInspect} />
       )}
       {currentTab === 'curation' && (
-        <AdminTabContentCuration isOnline={isOnline} onInspect={onInspect} />
+        <AdminTabContentCuration
+          isRootAdmin={isRootAdmin}
+          isOnline={isOnline}
+          onInspect={onInspect}
+        />
       )}
       {currentTab === 'catalog_promo' && (
         <AdminTabCatalogPromo

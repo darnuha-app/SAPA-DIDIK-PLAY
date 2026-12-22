@@ -782,6 +782,9 @@ export async function updateAdminCloudPackCuration(params: {
         if (item.tipe === 'pilihan_ganda') {
           payload.opsi = item.opsi;
           payload.kunci = item.kunci;
+          if (item.kunci_ganda && item.kunci_ganda.length >= 2) {
+            payload.kunci_ganda = [...item.kunci_ganda];
+          }
         } else if (item.tipe === 'boolean') {
           payload.kunci = item.kunci;
           payload.label_benar = item.label_benar;
@@ -796,6 +799,12 @@ export async function updateAdminCloudPackCuration(params: {
         } else if (item.tipe === 'media_clue') {
           payload.jawaban = item.jawaban;
           payload.petunjuk = item.petunjuk;
+        }
+        if (item.difficulty) {
+          payload.difficulty = item.difficulty;
+        }
+        if (item.hint) {
+          payload.hint = item.hint;
         }
         return {
           id: item.id,

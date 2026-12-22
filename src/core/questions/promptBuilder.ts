@@ -18,12 +18,14 @@ import {defaultKelasForPhase, inferLevelFromPhase} from './universalSchema';
  * template Blok B (`DEFAULT_BLOCK_B_RULES_TEMPLATE`) WAJIB ikut diperbarui dan
  * `PROMPT_CONTRACT_VERSION` WAJIB dinaikkan (`v1.0` -> `v1.1` -> `v2.0`).
  */
-export const PROMPT_CONTRACT_VERSION = 'v1.1';
+export const PROMPT_CONTRACT_VERSION = 'v1.2';
 
 export const PROMPT_CONTRACT_MAINTENANCE_NOTE =
-  'Aturan Pemeliharaan: Setiap kali skema atau validator soal berubah di masa depan, template Blok B wajib diperbarui dan versinya wajib dinaikkan (v1.0 → v1.1 → v2.0).';
+  'Aturan Pemeliharaan: Setiap kali skema atau validator soal berubah di masa depan, template Blok B wajib diperbarui dan versinya wajib dinaikkan (v1.0 → v1.1 → v1.2 → v2.0).';
 
 export const CUSTOM_OPTION_VALUE = '__custom__' as const;
+export const PG_KOMPLEKS_PRESET_VALUE = 'pilihan_ganda_kompleks' as const;
+export const PG_KOMPLEKS_PRESET_LABEL = 'PG Kompleks (Multi-Centang TKA)';
 export const MAX_REFERENCE_CHARS = 10_000;
 
 export type CognitiveLevel = 'C1' | 'C2' | 'C3' | 'C4' | 'C5' | 'C6';
@@ -260,7 +262,10 @@ export interface PromptBuilderConfig {
   topikPreset?: string;
   customTopik?: string;
 
-  tipeSoalPreset?: QuestionType | typeof CUSTOM_OPTION_VALUE;
+  tipeSoalPreset?:
+    | QuestionType
+    | typeof PG_KOMPLEKS_PRESET_VALUE
+    | typeof CUSTOM_OPTION_VALUE;
   /** Guardrail: strictly whitelisted subset of the 6 official QUESTION_TYPES */
   customSelectedTypes?: QuestionType[];
   customTypeInstruction?: string;
@@ -346,6 +351,9 @@ export function getActiveQuestionTypes(
       config.customSelectedTypes,
       config.tipeSoal || 'pilihan_ganda',
     );
+  }
+  if (config.tipeSoalPreset === PG_KOMPLEKS_PRESET_VALUE) {
+    return ['pilihan_ganda'];
   }
   const single =
     config.tipeSoalPreset &&
@@ -462,11 +470,13 @@ export function normalizePromptBuilderConfig(
   const tipeSoalPreset =
     merged.tipeSoalPreset === CUSTOM_OPTION_VALUE
       ? CUSTOM_OPTION_VALUE
-      : (QUESTION_TYPES as readonly string[]).includes(
-            merged.tipeSoalPreset ?? '',
-          )
-        ? (merged.tipeSoalPreset as QuestionType)
-        : validTipe;
+      : merged.tipeSoalPreset === PG_KOMPLEKS_PRESET_VALUE
+        ? PG_KOMPLEKS_PRESET_VALUE
+        : (QUESTION_TYPES as readonly string[]).includes(
+              merged.tipeSoalPreset ?? '',
+            )
+          ? (merged.tipeSoalPreset as QuestionType)
+          : validTipe;
   const customSelectedTypes = sanitizeOfficialQuestionTypes(
     merged.customSelectedTypes,
     validTipe,
@@ -512,7 +522,9 @@ export function normalizePromptBuilderConfig(
     tipeSoal:
       tipeSoalPreset === CUSTOM_OPTION_VALUE
         ? customSelectedTypes[0]
-        : tipeSoalPreset,
+        : tipeSoalPreset === PG_KOMPLEKS_PRESET_VALUE
+          ? 'pilihan_ganda'
+          : tipeSoalPreset,
     jumlahSoal,
     levelKognitif: merged.levelKognitif || 'C2',
     bahasa: String(merged.bahasa || 'id-ID').trim() || 'id-ID',
@@ -629,6 +641,7 @@ function getSchemaExampleForType(
   tipeSoal: QuestionType,
   isFaseA: boolean,
   includeDifficultyHint: boolean,
+  isPgKompleks = false,
 ): string {
   const commonVisual = isFaseA
     ? `"visual_type": "emoji",\n      "visual_content": "🍎",\n      "audio_type": "tts",\n      "audio_content": "",\n      "enable_tts": true,`
@@ -640,6 +653,18 @@ function getSchemaExampleForType(
 
   switch (tipeSoal) {
     case 'pilihan_ganda':
+      if (isPgKompleks) {
+        return `{
+      "id": "pgk-1",
+      "tipe": "pilihan_ganda",
+      "pertanyaan": "Pilih SEMUA bilangan prima dari daftar berikut.",
+      ${commonVisual}
+      "opsi": ["2", "4", "5", "9"],
+      "kunci": "2",
+      "kunci_ganda": ["2", "5"],${optionalMeta}
+      "pembahasan": "Bilangan prima hanya habis dibagi 1 dan dirinya sendiri, yaitu 2 dan 5."
+    }`;
+      }
       return `{
       "id": "pg-1",
       "tipe": "pilihan_ganda",
@@ -721,10 +746,16 @@ function getSchemaExampleForType(
   }
 }
 
-function getTypeValidationRule(tipeSoal: QuestionType): string {
+function getTypeValidationRule(
+  tipeSoal: QuestionType,
+  isPgKompleks = false,
+): string {
   switch (tipeSoal) {
     case 'pilihan_ganda':
-      return 'KHUSUS pilihan_ganda: array "opsi" minimal 2 pilihan (disarankan 4 opsi) dan nilai "kunci" WAJIB sama persis karakter-per-karakter dengan salah satu elemen di dalam "opsi".';
+      if (isPgKompleks) {
+        return 'KHUSUS PG Kompleks (tipe tetap "pilihan_ganda"): array "opsi" minimal 4 pilihan, WAJIB sertakan array "kunci_ganda" berisi >= 2 string unik yang SELURUHNYA cocok persis karakter-per-karakter dengan elemen di "opsi" dan jumlahnya lebih sedikit dari total "opsi" (wajib ada minimal 1 pengecoh), serta isi "kunci" dengan elemen pertama "kunci_ganda".';
+      }
+      return 'KHUSUS pilihan_ganda: array "opsi" minimal 2 pilihan (disarankan 4 opsi) dan nilai "kunci" WAJIB sama persis karakter-per-karakter dengan salah satu elemen di dalam "opsi". Hanya gunakan "kunci_ganda" (array >= 2 string cocok persis dengan "opsi" dan < total "opsi") jika diminta PG Kompleks multi-centang; untuk PG biasa tetap gunakan "kunci" tunggal.';
     case 'pair':
       return 'KHUSUS pair: array "pasangan" minimal 2 pasang unik (sisi "kiri" tidak boleh duplikat) berisi objek { "kiri": "...", "kanan": "..." }.';
     case 'sequence':
@@ -778,13 +809,16 @@ function resolveDisplayFields(config: PromptBuilderConfig) {
   // 4. Tipe Soal
   const activeTypes = getActiveQuestionTypes(config);
   const isCustomType = config.tipeSoalPreset === CUSTOM_OPTION_VALUE;
+  const isPgKompleksPreset = config.tipeSoalPreset === PG_KOMPLEKS_PRESET_VALUE;
   const typeDescription = isCustomType
     ? `Campuran Resmi (${activeTypes.map((t) => `${QUESTION_TYPE_LABELS[t]} ["${t}"]`).join(', ')})${
         (config.customTypeInstruction ?? '').trim()
           ? ` — Catatan distribusi: ${(config.customTypeInstruction ?? '').trim()}`
           : ''
       }`
-    : `${QUESTION_TYPE_LABELS[activeTypes[0]]} (kode tipe: "${activeTypes[0]}")`;
+    : isPgKompleksPreset
+      ? `${PG_KOMPLEKS_PRESET_LABEL} (kode tipe resmi: "pilihan_ganda" dengan field wajib "kunci_ganda" berisi 2–3 jawaban benar yang cocok persis dengan "opsi")`
+      : `${QUESTION_TYPE_LABELS[activeTypes[0]]} (kode tipe: "${activeTypes[0]}")`;
 
   // 5. Jumlah Item Soal
   const safeCount = Math.max(
@@ -835,6 +869,7 @@ function resolveDisplayFields(config: PromptBuilderConfig) {
     topicText,
     activeTypes,
     isCustomType,
+    isPgKompleksPreset,
     typeDescription,
     jumlahDescription,
     kesulitanDescription,
@@ -897,13 +932,13 @@ export const DEFAULT_BLOCK_B_RULES_TEMPLATE = [
   '2. RUMUS MATEMATIKA & SAINS (LATEX / KATEX): Setiap simbol/rumus wajib ditulis dalam format LaTeX diapit tanda $ ... $ (sebaris) atau $$ ... $$ (blok) dengan DOUBLE-BACKSLASH agar aman di-parse JSON (contoh benar: "$\\\\frac{1}{2}$", "$3 \\\\times 4 = 12$", "$\\\\sqrt{16}$", "$\\\\neq$", "$\\\\beta$", "$\\\\rho$").',
   '{{MEDIA_RULE}}',
   '4. VALIDASI 6 TIPE SOAL RESMI (DILARANG MEMBUAT NAMA TIPE BARU): Hanya gunakan kode "tipe" resmi: "pilihan_ganda" | "boolean" | "pair" | "sequence" | "group" | "media_clue". {{TYPE_RULE}}',
-  '5. METADATA OPSIONAL GAME ENGINE & PEMBAHASAN: Setiap butir soal dapat menyertakan "difficulty" ("easy" | "medium" | "hard") untuk urutan tangga soal, "hint" (petunjuk singkat tanpa membocorkan kunci jawaban), serta "pembahasan" singkat yang mendidik.',
+  '5. ATURAN PG KOMPLEKS MULTI-CENTANG ("kunci_ganda") & METADATA OPSIONAL: Hanya gunakan "kunci_ganda" (array >= 2 string unik yang cocok persis dengan "opsi" dan lebih sedikit dari total "opsi") jika diminta PG Kompleks multi-centang; untuk PG biasa tetap gunakan "kunci" tunggal. Setiap butir juga dapat menyertakan "difficulty" ("easy" | "medium" | "hard"), "hint" (petunjuk singkat tanpa membocorkan kunci), dan "pembahasan" singkat yang mendidik.',
   '6. STRUKTUR JSON WAJIB (IKUTI PERSIS NAMA KUNCI BERIKUT — KOMPATIBEL AUTO-SANITIZER SAPADIDIK PLAY):',
   '{{JSON_SCHEMA_BLOCK}}',
 ].join('\n');
 
 /**
- * Blok B: Strictly Read-Only System Contract (`Kontrak Soal v1.0`).
+ * Blok B: Strictly Read-Only System Contract (`Kontrak Soal v1.2`).
  * Locked in the teacher UI so teachers cannot accidentally break the JSON schema rules.
  * Supports Root Admin Remote Config override while always injecting dynamic schema placeholders safely.
  */
@@ -917,14 +952,21 @@ export function buildLockedSystemContract(
 
   const exampleItems = activeTypes
     .map((type) =>
-      getSchemaExampleForType(type, isFaseA, r.isProgressiveDifficulty),
+      getSchemaExampleForType(
+        type,
+        isFaseA,
+        r.isProgressiveDifficulty,
+        r.isPgKompleksPreset,
+      ),
     )
     .join(',\n    ');
 
   const typeSpecificRule =
     activeTypes.length === 1
-      ? getTypeValidationRule(activeTypes[0])
-      : activeTypes.map((type) => getTypeValidationRule(type)).join(' ');
+      ? getTypeValidationRule(activeTypes[0], r.isPgKompleksPreset)
+      : activeTypes
+          .map((type) => getTypeValidationRule(type, false))
+          .join(' ');
 
   const mediaRule = isFaseA
     ? `3. PRIORITAS MEDIA & AUDIO FASE A (KELAS 1–2 SD): Prioritaskan "visual_type": "emoji" dengan emoji relevan yang ramah anak (atau "svg" lokal pre-cached: ${LOCAL_SVG_ASSET_IDS_SUMMARY}), serta set "enable_tts": true dan "audio_type": "tts" pada setiap butir soal.`

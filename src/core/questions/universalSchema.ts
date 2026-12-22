@@ -56,6 +56,8 @@ export interface PilihanGandaItem extends UniversalItemEnvelope {
   tipe: 'pilihan_ganda';
   opsi: string[];
   kunci: string;
+  /** Optional multi-select answer keys (>= 2 unique exact matches in `opsi`, strictly fewer than `opsi.length`) for PG Kompleks (Multi-Centang TKA) */
+  kunci_ganda?: string[];
 }
 
 export interface PairEntry {
@@ -108,6 +110,55 @@ export type UniversalQuestionItem =
 export interface UniversalQuestionPackPayload {
   metadata: UniversalPackMetadata;
   soal: UniversalQuestionItem[];
+}
+
+/**
+ * Official Kontrak Soal v1.2 helper:
+ * Returns true when an item (UniversalQuestionItem or QuestionItemRecord) is a
+ * Pilihan Ganda Kompleks (Multi-Centang) question with `kunci_ganda` containing >= 2 unique keys.
+ */
+export function isMultiSelectMcq(
+  item:
+    | UniversalQuestionItem
+    | QuestionItemRecord
+    | {
+        tipe?: string;
+        questionType?: string;
+        kunci_ganda?: unknown;
+        payload?: Record<string, unknown>;
+      }
+    | null
+    | undefined,
+): boolean {
+  if (!item || typeof item !== 'object') return false;
+  const itemType =
+    'tipe' in item && typeof item.tipe === 'string'
+      ? item.tipe
+      : 'questionType' in item && typeof item.questionType === 'string'
+        ? item.questionType
+        : '';
+  if (itemType !== 'pilihan_ganda') return false;
+
+  const rawMulti =
+    'kunci_ganda' in item && Array.isArray(item.kunci_ganda)
+      ? item.kunci_ganda
+      : 'payload' in item &&
+          item.payload !== null &&
+          typeof item.payload === 'object' &&
+          !Array.isArray(item.payload) &&
+          Array.isArray((item.payload as Record<string, unknown>).kunci_ganda)
+        ? ((item.payload as Record<string, unknown>).kunci_ganda as unknown[])
+        : null;
+
+  if (!rawMulti) return false;
+  const uniqueClean = Array.from(
+    new Set(
+      rawMulti
+        .map((entry) => (typeof entry === 'string' ? entry.trim() : ''))
+        .filter(Boolean),
+    ),
+  );
+  return uniqueClean.length >= 2;
 }
 
 export interface ItemValidationSuccess {
@@ -366,6 +417,76 @@ export function validateUniversalItem(
         return {
           valid: false,
           reason: 'Pilihan Ganda membutuhkan minimal 2 pilihan jawaban yang terisi.',
+        };
+      }
+
+      const hasKunciGanda =
+        raw.kunci_ganda !== undefined && raw.kunci_ganda !== null;
+
+      if (hasKunciGanda) {
+        if (!Array.isArray(raw.kunci_ganda)) {
+          return {
+            valid: false,
+            reason:
+              'Field "kunci_ganda" pada Pilihan Ganda Kompleks harus berupa daftar (array) minimal 2 jawaban benar.',
+          };
+        }
+
+        const cleanedMulti: string[] = [];
+        const seenMulti = new Set<string>();
+        for (const entry of raw.kunci_ganda) {
+          const val = asTrimmedString(entry);
+          if (!val) continue;
+          if (!seenMulti.has(val)) {
+            seenMulti.add(val);
+            cleanedMulti.push(val);
+          }
+        }
+
+        if (cleanedMulti.length < 2) {
+          return {
+            valid: false,
+            reason:
+              'Pilihan Ganda Kompleks ("kunci_ganda") wajib memiliki minimal 2 jawaban benar yang berbeda.',
+          };
+        }
+
+        const unmatchedKey = cleanedMulti.find((key) => !opsi.includes(key));
+        if (unmatchedKey) {
+          return {
+            valid: false,
+            reason: `Salah satu kunci ganda "${unmatchedKey}" tidak cocok persis dengan isi daftar opsi.`,
+          };
+        }
+
+        const uniqueOpsiCount = new Set(opsi).size;
+        if (cleanedMulti.length >= uniqueOpsiCount) {
+          return {
+            valid: false,
+            reason:
+              'Jumlah jawaban benar pada "kunci_ganda" harus lebih sedikit dari total opsi (wajib ada minimal 1 opsi pengecoh).',
+          };
+        }
+
+        const rawSingleKunci = asTrimmedString(
+          raw.kunci ?? raw.jawaban ?? raw.answer,
+        );
+        if (rawSingleKunci && !opsi.includes(rawSingleKunci)) {
+          return {
+            valid: false,
+            reason: `Kunci jawaban "${rawSingleKunci}" tidak cocok persis dengan salah satu isi daftar opsi.`,
+          };
+        }
+
+        return {
+          valid: true,
+          item: {
+            ...envelope,
+            tipe: 'pilihan_ganda',
+            opsi,
+            kunci: rawSingleKunci || cleanedMulti[0],
+            kunci_ganda: cleanedMulti,
+          },
         };
       }
 
@@ -657,7 +778,13 @@ export function universalItemToRecord(
   let payload: Record<string, unknown>;
   switch (item.tipe) {
     case 'pilihan_ganda':
-      payload = {opsi: item.opsi, kunci: item.kunci};
+      payload = {
+        opsi: item.opsi,
+        kunci: item.kunci,
+        ...(item.kunci_ganda && item.kunci_ganda.length >= 2
+          ? {kunci_ganda: [...item.kunci_ganda]}
+          : {}),
+      };
       break;
     case 'pair':
       payload = {pasangan: item.pasangan};
@@ -748,13 +875,30 @@ export function recordToUniversalItem(
         : Array.isArray(p.options)
           ? p.options.map(String)
           : ['Pilihan A', 'Pilihan B'];
+      const cleanedMulti = Array.isArray(p.kunci_ganda)
+        ? Array.from(
+            new Set(
+              p.kunci_ganda
+                .map((entry) => asTrimmedString(entry))
+                .filter(Boolean),
+            ),
+          )
+        : [];
       const kunci =
-        typeof p.kunci === 'string'
+        typeof p.kunci === 'string' && p.kunci.trim().length > 0
           ? p.kunci
-          : typeof p.answerIndex === 'number' && opsi[p.answerIndex]
-            ? opsi[p.answerIndex]
-            : opsi[0] ?? '';
-      return {...base, tipe: 'pilihan_ganda', opsi, kunci};
+          : cleanedMulti.length >= 2
+            ? cleanedMulti[0]
+            : typeof p.answerIndex === 'number' && opsi[p.answerIndex]
+              ? opsi[p.answerIndex]
+              : opsi[0] ?? '';
+      return {
+        ...base,
+        tipe: 'pilihan_ganda',
+        opsi,
+        kunci,
+        ...(cleanedMulti.length >= 2 ? {kunci_ganda: cleanedMulti} : {}),
+      };
     }
 
     case 'pair': {

@@ -103,7 +103,7 @@ Komponen utama Anda dirender di dalam wrapper host \`IFPTeachingStage\` dan mene
 - \`initialPlayMode?: PlayMode\` — mode bermain awal opsional.
 
 ## 4. DAFTAR EXPORT RESMI DI \`../../sdk\`
-- **Data Soal & Skor Offline:** \`getQuestionItemsByPack(packId)\`, \`getPackWithUniversalItems(packId)\`, \`recordToUniversalItem(record)\`, \`saveSessionScore(record)\`, \`getSessionScoresByGame(gameId)\`, \`PHASE_LABELS\`, \`QUESTION_TYPES\`, \`QUESTION_TYPE_LABELS\`.
+- **Data Soal & Skor Offline:** \`getQuestionItemsByPack(packId)\`, \`getPackWithUniversalItems(packId)\`, \`recordToUniversalItem(record)\`, \`isMultiSelectMcq(item)\`, \`saveSessionScore(record)\`, \`getSessionScoresByGame(gameId)\`, \`PHASE_LABELS\`, \`QUESTION_TYPES\`, \`QUESTION_TYPE_LABELS\`.
 - **Renderer Wajib (Anti-Crash & Offline):**
   - \`MathTextRenderer\` — render teks & rumus KaTeX (\`$...$\` dan \`$$...$$\`) dengan fallback aman.
   - \`VisualMediaRenderer\` — visual 3 lapis (Emoji, SVG lokal \`/assets/svg/*.svg\`, URL eksternal auto-sembunyi saat offline).
@@ -120,7 +120,7 @@ Komponen utama Anda dirender di dalam wrapper host \`IFPTeachingStage\` dan mene
 
 ## 5. KONTRAK 6 TIPE SOAL UNIVERSAL (\`UniversalQuestionItem\`)
 Setelah memanggil \`getQuestionItemsByPack(activePack.id)\` dan \`recordToUniversalItem\`, setiap item punya envelope seragam (\`id\`, \`tipe\`, \`pertanyaan\`, \`visual_type\`, \`visual_content\`, \`audio_type\`, \`audio_content\`, \`enable_tts\`, \`pembahasan\`) plus field khusus:
-1. \`pilihan_ganda\`: \`opsi: string[]\`, \`kunci: string\`
+1. \`pilihan_ganda\`: \`opsi: string[]\`, \`kunci: string\`, opsional \`kunci_ganda?: string[]\` (PG Kompleks multi-centang; cek via \`isMultiSelectMcq(item)\` — game PG tunggal WAJIB melewati item ini secara aman)
 2. \`boolean\`: \`kunci: string\`, \`label_benar: string\`, \`label_salah: string\`
 3. \`pair\`: \`pasangan: Array<{ kiri: string; kanan: string }>\`
 4. \`sequence\`: \`urutan: string[]\`
@@ -143,7 +143,7 @@ Setelah memanggil \`getQuestionItemsByPack(activePack.id)\` dan \`recordToUniver
     title: `Master Prompt Pengembangan Paket Soal Resmi & Audio (Kontrak Soal ${PROMPT_CONTRACT_VERSION})`,
     category: 'question_pack',
     summary:
-      `Kontrak Soal ${PROMPT_CONTRACT_VERSION} — format JSON aktual 6 tipe soal SapaDidik, metadata opsional difficulty/hint, aturan LaTeX KaTeX double-backslash, 14 ID SVG lokal, dan panduan audio/TTS.`,
+      `Kontrak Soal ${PROMPT_CONTRACT_VERSION} — format JSON aktual 6 tipe soal SapaDidik termasuk dukungan resmi PG Kompleks multi-centang (kunci_ganda), metadata difficulty/hint, LaTeX KaTeX double-backslash, 14 ID SVG lokal, dan panduan audio/TTS.`,
     isSystem: true,
     sortOrder: 20,
     updatedAt: '2026-01-01T00:00:00.000Z',
@@ -182,12 +182,14 @@ Nilai valid:
 ## 3. SKEMA PERSIS 6 TIPE SOAL DASAR (\`src/core/questions/universalSchema.ts\`)
 Setiap item di dalam array \`soal\` WAJIB memiliki field dasar:
 \`id\`, \`tipe\`, \`pertanyaan\`, \`visual_type\` (\`"none" | "emoji" | "svg" | "url"\`), \`visual_content\`, \`audio_type\` (\`"none" | "tts" | "blob" | "url"\`), \`audio_content\`, \`enable_tts\` (\`boolean\`), \`pembahasan\`.
-Field opsional yang didukung Game Engine (misal Puncak Juara Ilmu):
+Field opsional yang didukung Game Engine (misal Puncak Juara Ilmu & simulasi TKA):
 - \`difficulty\`: \`"easy" | "medium" | "hard"\`
 - \`hint\`: petunjuk singkat 1 kalimat tanpa membocorkan kunci jawaban.
+- \`kunci_ganda\` *(khusus \`pilihan_ganda\` Kompleks multi-centang)*: hanya gunakan jika diminta PG Kompleks multi-centang (array \`>= 2\` string unik yang cocok persis dengan \`opsi\` dan lebih sedikit dari total \`opsi\`); untuk PG biasa tetap gunakan \`kunci\` tunggal.
 
-1. **\`pilihan_ganda\`** (minimal 2 opsi; \`kunci\` WAJIB persis sama dengan salah satu isi \`opsi\`):
-   \`{ "id": "q1", "tipe": "pilihan_ganda", "pertanyaan": "...", "opsi": ["A", "B", "C", "D"], "kunci": "A", "difficulty": "easy", "hint": "Petunjuk singkat...", "visual_type": "emoji", "visual_content": "🍎", "audio_type": "tts", "audio_content": "", "enable_tts": true, "pembahasan": "..." }\`
+1. **\`pilihan_ganda\`** (minimal 2 opsi; PG biasa gunakan \`kunci\` tunggal yang persis sama dengan salah satu isi \`opsi\`; PG Kompleks multi-centang gunakan \`kunci_ganda\` array \`>= 2\` elemen unik cocok persis dengan \`opsi\` & \`< opsi.length\`):
+   - PG Biasa: \`{ "id": "q1", "tipe": "pilihan_ganda", "pertanyaan": "...", "opsi": ["A", "B", "C", "D"], "kunci": "A", "difficulty": "easy", "hint": "Petunjuk singkat...", "visual_type": "emoji", "visual_content": "🍎", "audio_type": "tts", "audio_content": "", "enable_tts": true, "pembahasan": "..." }\`
+   - PG Kompleks (Multi-Centang TKA): \`{ "id": "q1k", "tipe": "pilihan_ganda", "pertanyaan": "Pilih SEMUA bilangan prima:", "opsi": ["2", "4", "5", "9"], "kunci": "2", "kunci_ganda": ["2", "5"], "difficulty": "medium", "hint": "...", ... }\`
 2. **\`boolean\`** (\`kunci\` WAJIB persis sama dengan \`label_benar\` atau \`label_salah\`):
    \`{ "id": "q2", "tipe": "boolean", "pertanyaan": "...", "label_benar": "Benar", "label_salah": "Salah", "kunci": "Benar", "difficulty": "easy", "hint": "...", ... }\`
 3. **\`pair\`** (minimal 2 pasangan; sisi \`kiri\` unik):

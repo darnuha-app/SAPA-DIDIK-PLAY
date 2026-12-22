@@ -1360,12 +1360,29 @@ export const BankSoalManager: React.FC<BankSoalManagerProps> = ({
           ) : (
             <JsonImportSanitizerPanel
               isOnline={isOnline}
+              existingUserCustomTitles={packs
+                .filter((pack) => pack.source === 'user_custom')
+                .map((pack) => pack.title)}
               onPackSaved={async (savedPack) => {
                 await queuePackForCloudSync(savedPack);
                 await onPacksMutated();
                 setActionNotice({
                   type: 'info',
                   text: `Paket AI "${savedPack.title}" (${savedPack.itemCount} soal) siap dipakai di Layar Mengajar IFP & masuk antrean sinkronisasi.`,
+                });
+              }}
+              onBatchPacksSaved={async (savedPacks) => {
+                for (const pack of savedPacks) {
+                  await queuePackForCloudSync(pack);
+                }
+                await onPacksMutated();
+                const totalItems = savedPacks.reduce(
+                  (sum, pack) => sum + pack.itemCount,
+                  0,
+                );
+                setActionNotice({
+                  type: 'info',
+                  text: `${savedPacks.length} paket AI (${totalItems} soal) tersimpan lokal & masuk antrean sinkronisasi cloud otomatis.`,
                 });
               }}
             />

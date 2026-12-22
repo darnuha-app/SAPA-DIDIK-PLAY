@@ -1,15 +1,14 @@
 import {
+  isMultiSelectMcq,
   recordToUniversalItem,
   type AudioType,
+  type EducationPhase,
+  type QuestionItemRecord,
+  type QuestionPackRecord,
+  type SessionScoreRecord,
+  type SessionWinnerSide,
   type VisualType,
-} from '../../core/questions/universalSchema';
-import type {
-  EducationPhase,
-  QuestionItemRecord,
-  QuestionPackRecord,
-  SessionScoreRecord,
-  SessionWinnerSide,
-} from '../../core/storage/schema';
+} from '../../sdk';
 
 export const TUG_GAME_ID = 'tug_of_war' as const;
 export const WRONG_LOCK_DURATION_MS = 2000;
@@ -241,7 +240,26 @@ function normalizeDifficultyTag(raw: unknown): string | undefined {
 }
 
 /**
- * Extracts ONLY `pilihan_ganda` and `boolean` questions from Universal Question Schema records.
+ * Counts Pilihan Ganda Kompleks (multi-centang `kunci_ganda`) records that are safely skipped
+ * by single-choice games like Tarik Tambang Edukasi.
+ */
+export function countSkippedMultiSelectQuestions(
+  records: readonly QuestionItemRecord[],
+): number {
+  let skipped = 0;
+  for (const record of records) {
+    if (record.questionType !== 'pilihan_ganda') continue;
+    const universal = recordToUniversalItem(record);
+    if (isMultiSelectMcq(universal)) {
+      skipped += 1;
+    }
+  }
+  return skipped;
+}
+
+/**
+ * Extracts ONLY single-choice `pilihan_ganda` and `boolean` questions from Universal Question Schema records.
+ * Safely skips PG Kompleks (`isMultiSelectMcq`) items so they are NEVER misread as single-choice MCQ.
  * Applies difficulty filtering when metadata exists, falling back gracefully to full pack order.
  */
 export function extractPlayableQuestions(
@@ -259,6 +277,10 @@ export function extractPlayableQuestions(
     }
 
     const universal = recordToUniversalItem(record);
+    if (isMultiSelectMcq(universal)) {
+      continue;
+    }
+
     const diffTag = normalizeDifficultyTag(
       record.payload?.difficulty ?? record.payload?.tingkat_kesulitan,
     );

@@ -16,6 +16,7 @@ import {
   applyHintOrSwap,
   buildMillionaireSessionScorePayload,
   closeAskClass,
+  countSkippedMultiSelectMountainQuestions,
   createInitialMillionaireState,
   detectDeviceClass,
   extractPlayableMountainQuestions,
@@ -149,6 +150,10 @@ export const MillionaireQuizGame: React.FC<GameStagePluginProps> = ({
 
   const playableQuestions = useMemo(
     () => extractPlayableMountainQuestions(rawRecords),
+    [rawRecords],
+  );
+  const skippedMultiSelectCount = useMemo(
+    () => countSkippedMultiSelectMountainQuestions(rawRecords),
     [rawRecords],
   );
 
@@ -476,6 +481,7 @@ export const MillionaireQuizGame: React.FC<GameStagePluginProps> = ({
         onSelectPack={onSelectPack}
         onCreateNewPack={onCreateNewPack}
         playableQuestionCount={playableQuestions.length}
+        skippedMultiSelectCount={skippedMultiSelectCount}
         loadingQuestions={loadingQuestions}
         config={config}
         onChangeConfig={setConfig}

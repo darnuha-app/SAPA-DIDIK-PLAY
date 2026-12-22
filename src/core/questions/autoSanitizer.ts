@@ -142,7 +142,7 @@ function extractJsonBoundary(input: string): {
   let text = input.trim();
   let strippedProse = false;
 
-  // Prefer explicit ```json fenced block first (Kontrak Soal v1.1), then generic ``` block
+  // Prefer explicit ```json fenced block first (Kontrak Soal v1.2), then generic ``` block
   const explicitJsonFence = text.match(/```json\s*([\s\S]*?)```/i);
   const genericFence = explicitJsonFence
     ? null
@@ -265,7 +265,7 @@ export function buildAiRepairPrompt(brokenSnippet?: string): string {
     '1. Dilarang menulis kata pengantar, penutup, atau catatan apa pun di luar blok JSON.',
     '2. Gunakan struktur akar: { "metadata": { "judul_paket", "jenjang", "fase", "kelas", "mapel", "bahasa" }, "soal": [ ... ] }.',
     '3. Semua simbol LaTeX di dalam teks wajib memakai double-backslash (contoh: "$\\\\frac{1}{2}$", "$3 \\\\times 4 = 12$", "$\\\\neq$").',
-    '4. Untuk tipe "pilihan_ganda", pastikan nilai "kunci" sama persis karakter-per-karakter dengan salah satu elemen di array "opsi".',
+    '4. Untuk tipe "pilihan_ganda" biasa, pastikan nilai "kunci" sama persis karakter-per-karakter dengan salah satu elemen di array "opsi". Untuk PG Kompleks multi-centang, gunakan array "kunci_ganda" berisi >= 2 elemen unik yang cocok persis dengan "opsi" dan lebih sedikit dari total "opsi".',
     '5. Pastikan tidak ada koma gantung (trailing comma) sebelum tanda ] atau }.',
   ];
 

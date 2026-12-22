@@ -194,7 +194,7 @@ test('deriveTemplateSyncBadge renders clear Indonesian sync status for Guest, Of
   );
 });
 
-test('Legacy v1.0 saved templates remain loadable and automatically compile against latest Kontrak Soal v1.1', () => {
+test('Legacy v1.0 saved templates remain loadable and automatically compile against latest Kontrak Soal v1.2', () => {
   const legacyTemplate: PromptTemplateRecord = {
     id: 'legacy-v10',
     name: 'Template Lama v1.0',
@@ -211,8 +211,8 @@ test('Legacy v1.0 saved templates remain loadable and automatically compile agai
   assert.equal(visible[0].contractVersion, 'v1.0');
 
   const compiledPrompt = buildFullAiPrompt(visible[0].config, visible[0].customBlockA ?? undefined);
-  assert.equal(PROMPT_CONTRACT_VERSION, 'v1.1');
-  assert.match(compiledPrompt, /KONTRAK SOAL v1\.1/);
+  assert.equal(PROMPT_CONTRACT_VERSION, 'v1.2');
+  assert.match(compiledPrompt, /KONTRAK SOAL v1\.2/);
   assert.ok(compiledPrompt.includes('```json'));
 });
 

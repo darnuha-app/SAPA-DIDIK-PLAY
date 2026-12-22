@@ -44,6 +44,7 @@ import {
   advanceTeamSpotlight,
   buildSessionScorePayload,
   continueAfterPackExhausted,
+  countSkippedMultiSelectQuestions,
   createInitialTugState,
   extendTugTimer,
   extractPlayableQuestions,
@@ -229,6 +230,10 @@ export const TugOfWarGame: React.FC<GameStagePluginProps> = ({
   const playableQuestions = useMemo(
     () => extractPlayableQuestions(rawRecords, config.difficulty),
     [rawRecords, config.difficulty],
+  );
+  const skippedMultiSelectCount = useMemo(
+    () => countSkippedMultiSelectQuestions(rawRecords),
+    [rawRecords],
   );
 
   // Mirror state to document.body.dataset.state for predictable testability
@@ -581,6 +586,7 @@ export const TugOfWarGame: React.FC<GameStagePluginProps> = ({
         onSelectPack={onSelectPack}
         onCreateNewPack={onCreateNewPack}
         playableCount={playableQuestions.length}
+        skippedMultiSelectCount={skippedMultiSelectCount}
         loadingQuestions={loadingQuestions}
         config={config}
         onChangeConfig={setConfig}

@@ -27,14 +27,29 @@ import {
   type SanitizeAndValidateResult,
 } from '../autoSanitizer';
 import {
+  MAX_BATCH_IMPORT_FILES,
+  applyFilenameTitleFallback,
+  buildExistingTitleSet,
+  isDuplicatePackTitle,
+  processBatchImportFile,
+  sliceBatchFilesWithLimit,
+  toggleAllSelectableBatchEntries,
+  toggleBatchEntrySelection,
+  updateBatchEntryTitle,
+  type BatchImportEntry,
+} from '../batchImportLogic';
+import {
   defaultKelasForPhase,
   inferLevelFromPhase,
   type UniversalPackMetadata,
 } from '../universalSchema';
+import {BatchImportQueuePanel} from './BatchImportQueuePanel';
 
 interface JsonImportSanitizerPanelProps {
   isOnline: boolean;
+  existingUserCustomTitles?: string[];
   onPackSaved: (pack: QuestionPackRecord) => Promise<void> | void;
+  onBatchPacksSaved?: (packs: QuestionPackRecord[]) => Promise<void> | void;
 }
 
 async function copyRepairPromptSafe(text: string): Promise<boolean> {
@@ -64,7 +79,12 @@ async function copyRepairPromptSafe(text: string): Promise<boolean> {
 
 export const JsonImportSanitizerPanel: React.FC<
   JsonImportSanitizerPanelProps
-> = ({isOnline, onPackSaved}) => {
+> = ({
+  isOnline,
+  existingUserCustomTitles = [],
+  onPackSaved,
+  onBatchPacksSaved,
+}) => {
   const [rawInput, setRawInput] = useState('');
   const [result, setResult] = useState<SanitizeAndValidateResult | null>(null);
   const [editableMeta, setEditableMeta] =
@@ -74,63 +94,161 @@ export const JsonImportSanitizerPanel: React.FC<
   const [saveFeedback, setSaveFeedback] = useState<string | null>(null);
   const [uploadedFileName, setUploadedFileName] = useState<string | null>(null);
   const [fileUploadError, setFileUploadError] = useState<string | null>(null);
+
+  // Multi-file batch import queue state (only active when >= 2 files selected)
+  const [batchQueue, setBatchQueue] = useState<BatchImportEntry[]>([]);
+  const [batchLimitNotice, setBatchLimitNotice] = useState<string | null>(null);
+  const [batchProcessingProgress, setBatchProcessingProgress] = useState<{
+    processed: number;
+    total: number;
+  } | null>(null);
+  const [batchSavingProgress, setBatchSavingProgress] = useState<{
+    completed: number;
+    total: number;
+    currentTitle: string;
+  } | null>(null);
+
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const existingTitleSet = React.useMemo(
+    () => buildExistingTitleSet(existingUserCustomTitles),
+    [existingUserCustomTitles],
+  );
+
+  const singleTitleIsDuplicate = Boolean(
+    editableMeta &&
+      isDuplicatePackTitle(editableMeta.judul_paket, existingTitleSet),
+  );
 
   const handleAnalyze = () => {
     setSaveFeedback(null);
     setFileUploadError(null);
+    setBatchQueue([]);
+    setBatchLimitNotice(null);
     const analyzed = sanitizeAndValidateAiJson(rawInput);
     setResult(analyzed);
     setEditableMeta(analyzed.metadata);
   };
 
-  const handleUploadTextFile = async (
+  const handleUploadTextFiles = async (
     event: React.ChangeEvent<HTMLInputElement>,
   ) => {
-    const file = event.target.files?.[0];
+    const pickedFiles = Array.from(event.target.files ?? []);
     event.target.value = '';
-    if (!file) return;
+    if (pickedFiles.length === 0) return;
 
     setSaveFeedback(null);
     setFileUploadError(null);
 
-    const fileCheck = validateAiTextImportFile({
-      name: file.name,
-      size: file.size,
-      type: file.type,
-    });
-    if (!fileCheck.valid) {
-      setUploadedFileName(null);
-      setFileUploadError(
-        fileCheck.error ??
-          'File belum dapat dibaca. Gunakan file teks .json, .txt, atau .md.',
-      );
-      return;
-    }
+    // 1 File selected -> preserve smooth familiar single-file preview flow!
+    if (pickedFiles.length === 1) {
+      const file = pickedFiles[0];
+      setBatchQueue([]);
+      setBatchLimitNotice(null);
 
-    try {
-      const content = await file.text();
-      const contentCheck = validateAiTextImportContent(content);
-      if (!contentCheck.valid) {
+      const fileCheck = validateAiTextImportFile({
+        name: file.name,
+        size: file.size,
+        type: file.type,
+      });
+      if (!fileCheck.valid) {
         setUploadedFileName(null);
         setFileUploadError(
-          contentCheck.error ??
-            'Isi file tidak terbaca sebagai teks valid.',
+          fileCheck.error ??
+            'File belum dapat dibaca. Gunakan file teks .json, .txt, atau .md.',
         );
         return;
       }
 
-      setUploadedFileName(file.name);
-      setRawInput(content);
-      const analyzed = sanitizeAndValidateAiJson(content);
-      setResult(analyzed);
-      setEditableMeta(analyzed.metadata);
-    } catch {
-      setUploadedFileName(null);
-      setFileUploadError(
-        'Gagal membaca isi file dari perangkat. Coba pilih ulang file .json, .txt, atau .md Anda.',
-      );
+      try {
+        const content = await file.text();
+        const contentCheck = validateAiTextImportContent(content);
+        if (!contentCheck.valid) {
+          setUploadedFileName(null);
+          setFileUploadError(
+            contentCheck.error ??
+              'Isi file tidak terbaca sebagai teks valid.',
+          );
+          return;
+        }
+
+        setUploadedFileName(file.name);
+        setRawInput(content);
+        const analyzed = sanitizeAndValidateAiJson(content);
+        const {metadata} = applyFilenameTitleFallback(analyzed, file.name);
+        setResult({...analyzed, metadata});
+        setEditableMeta(metadata);
+      } catch {
+        setUploadedFileName(null);
+        setFileUploadError(
+          'Gagal membaca isi file dari perangkat. Coba pilih ulang file .json, .txt, atau .md Anda.',
+        );
+      }
+      return;
     }
+
+    // >= 2 Files selected -> switch smoothly to Multi-File Batch Import Queue!
+    setRawInput('');
+    setResult(null);
+    setEditableMeta(null);
+    setUploadedFileName(null);
+
+    const {accepted, limitNotice} = sliceBatchFilesWithLimit(
+      pickedFiles,
+      MAX_BATCH_IMPORT_FILES,
+    );
+    setBatchLimitNotice(limitNotice);
+    setBatchQueue([]);
+    setBatchProcessingProgress({processed: 0, total: accepted.length});
+
+    const processedEntries: BatchImportEntry[] = [];
+    const batchRunId = Date.now();
+
+    for (let idx = 0; idx < accepted.length; idx += 1) {
+      const file = accepted[idx];
+      const entryId = `batch-${batchRunId}-${idx}`;
+      const preCheck = validateAiTextImportFile({
+        name: file.name,
+        size: file.size,
+        type: file.type,
+      });
+
+      let rawText: string | undefined;
+      let readError: string | undefined;
+
+      // Never read oversized or unsupported files into RAM
+      if (preCheck.valid) {
+        try {
+          rawText = await file.text();
+        } catch {
+          readError = 'read_failed';
+        }
+      }
+
+      const entry = processBatchImportFile(
+        {
+          id: entryId,
+          name: file.name,
+          size: file.size,
+          type: file.type,
+          rawText,
+          readError,
+        },
+        existingTitleSet,
+      );
+      processedEntries.push(entry);
+      setBatchProcessingProgress({
+        processed: idx + 1,
+        total: accepted.length,
+      });
+
+      // Yield briefly on every 4 files so low-RAM school laptops/phones stay responsive
+      if ((idx + 1) % 4 === 0) {
+        await new Promise((resolve) => window.setTimeout(resolve, 0));
+      }
+    }
+
+    setBatchQueue(processedEntries);
+    setBatchProcessingProgress(null);
   };
 
   const handleClear = () => {
@@ -140,6 +258,8 @@ export const JsonImportSanitizerPanel: React.FC<
     setSaveFeedback(null);
     setUploadedFileName(null);
     setFileUploadError(null);
+    setBatchQueue([]);
+    setBatchLimitNotice(null);
   };
 
   const handleCopyRepair = async () => {
@@ -171,6 +291,7 @@ export const JsonImportSanitizerPanel: React.FC<
       setRawInput('');
       setResult(null);
       setEditableMeta(null);
+      setUploadedFileName(null);
     } catch (err) {
       setSaveFeedback(
         err instanceof Error
@@ -180,6 +301,98 @@ export const JsonImportSanitizerPanel: React.FC<
     } finally {
       setSaving(false);
     }
+  };
+
+  const handleSaveBatchSelected = async () => {
+    const selectedEntries = batchQueue.filter(
+      (entry) =>
+        entry.selected &&
+        entry.status !== 'failed' &&
+        entry.validItems.length > 0,
+    );
+    if (selectedEntries.length === 0) return;
+
+    setSaveFeedback(null);
+    setBatchSavingProgress({
+      completed: 0,
+      total: selectedEntries.length,
+      currentTitle: selectedEntries[0].metadata.judul_paket,
+    });
+
+    const savedPacks: QuestionPackRecord[] = [];
+    const failedSaveNames: string[] = [];
+
+    for (let idx = 0; idx < selectedEntries.length; idx += 1) {
+      const entry = selectedEntries[idx];
+      const safeTitle =
+        entry.metadata.judul_paket.trim() || 'Paket Soal Impor AI';
+      setBatchSavingProgress({
+        completed: idx,
+        total: selectedEntries.length,
+        currentTitle: safeTitle,
+      });
+
+      try {
+        const savedPack = await savePackWithUniversalItems({
+          metadata: {
+            ...entry.metadata,
+            judul_paket: safeTitle,
+            mapel: entry.metadata.mapel.trim() || 'Umum',
+          },
+          items: entry.validItems,
+        });
+        savedPacks.push(savedPack);
+      } catch {
+        failedSaveNames.push(entry.fileName);
+      }
+
+      setBatchSavingProgress({
+        completed: idx + 1,
+        total: selectedEntries.length,
+        currentTitle: safeTitle,
+      });
+    }
+
+    if (savedPacks.length > 0) {
+      if (onBatchPacksSaved) {
+        await onBatchPacksSaved(savedPacks);
+      } else {
+        for (const pack of savedPacks) {
+          await onPackSaved(pack);
+        }
+      }
+    }
+
+    const totalSavedItems = savedPacks.reduce(
+      (sum, pack) => sum + pack.itemCount,
+      0,
+    );
+
+    if (failedSaveNames.length === 0) {
+      setSaveFeedback(
+        `Berhasil menyimpan ${savedPacks.length} paket (${totalSavedItems} soal valid) ke Bank Soal lokal${
+          isOnline
+            ? ' & dimasukkan ke antrean sinkronisasi cloud.'
+            : ' (mode offline: antre sinkronisasi otomatis saat online).'
+        }`,
+      );
+      setBatchQueue([]);
+      setBatchLimitNotice(null);
+    } else {
+      setSaveFeedback(
+        `${savedPacks.length} paket berhasil disimpan (${totalSavedItems} soal), ${failedSaveNames.length} file gagal disimpan ke penyimpanan lokal (${failedSaveNames.join(', ')}).`,
+      );
+      const savedEntryIds = new Set(
+        selectedEntries
+          .filter((entry) => !failedSaveNames.includes(entry.fileName))
+          .map((entry) => entry.id),
+      );
+      setBatchQueue((prev) =>
+        prev.filter((entry) => !savedEntryIds.has(entry.id)),
+      );
+    }
+
+    setBatchSavingProgress(null);
   };
 
   return (
@@ -195,13 +408,14 @@ export const JsonImportSanitizerPanel: React.FC<
               Unggah File (.json, .txt, .md) atau Tempel Hasil AI
             </h3>
             <p className="mt-1 text-sm text-[#5F6A7B]">
-              Unggah langsung file unduhan dari ChatGPT / Gemini / AI Studio
-              (.json, .txt, atau .md, maks. 2 MB) atau tempel teksnya di bawah
-              ini. Teks pengantar, blok markdown, dan rumus matematika akan
-              dirapikan otomatis.
+              Unggah 1 file atau banyak file sekaligus dari ChatGPT / Gemini /
+              AI Studio (.json, .txt, atau .md — maks. {MAX_BATCH_IMPORT_FILES}{' '}
+              file/batch &amp; 2 MB/file), atau tempel teksnya di bawah ini.
+              Teks pengantar, blok markdown, dan rumus matematika dirapikan
+              otomatis.
             </p>
           </div>
-          {rawInput.trim().length > 0 && (
+          {(rawInput.trim().length > 0 || batchQueue.length > 0) && (
             <button
               type="button"
               onClick={handleClear}
@@ -213,21 +427,23 @@ export const JsonImportSanitizerPanel: React.FC<
           )}
         </div>
 
-        {/* Direct File Upload Bar (.json / .txt / .md) */}
+        {/* Direct File Upload Bar (.json / .txt / .md — Single or Multi-File Batch) */}
         <div className="mt-4 flex flex-col gap-2.5 rounded-xl border border-dashed border-[#93C5FD] bg-[#F5F8FF] p-3.5 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex items-start gap-2.5 min-w-0">
+          <div className="flex min-w-0 items-start gap-2.5">
             <FileText
               className="mt-0.5 h-4 w-4 shrink-0 text-[#1B4FD8]"
               aria-hidden="true"
             />
             <div className="min-w-0">
               <p className="text-xs font-extrabold text-[#151B26]">
-                Unggah file (.json, .txt, .md) atau tempel hasil AI di sini
+                Unggah 1 atau banyak file (.json, .txt, .md) sekaligus
               </p>
               <p className="mt-0.5 text-[11px] text-[#475569]">
                 {uploadedFileName
                   ? `File dimuat & langsung diperiksa: ${uploadedFileName}`
-                  : 'Tanpa perlu ganti ekstensi atau salin manual — langsung diproses Auto-Sanitizer (maks. 2 MB).'}
+                  : batchQueue.length > 0
+                    ? `${batchQueue.length} file berada di antrean Impor Massal di bawah.`
+                    : `Pilih 1 file untuk pratinjau langsung, atau 2–${MAX_BATCH_IMPORT_FILES} file sekaligus untuk Impor Massal (maks. 2 MB/file).`}
               </p>
             </div>
           </div>
@@ -236,9 +452,10 @@ export const JsonImportSanitizerPanel: React.FC<
             <input
               ref={fileInputRef}
               type="file"
+              multiple
               data-testid="ai-text-file-input"
               accept=".json,.txt,.md,application/json,text/plain,text/markdown"
-              onChange={(e) => void handleUploadTextFile(e)}
+              onChange={(e) => void handleUploadTextFiles(e)}
               className="hidden"
             />
             <button
@@ -305,8 +522,37 @@ export const JsonImportSanitizerPanel: React.FC<
         </div>
       )}
 
-      {/* Sanitization & Validation Output */}
-      {result && (
+      {/* Multi-File Batch Import Preview Queue (when >= 2 files selected) */}
+      {(batchQueue.length > 0 || batchProcessingProgress !== null) && (
+        <BatchImportQueuePanel
+          entries={batchQueue}
+          limitNotice={batchLimitNotice}
+          processingProgress={batchProcessingProgress}
+          savingProgress={batchSavingProgress}
+          isOnline={isOnline}
+          onToggleEntry={(entryId) =>
+            setBatchQueue((prev) => toggleBatchEntrySelection(prev, entryId))
+          }
+          onToggleAllSelectable={(selectAll) =>
+            setBatchQueue((prev) =>
+              toggleAllSelectableBatchEntries(prev, selectAll),
+            )
+          }
+          onChangeEntryTitle={(entryId, nextTitle) =>
+            setBatchQueue((prev) =>
+              updateBatchEntryTitle(prev, entryId, nextTitle, existingTitleSet),
+            )
+          }
+          onCopyRepairPrompt={async (_entryId, prompt) =>
+            copyRepairPromptSafe(prompt)
+          }
+          onClearQueue={handleClear}
+          onSaveSelected={handleSaveBatchSelected}
+        />
+      )}
+
+      {/* Single-File / Paste Sanitization & Validation Output */}
+      {result && batchQueue.length === 0 && (
         <section
           data-testid="sanitizer-result-panel"
           className="space-y-5 rounded-2xl border border-[#CBD5E1] bg-white p-5 md:p-6"
@@ -421,12 +667,26 @@ export const JsonImportSanitizerPanel: React.FC<
 
                 <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
                   <div className="sm:col-span-2">
-                    <label
-                      htmlFor="imp-judul"
-                      className="block text-xs font-bold text-[#334155]"
-                    >
-                      Judul Paket
-                    </label>
+                    <div className="flex flex-wrap items-center justify-between gap-1.5">
+                      <label
+                        htmlFor="imp-judul"
+                        className="block text-xs font-bold text-[#334155]"
+                      >
+                        Judul Paket
+                      </label>
+                      {singleTitleIsDuplicate && (
+                        <span
+                          data-testid="single-import-duplicate-badge"
+                          className="inline-flex items-center gap-1 rounded-md border border-[#FCD34D] bg-[#FFFBEB] px-2 py-0.5 text-[11px] font-extrabold text-[#92400E]"
+                        >
+                          <AlertTriangle
+                            className="h-3 w-3 shrink-0"
+                            aria-hidden="true"
+                          />
+                          <span>Judul sudah ada</span>
+                        </span>
+                      )}
+                    </div>
                     <input
                       id="imp-judul"
                       data-testid="import-meta-title"
@@ -517,6 +777,11 @@ export const JsonImportSanitizerPanel: React.FC<
                       <div className="min-w-0 flex-1">
                         <p className="text-xs font-semibold text-[#475569]">
                           No. {idx + 1} · {QUESTION_TYPE_LABELS[item.tipe]}
+                          {item.tipe === 'pilihan_ganda' &&
+                          item.kunci_ganda &&
+                          item.kunci_ganda.length >= 2
+                            ? ' · PG Kompleks (Multi-Centang)'
+                            : ''}
                           {item.visual_type !== 'none' && item.visual_content
                             ? ` · Visual (${item.visual_type})`
                             : ''}
@@ -526,12 +791,21 @@ export const JsonImportSanitizerPanel: React.FC<
                           <MathTextRenderer text={item.pertanyaan} />
                         </div>
                         <p className="mt-1 text-xs text-[#334155]">
-                          {item.tipe === 'pilihan_ganda' && (
-                            <>
-                              Kunci: <MathTextRenderer text={item.kunci} /> (
-                              {item.opsi.length} opsi)
-                            </>
-                          )}
+                          {item.tipe === 'pilihan_ganda' &&
+                            (item.kunci_ganda && item.kunci_ganda.length >= 2 ? (
+                              <>
+                                Kunci Ganda ({item.kunci_ganda.length}):{' '}
+                                <MathTextRenderer
+                                  text={item.kunci_ganda.join(' · ')}
+                                />{' '}
+                                ({item.opsi.length} opsi)
+                              </>
+                            ) : (
+                              <>
+                                Kunci: <MathTextRenderer text={item.kunci} /> (
+                                {item.opsi.length} opsi)
+                              </>
+                            ))}
                           {item.tipe === 'pair' &&
                             `${item.pasangan.length} pasangan cocokkan`}
                           {item.tipe === 'sequence' &&

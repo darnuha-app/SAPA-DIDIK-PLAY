@@ -1,4 +1,5 @@
 import {
+  isMultiSelectMcq,
   recordToUniversalItem,
   type AudioType,
   type EducationPhase,
@@ -212,7 +213,26 @@ function extractOptionalHint(payload: Record<string, unknown> | undefined): stri
 }
 
 /**
- * Extracts ONLY `pilihan_ganda` and `boolean` questions from Universal Question Schema records.
+ * Counts Pilihan Ganda Kompleks (multi-centang `kunci_ganda`) records that are safely skipped
+ * by single-choice games like Puncak Juara Ilmu.
+ */
+export function countSkippedMultiSelectMountainQuestions(
+  records: readonly QuestionItemRecord[],
+): number {
+  let skipped = 0;
+  for (const record of records) {
+    if (record.questionType !== 'pilihan_ganda') continue;
+    const universal = recordToUniversalItem(record);
+    if (isMultiSelectMcq(universal)) {
+      skipped += 1;
+    }
+  }
+  return skipped;
+}
+
+/**
+ * Extracts ONLY single-choice `pilihan_ganda` and `boolean` questions from Universal Question Schema records.
+ * - Safely skips PG Kompleks (`isMultiSelectMcq`) items so they are NEVER misread as single-choice MCQ.
  * - Adapts `boolean` automatically into 2 crisp options (`A: Benar`, `B: Salah` or custom pack labels).
  * - Preserves optional `hint` metadata for Lifeline 3 (`Petunjuk / Ganti Soal`).
  * - If optional `difficulty` metadata exists on any question, stably sorts easy -> medium -> hard.
@@ -233,6 +253,10 @@ export function extractPlayableMountainQuestions(
     }
 
     const universal = recordToUniversalItem(record);
+    if (isMultiSelectMcq(universal)) {
+      continue;
+    }
+
     const difficultyRank = normalizeDifficultyRank(
       record.payload?.difficulty ?? record.payload?.tingkat_kesulitan,
     );

@@ -35,6 +35,7 @@ interface TugOfWarLobbyProps {
   onSelectPack?: (packId: string) => void;
   onCreateNewPack?: () => void;
   playableCount: number;
+  skippedMultiSelectCount?: number;
   loadingQuestions: boolean;
   config: TugConfig;
   onChangeConfig: (next: TugConfig) => void;
@@ -131,6 +132,7 @@ export const TugOfWarLobby: React.FC<TugOfWarLobbyProps> = ({
   onSelectPack,
   onCreateNewPack,
   playableCount,
+  skippedMultiSelectCount = 0,
   loadingQuestions,
   config,
   onChangeConfig,
@@ -184,11 +186,15 @@ export const TugOfWarLobby: React.FC<TugOfWarLobbyProps> = ({
             <AlertCircle className="h-9 w-9" aria-hidden="true" />
           </div>
           <h2 className="font-display mt-4 text-2xl font-extrabold text-[#151B26]">
-            Paket Soal Belum Cocok untuk Tarik Tambang
+            {skippedMultiSelectCount > 0
+              ? 'Paket Ini Khusus PG Kompleks (Multi-Centang)'
+              : 'Paket Soal Belum Cocok untuk Tarik Tambang'}
           </h2>
           <p className="mt-2 text-sm leading-relaxed text-[#3D4756]">
             {activePack
-              ? `Paket "${cleanPackTitle(activePack.title)}" belum memiliki soal Pilihan Ganda atau Benar / Salah. Pilih paket lain di bawah atau buat paket soal baru.`
+              ? skippedMultiSelectCount > 0
+                ? `Paket "${cleanPackTitle(activePack.title)}" berisi ${skippedMultiSelectCount} soal Pilihan Ganda Kompleks (multi-centang) yang disiapkan untuk game simulasi TKA / multi-centang. Tarik Tambang Edukasi hanya memainkan Pilihan Ganda tunggal atau Benar / Salah. Pilih paket lain di bawah atau buat paket soal baru.`
+                : `Paket "${cleanPackTitle(activePack.title)}" belum memiliki soal Pilihan Ganda atau Benar / Salah. Pilih paket lain di bawah atau buat paket soal baru.`
               : 'Belum ada paket soal aktif yang dipilih. Pilih paket di bawah atau buat paket soal baru.'}
           </p>
 
@@ -272,7 +278,11 @@ export const TugOfWarLobby: React.FC<TugOfWarLobbyProps> = ({
                   htmlFor="tug-lobby-pack-select"
                   className="block text-[11px] font-bold text-[#5F6A7B]"
                 >
-                  Paket Soal Aktif ({loadingQuestions ? 'memuat...' : `${playableCount} soal siap`})
+                  Paket Soal Aktif (
+                  {loadingQuestions
+                    ? 'memuat...'
+                    : `${playableCount} soal siap${skippedMultiSelectCount > 0 ? ` · ${skippedMultiSelectCount} PG Kompleks dilewati` : ''}`}
+                  )
                 </label>
                 <select
                   id="tug-lobby-pack-select"
