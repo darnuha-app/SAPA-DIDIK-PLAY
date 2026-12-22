@@ -136,7 +136,9 @@ export default function App() {
   );
   const [selectedPackId, setSelectedPackId] = useState<string | null>(null);
   const [connectIFPOpen, setConnectIFPOpen] = useState(false);
-  const [stageOrigin, setStageOrigin] = useState<'home' | 'ifp_hub'>('home');
+  const [stageOrigin, setStageOrigin] = useState<'home' | 'ifp_hub' | 'prep'>(
+    'home',
+  );
   const [ifpHubOrigin, setIfpHubOrigin] = useState<'ifp_gate' | 'prep'>(
     'ifp_gate',
   );
@@ -812,10 +814,24 @@ export default function App() {
     handleOpenHomeFeature('ai_builder');
   }, [handleOpenHomeFeature, isAuthenticated, hasTeacherWorkspaceAccess]);
 
+  const handleOpenDiagnosticSandbox = useCallback(() => {
+    const sandbox = gamePluginRegistry.getById('ergonomic-storage-sandbox');
+    if (!sandbox) return;
+    setStageOrigin('prep');
+    setActivePlugin(sandbox);
+    setMode('ifp_stage');
+  }, []);
+
   const handleExitPluginToHub = useCallback(() => {
     hybridAudioPlayer.stop();
     setActivePlugin(null);
-    setMode(stageOrigin === 'home' ? 'gateway' : 'ifp_hub');
+    setMode(
+      stageOrigin === 'home'
+        ? 'gateway'
+        : stageOrigin === 'prep'
+          ? 'prep'
+          : 'ifp_hub',
+    );
   }, [stageOrigin]);
 
   // Synchronized 2-second long-press exit:
@@ -1010,6 +1026,11 @@ export default function App() {
     return packs[0] ?? null;
   }, [stagePackCatalog, selectedPackId, packs]);
 
+  const publicGameCount = useMemo(
+    () => gamePluginRegistry.getAll().filter((p) => !p.isSandbox).length,
+    [],
+  );
+
   if (!isReady) {
     return (
       <div className="flex min-h-dvh items-center justify-center bg-[#F7F6F2] px-6 text-center text-[#151B26]">
@@ -1047,7 +1068,7 @@ export default function App() {
           isRootAdmin={isRootAdmin}
           packCount={packs.length}
           totalQuestionCount={totalQuestionCount}
-          pluginCount={gamePluginRegistry.getAll().length}
+          pluginCount={publicGameCount}
           playStats={gamePlayStats}
           onEnterTeacherPrep={() => setMode('prep')}
           onEnterIFPGate={handleEnterIFPGate}
@@ -1073,7 +1094,7 @@ export default function App() {
           onSaveTeacherProfile={handleSaveTeacherProfile}
           preferences={preferences}
           onSavePreferences={handleSavePreferences}
-          registeredPluginCount={gamePluginRegistry.getAll().length}
+          registeredPluginCount={publicGameCount}
           isAuthenticated={isAuthenticated}
           authEmail={authEmail}
           signedLicense={signedLicense}
@@ -1092,6 +1113,7 @@ export default function App() {
           externalBankSoalNav={externalBankSoalNav}
           authGateNotice={pendingAuthIntent?.reason ?? null}
           onDismissAuthGateNotice={() => setPendingAuthIntent(null)}
+          onOpenDiagnosticSandbox={handleOpenDiagnosticSandbox}
         />
       )}
 
@@ -1145,7 +1167,13 @@ export default function App() {
           childTouchZone={childTouchZone}
           onToggleChildTouchZone={() => setChildTouchZone((prev) => !prev)}
           onExitStage={handleExitPluginToHub}
-          exitLabel={stageOrigin === 'home' ? 'Kembali' : 'Kembali ke Game'}
+          exitLabel={
+            stageOrigin === 'home'
+              ? 'Kembali'
+              : stageOrigin === 'prep'
+                ? 'Kembali ke Pengaturan'
+                : 'Kembali ke Game'
+          }
           companionSpeakerEnabled={companionSpeakerEnabled}
           onToggleCompanionSpeaker={
             activeIFPSession

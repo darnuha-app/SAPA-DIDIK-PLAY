@@ -123,6 +123,7 @@ interface TeacherPrepShellProps {
   externalBankSoalNav?: {view: 'list' | 'ai_builder'; nonce: number} | null;
   authGateNotice?: string | null;
   onDismissAuthGateNotice?: () => void;
+  onOpenDiagnosticSandbox?: () => void;
 }
 
 const ADMIN_SUB_MENUS: Array<{
@@ -183,6 +184,7 @@ export const TeacherPrepShell: React.FC<TeacherPrepShellProps> = ({
   externalBankSoalNav = null,
   authGateNotice = null,
   onDismissAuthGateNotice,
+  onOpenDiagnosticSandbox,
 }) => {
   const [checkingUpdate, setCheckingUpdate] = useState(false);
   const [logoImgFailed, setLogoImgFailed] = useState(false);
@@ -1462,7 +1464,7 @@ export const TeacherPrepShell: React.FC<TeacherPrepShellProps> = ({
                     </button>
                   </div>
 
-                  <div className="flex flex-wrap items-center justify-between gap-3 pt-3.5">
+                  <div className="flex flex-wrap items-center justify-between gap-3 py-3.5">
                     <label
                       htmlFor="default-phase-select"
                       className="text-sm font-bold text-[#151B26]"
@@ -1489,6 +1491,29 @@ export const TeacherPrepShell: React.FC<TeacherPrepShellProps> = ({
                       )}
                     </select>
                   </div>
+
+                  {onOpenDiagnosticSandbox && (
+                    <div className="flex flex-wrap items-center justify-between gap-3 pt-3.5">
+                      <div className="min-w-0">
+                        <p className="text-sm font-bold text-[#151B26]">
+                          Papan Uji Sentuh &amp; Media (Sandbox)
+                        </p>
+                        <p className="text-xs text-[#5F6A7B]">
+                          Diagnostik tampilan rumus, audio, dan tombol sentuh
+                          kelas.
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        data-testid="pengaturan-open-sandbox-btn"
+                        onClick={onOpenDiagnosticSandbox}
+                        className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-[#DFDCD4] bg-[#F9F8F5] px-3.5 text-xs font-bold text-[#151B26] hover:bg-[#EFECE6]"
+                      >
+                        <MonitorPlay className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>Buka Uji Sentuh</span>
+                      </button>
+                    </div>
+                  )}
                 </div>
               </section>
             </div>

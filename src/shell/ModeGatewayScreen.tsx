@@ -1,6 +1,7 @@
 import React, {useMemo, useState} from 'react';
 import {
   ArrowRight,
+  Clock,
   Compass,
   ExternalLink,
   Gamepad2,
@@ -13,19 +14,14 @@ import {
   QrCode,
   RotateCcw,
   Search,
+  Sparkles,
   UserCircle2,
   Users,
   X,
 } from 'lucide-react';
 import type {UserRole} from '../core/auth/licenseGrace';
 import {canAccessTeacherWorkspace} from '../core/auth/roleLogic';
-import {
-  DEFAULT_HOME_POPULAR_LIMIT,
-  GAME_CATALOG_FILTER_LABELS,
-  GAME_CATALOG_SORT_FILTERS,
-  type GameCatalogSortFilter,
-  type GamePlayStatsMap,
-} from '../core/config/gameCatalogLogic';
+import type {GamePlayStatsMap} from '../core/config/gameCatalogLogic';
 import type {AppRemoteConfig} from '../core/config/remoteConfig';
 import {
   EDUCATION_LEVELS,
@@ -40,12 +36,19 @@ import {gamePluginRegistry} from '../core/registry/pluginRegistry';
 import type {GamePluginDefinition} from '../core/registry/types';
 import type {LocalTeacherProfile} from '../core/storage/schema';
 import {resolveLocalSvgAsset} from '../design/localShapes';
-import {GameCardBannerSvg} from './GameCardBannerSvg';
+import {AnimatedGameSceneThumbnail} from './AnimatedGameSceneThumbnail';
+import {ComingSoonShowcaseModal} from './ComingSoonShowcaseModal';
 import {
-  filterHomeGamesWithSearch,
   getGameCategoryMeta,
   type HomeGameCategoryMeta,
 } from './homeCatalogHelpers';
+import {
+  SHOWCASE_FILTER_LABELS,
+  SHOWCASE_FILTER_TABS,
+  filterShowcaseCatalog,
+  type ShowcaseFilterTab,
+  type ShowcaseRoadmapGame,
+} from './showcaseGamesCatalog';
 
 export type HomeFeatureIntent =
   | 'ruang_guru'
@@ -80,7 +83,9 @@ const SHORT_TIER_NAME: Record<SubscriptionTier, string> = {
   platinum: 'Platinum',
 };
 
-function formatEducationLevelsSummary(levels: readonly EducationLevel[]): string {
+function formatEducationLevelsSummary(
+  levels: readonly EducationLevel[],
+): string {
   if (levels.length === 0) return 'Semua Jenjang';
   if (levels.length === EDUCATION_LEVELS.length) return 'PAUD – SMA';
   return levels.map((lvl) => EDUCATION_LEVEL_LABELS[lvl]).join(', ');
@@ -100,11 +105,11 @@ function renderCategoryIcon(kind: HomeGameCategoryMeta['iconKind']) {
 }
 
 /**
- * Halaman Utama "Game-First" (Kombinasi Bersih):
- * - Header bersih dengan identitas brand + subtitle, kolom pencarian cepat, dan tombol Masuk / Ruang Guru.
- * - Filter ganda yang dapat dikombinasikan: Urutan/Lisensi + Jenjang Pendidikan (PAUD–SMA).
- * - Kartu game 16:9 dengan ilustrasi vektor offline default (menghormati override Admin bila diubah),
- *   tag kategori singkat, deskripsi ringkas, dan CTA "Main Sekarang ->".
+ * Etalase Game Publik bergaya CrazyGames:
+ * - Bagian Atas: "Siap Dimainkan" menampilkan tepat 6 game aktif terdaftar dalam grid seimbang 3×2 (Desktop/IFP).
+ * - Bagian Bawah: "Segera Hadir (Dalam Pengembangan)" menampilkan 15 game roadmap dari manifest terpisah (auto-promosi bila rilis).
+ * - Sandbox disembunyikan dari katalog publik dan dipindahkan aman ke Pengaturan.
+ * - Thumbnail 16:9 beranimasi 60fps tanpa teks deskripsi terpotong ("...") pada kartu.
  */
 export const ModeGatewayScreen: React.FC<ModeGatewayScreenProps> = ({
   remoteConfig,
@@ -123,25 +128,30 @@ export const ModeGatewayScreen: React.FC<ModeGatewayScreenProps> = ({
     Record<string, boolean>
   >({});
   const [searchQuery, setSearchQuery] = useState('');
-  const [sortFilter, setSortFilter] =
-    useState<GameCatalogSortFilter>('popular');
+  const [tabFilter, setTabFilter] = useState<ShowcaseFilterTab>('all');
   const [educationLevelFilter, setEducationLevelFilter] = useState<
     EducationLevel | 'all'
   >('all');
-  const [showAllPopular, setShowAllPopular] = useState(false);
   const [lockedModalPlugin, setLockedModalPlugin] = useState<{
     title: string;
     minTier: SubscriptionTier;
   } | null>(null);
+  const [selectedComingSoonGame, setSelectedComingSoonGame] =
+    useState<ShowcaseRoadmapGame | null>(null);
 
   const brandSvgAsset =
     remoteConfig.logoType === 'svg'
       ? resolveLocalSvgAsset(remoteConfig.logoValue)
       : null;
 
+  const allRegisteredPlugins = useMemo(() => gamePluginRegistry.getAll(), []);
+  const registeredPluginIds = useMemo(
+    () => allRegisteredPlugins.map((p) => p.id),
+    [allRegisteredPlugins],
+  );
+
   const resolvedCatalogItems = useMemo<ResolvedGameCatalogItem[]>(() => {
-    const allPlugins = gamePluginRegistry.getAll();
-    return allPlugins.map((plugin, idx) => {
+    return allRegisteredPlugins.map((plugin, idx) => {
       const rawOverride = remoteConfig.gameOverrides[plugin.id];
       return resolveGameCatalogItem({
         plugin,
@@ -152,25 +162,24 @@ export const ModeGatewayScreen: React.FC<ModeGatewayScreenProps> = ({
         fallbackOrder: (idx + 1) * 10,
       });
     });
-  }, [remoteConfig.gameOverrides, userTier, isRootAdmin]);
+  }, [allRegisteredPlugins, remoteConfig.gameOverrides, userTier, isRootAdmin]);
 
-  const filterResult = useMemo(
+  const catalogResult = useMemo(
     () =>
-      filterHomeGamesWithSearch({
-        items: resolvedCatalogItems,
-        filter: sortFilter,
+      filterShowcaseCatalog({
+        activeCatalogItems: resolvedCatalogItems,
+        registeredPluginIds,
+        tabFilter,
         educationLevel: educationLevelFilter,
         playStats,
-        showAll: showAllPopular,
-        popularLimit: DEFAULT_HOME_POPULAR_LIMIT,
         searchQuery,
       }),
     [
       resolvedCatalogItems,
-      sortFilter,
+      registeredPluginIds,
+      tabFilter,
       educationLevelFilter,
       playStats,
-      showAllPopular,
       searchQuery,
     ],
   );
@@ -201,20 +210,20 @@ export const ModeGatewayScreen: React.FC<ModeGatewayScreenProps> = ({
 
   const handleResetFilters = () => {
     setSearchQuery('');
-    setSortFilter('all');
+    setTabFilter('all');
     setEducationLevelFilter('all');
-    setShowAllPopular(true);
   };
 
   const showLoginButton = !isAuthenticated;
   const isTeacherRole = canAccessTeacherWorkspace(userRole);
   const trimmedSearch = searchQuery.trim();
 
-  const sectionSubtitle = trimmedSearch
-    ? `${filterResult.visibleGames.length} hasil pencarian`
-    : sortFilter === 'popular' && !showAllPopular
-      ? `${filterResult.visibleGames.length} permainan terpopuler`
-      : `${filterResult.visibleGames.length} permainan tersedia`;
+  const headerCountText = trimmedSearch
+    ? `${catalogResult.totalVisibleCount} hasil pencarian`
+    : catalogResult.activeGames.length > 0 &&
+        catalogResult.comingSoonGames.length > 0
+      ? `${catalogResult.totalVisibleCount} game (${catalogResult.activeGames.length} siap main)`
+      : `${catalogResult.totalVisibleCount} permainan`;
 
   return (
     <div
@@ -329,7 +338,7 @@ export const ModeGatewayScreen: React.FC<ModeGatewayScreenProps> = ({
         </div>
       </header>
 
-      {/* Main Pure Game Catalog */}
+      {/* Main Showcase Catalog */}
       <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col px-4 py-6 sm:px-6 sm:py-8">
         {/* Optional Root Admin Announcement Banner */}
         {remoteConfig.announcementEnabled &&
@@ -359,32 +368,32 @@ export const ModeGatewayScreen: React.FC<ModeGatewayScreenProps> = ({
             </div>
           )}
 
-        {/* Section Header + Dual Clean Filters */}
-        <section aria-label="Katalog Permainan" className="pb-8">
+        {/* Section Header + Combined Filter Toolbar */}
+        <section aria-label="Etalase Permainan Edukasi" className="pb-8">
           <div className="flex flex-wrap items-baseline justify-between gap-2">
             <h1 className="font-display text-2xl font-extrabold tracking-tight text-[#151B26] [text-wrap:balance] sm:text-[28px]">
-              Permainan Edukasi
+              Etalase Permainan Edukasi
             </h1>
             <p
               data-testid="home-games-count"
               className="text-xs font-semibold text-[#5F6A7B] tabular-nums sm:text-sm"
             >
-              {sectionSubtitle}
+              {headerCountText}
             </p>
           </div>
 
-          {/* Filter Toolbar: Sort/License Tabs + PAUD-SMA Education Level Control */}
+          {/* Filter Toolbar: Status/Category/License Tabs + PAUD-SMA Education Level Control */}
           <div className="mt-4 flex flex-col gap-2.5 lg:flex-row lg:items-center lg:justify-between">
-            {/* Row 1: Sort & License Filter Tabs */}
+            {/* Row 1: Showcase Status, Category & License Tabs */}
             <div
               role="tablist"
-              aria-label="Filter urutan dan lisensi game"
+              aria-label="Filter status, kategori, dan lisensi game"
               data-testid="home-sort-filter-bar"
               className="-mx-4 flex items-center gap-1 overflow-x-auto px-4 pb-0.5 sm:mx-0 sm:px-0 sm:pb-0"
             >
               <div className="inline-flex items-center gap-1 rounded-xl bg-[#EFECE6] p-1">
-                {GAME_CATALOG_SORT_FILTERS.map((key) => {
-                  const active = sortFilter === key;
+                {SHOWCASE_FILTER_TABS.map((key) => {
+                  const active = tabFilter === key;
                   return (
                     <button
                       key={key}
@@ -392,17 +401,14 @@ export const ModeGatewayScreen: React.FC<ModeGatewayScreenProps> = ({
                       role="tab"
                       aria-selected={active}
                       data-testid={`home-filter-${key}`}
-                      onClick={() => {
-                        setSortFilter(key);
-                        setShowAllPopular(key === 'all');
-                      }}
+                      onClick={() => setTabFilter(key)}
                       className={`min-h-[36px] rounded-lg px-3 text-xs font-bold whitespace-nowrap shrink-0 ${
                         active
                           ? 'bg-white text-[#151B26] shadow-xs'
                           : 'bg-transparent text-[#5F6A7B] hover:text-[#151B26]'
                       }`}
                     >
-                      {GAME_CATALOG_FILTER_LABELS[key]}
+                      {SHOWCASE_FILTER_LABELS[key]}
                     </button>
                   );
                 })}
@@ -456,8 +462,8 @@ export const ModeGatewayScreen: React.FC<ModeGatewayScreenProps> = ({
             </div>
           </div>
 
-          {/* Game Cards Grid with 16:9 Vector Banners */}
-          {filterResult.visibleGames.length === 0 ? (
+          {/* Empty State if both sections return 0 cards */}
+          {catalogResult.totalVisibleCount === 0 ? (
             <div
               data-testid="home-empty-state"
               className="mt-6 rounded-2xl border border-[#DFDCD4] bg-white px-6 py-12 text-center"
@@ -474,8 +480,8 @@ export const ModeGatewayScreen: React.FC<ModeGatewayScreenProps> = ({
                 {trimmedSearch
                   ? 'Coba kata kunci lain atau tampilkan semua permainan yang tersedia.'
                   : educationLevelFilter !== 'all'
-                    ? `Belum ada permainan ${EDUCATION_LEVEL_LABELS[educationLevelFilter]} pada kategori ${GAME_CATALOG_FILTER_LABELS[sortFilter]}.`
-                    : `Belum ada permainan pada kategori ${GAME_CATALOG_FILTER_LABELS[sortFilter]}.`}
+                    ? `Belum ada permainan ${EDUCATION_LEVEL_LABELS[educationLevelFilter]} pada kategori ${SHOWCASE_FILTER_LABELS[tabFilter]}.`
+                    : `Belum ada permainan pada kategori ${SHOWCASE_FILTER_LABELS[tabFilter]}.`}
               </p>
               <button
                 type="button"
@@ -488,167 +494,275 @@ export const ModeGatewayScreen: React.FC<ModeGatewayScreenProps> = ({
               </button>
             </div>
           ) : (
-            <div
-              data-testid="home-game-grid"
-              className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3"
-            >
-              {filterResult.visibleGames.map((resolved) => {
-                const {plugin} = resolved;
-                const svgIcon =
-                  resolved.iconType === 'svg'
-                    ? resolveLocalSvgAsset(resolved.iconValue)
-                    : null;
-                const isComingSoon = resolved.status === 'coming_soon';
-                const iconUrlFailed = Boolean(failedCardIcons[plugin.id]);
-                const categoryMeta = getGameCategoryMeta(plugin);
-                const hasCustomUrlBanner =
-                  resolved.iconType === 'url' &&
-                  Boolean(resolved.iconValue) &&
-                  !iconUrlFailed;
-
-                return (
-                  <button
-                    key={plugin.id}
-                    type="button"
-                    disabled={isComingSoon}
-                    data-testid={`home-game-card-${plugin.id}`}
-                    onClick={() => handleCardPlayClick(resolved)}
-                    className={`group sdp-pressable flex flex-col rounded-2xl border bg-white p-3.5 text-left transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1B4FD8] sm:p-4 ${
-                      isComingSoon
-                        ? 'cursor-not-allowed border-[#E6E3DB] opacity-70'
-                        : 'border-[#DFDCD4] hover:-translate-y-0.5 hover:border-[#B8C4DA] hover:shadow-sm'
-                    }`}
-                  >
-                    {/* Top 2:1 (16:8) Crisp Illustration Banner (respects Admin custom URL/SVG overrides) */}
-                    <div className="relative aspect-[2/1] w-full overflow-hidden rounded-xl border border-[#EFECE6] bg-[#F7F6F2]">
-                      {hasCustomUrlBanner ? (
-                        <img
-                          src={resolved.iconValue}
-                          alt={resolved.title}
-                          referrerPolicy="no-referrer"
-                          onError={() =>
-                            setFailedCardIcons((prev) => ({
-                              ...prev,
-                              [plugin.id]: true,
-                            }))
-                          }
-                          className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.02]"
-                        />
-                      ) : svgIcon ? (
-                        <div className="flex h-full w-full items-center justify-center bg-[#F4F7FC]">
-                          <img
-                            src={svgIcon.svgPath}
-                            alt={resolved.title}
-                            className="h-20 w-20 object-contain"
-                          />
-                        </div>
-                      ) : (
-                        <GameCardBannerSvg
-                          pluginId={plugin.id}
-                          category={plugin.category}
-                          fallbackEmoji={resolved.iconValue || '🎮'}
-                        />
-                      )}
-                    </div>
-
-                    {/* Core Content: Single Category Tag + Title + Short Description */}
-                    <div className="flex flex-1 flex-col px-1 pt-3.5">
-                      <div>
-                        <span
-                          className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-[11px] font-bold"
-                          style={{
-                            backgroundColor: categoryMeta.bgHex,
-                            color: categoryMeta.textHex,
-                          }}
-                        >
-                          {renderCategoryIcon(categoryMeta.iconKind)}
-                          <span>{categoryMeta.label}</span>
-                        </span>
-                      </div>
-
-                      <h2 className="mt-2 font-display text-lg font-extrabold leading-snug text-[#151B26] group-hover:text-[#1B4FD8]">
-                        {resolved.title}
+            <div className="mt-6 space-y-10">
+              {/* SECTION 1 (TOP): 6 GAME SIAP DIMAINKAN (Grid Seimbang 3×2 Desktop/IFP) */}
+              {catalogResult.activeGames.length > 0 && (
+                <section
+                  aria-label="Siap Dimainkan"
+                  data-testid="showcase-ready-section"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <span
+                        aria-hidden="true"
+                        className="h-2.5 w-2.5 rounded-full bg-[#0F766E]"
+                      />
+                      <h2 className="font-display text-lg font-extrabold tracking-tight text-[#151B26] sm:text-xl">
+                        Siap Dimainkan
                       </h2>
-                      <p className="mt-1 line-clamp-2 text-sm leading-relaxed text-[#5F6A7B]">
-                        {resolved.description}
-                      </p>
+                      <span className="rounded-lg bg-[#ECFAF8] px-2 py-0.5 text-xs font-extrabold text-[#0F766E] tabular-nums">
+                        {catalogResult.activeGames.length} Game
+                      </span>
                     </div>
+                  </div>
 
-                    {/* Bottom Metadata + Clear Play CTA */}
-                    <div className="mt-4 flex w-full items-center justify-between gap-2 border-t border-[#EFECE6] px-1 pt-3">
-                      <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs font-medium text-[#5F6A7B]">
-                        <span className="truncate">
-                          {formatEducationLevelsSummary(
-                            resolved.educationLevels,
-                          )}
-                        </span>
-                        <span aria-hidden="true">·</span>
-                        <span
-                          className={
-                            resolved.minTier === 'free'
-                              ? 'font-semibold text-[#0F766E]'
-                              : 'font-semibold text-[#1B4FD8]'
-                          }
+                  <div
+                    data-testid="home-game-grid"
+                    className="mt-3.5 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3"
+                  >
+                    {catalogResult.activeGames.map((resolved) => {
+                      const {plugin} = resolved;
+                      const svgIcon =
+                        resolved.iconType === 'svg'
+                          ? resolveLocalSvgAsset(resolved.iconValue)
+                          : null;
+                      const isComingSoon = resolved.status === 'coming_soon';
+                      const iconUrlFailed = Boolean(
+                        failedCardIcons[plugin.id],
+                      );
+                      const categoryMeta = getGameCategoryMeta(plugin);
+                      const hasCustomUrlBanner =
+                        resolved.iconType === 'url' &&
+                        Boolean(resolved.iconValue) &&
+                        !iconUrlFailed;
+
+                      return (
+                        <button
+                          key={plugin.id}
+                          type="button"
+                          disabled={isComingSoon}
+                          data-testid={`home-game-card-${plugin.id}`}
+                          onClick={() => handleCardPlayClick(resolved)}
+                          className={`sdp-showcase-card group sdp-pressable flex flex-col rounded-2xl border bg-white p-3 text-left transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1B4FD8] sm:p-3.5 ${
+                            isComingSoon
+                              ? 'cursor-not-allowed border-[#E6E3DB] opacity-75'
+                              : 'border-[#DFDCD4] hover:-translate-y-0.5 hover:border-[#1B4FD8]/50 hover:shadow-sm'
+                          }`}
                         >
-                          {SHORT_TIER_NAME[resolved.minTier]}
-                        </span>
-                        {resolved.isNew && (
-                          <>
-                            <span aria-hidden="true">·</span>
-                            <span className="font-bold text-[#0F766E]">
-                              Baru
+                          {/* 16:9 Animated Action Scene Thumbnail */}
+                          <div className="relative aspect-video w-full overflow-hidden rounded-xl border border-[#EFECE6] bg-[#F7F6F2]">
+                            {hasCustomUrlBanner ? (
+                              <img
+                                src={resolved.iconValue}
+                                alt={resolved.title}
+                                referrerPolicy="no-referrer"
+                                onError={() =>
+                                  setFailedCardIcons((prev) => ({
+                                    ...prev,
+                                    [plugin.id]: true,
+                                  }))
+                                }
+                                className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.02]"
+                              />
+                            ) : svgIcon ? (
+                              <div className="flex h-full w-full items-center justify-center bg-[#F4F7FC]">
+                                <img
+                                  src={svgIcon.svgPath}
+                                  alt={resolved.title}
+                                  className="h-20 w-20 object-contain"
+                                />
+                              </div>
+                            ) : (
+                              <AnimatedGameSceneThumbnail
+                                gameId={plugin.id}
+                                category={plugin.category}
+                                fallbackEmoji={resolved.iconValue || '🎮'}
+                              />
+                            )}
+                          </div>
+
+                          {/* Clean Card Body: Category Badge + Bold Title (Zero truncated descriptions) */}
+                          <div className="flex flex-1 flex-col px-1 pt-3">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span
+                                className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-[11px] font-bold"
+                                style={{
+                                  backgroundColor: categoryMeta.bgHex,
+                                  color: categoryMeta.textHex,
+                                }}
+                              >
+                                {renderCategoryIcon(categoryMeta.iconKind)}
+                                <span>{categoryMeta.label}</span>
+                              </span>
+
+                              {resolved.isNew && (
+                                <span className="inline-flex items-center rounded-lg bg-[#ECFAF8] px-2 py-1 text-[11px] font-extrabold text-[#0F766E]">
+                                  Baru
+                                </span>
+                              )}
+                            </div>
+
+                            <h3 className="mt-2 font-display text-lg font-extrabold leading-snug text-[#151B26] group-hover:text-[#1B4FD8]">
+                              {resolved.title}
+                            </h3>
+                          </div>
+
+                          {/* Bottom Metadata + Clear Play CTA */}
+                          <div className="mt-3 flex w-full items-center justify-between gap-2 border-t border-[#EFECE6] px-1 pt-3">
+                            <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs font-medium text-[#5F6A7B]">
+                              <span className="truncate">
+                                {formatEducationLevelsSummary(
+                                  resolved.educationLevels,
+                                )}
+                              </span>
+                              <span aria-hidden="true">·</span>
+                              <span
+                                className={
+                                  resolved.minTier === 'free'
+                                    ? 'font-semibold text-[#0F766E]'
+                                    : 'font-semibold text-[#1B4FD8]'
+                                }
+                              >
+                                {SHORT_TIER_NAME[resolved.minTier]}
+                              </span>
+                            </div>
+
+                            {resolved.isTierLocked ? (
+                              <span
+                                data-testid={`home-locked-plugin-${plugin.id}`}
+                                className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-[#FEF7E6] px-2.5 py-1.5 text-xs font-bold text-[#B45309] whitespace-nowrap"
+                              >
+                                <Lock
+                                  className="h-3.5 w-3.5"
+                                  aria-hidden="true"
+                                />
+                                <span>{SHORT_TIER_NAME[resolved.minTier]}</span>
+                              </span>
+                            ) : isComingSoon ? (
+                              <span className="shrink-0 text-xs font-semibold text-[#5F6A7B] whitespace-nowrap">
+                                Segera Hadir
+                              </span>
+                            ) : (
+                              <span
+                                data-testid={`home-play-plugin-${plugin.id}`}
+                                className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-[#DFDCD4] bg-[#F9F8F5] px-3 py-1.5 text-xs font-extrabold text-[#151B26] transition-colors group-hover:border-[#1B4FD8] group-hover:bg-[#1B4FD8] group-hover:text-white whitespace-nowrap"
+                              >
+                                <span>Main Sekarang</span>
+                                <ArrowRight
+                                  className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5"
+                                  aria-hidden="true"
+                                />
+                              </span>
+                            )}
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </section>
+              )}
+
+              {/* SECTION 2 (BOTTOM): 15 GAME ROADMAP SEGERA HADIR (Auto-Promoted bila rilis) */}
+              {catalogResult.comingSoonGames.length > 0 && (
+                <section
+                  aria-label="Segera Hadir (Dalam Pengembangan)"
+                  data-testid="showcase-coming-soon-section"
+                  className={
+                    catalogResult.activeGames.length > 0
+                      ? 'border-t border-[#E6E3DB] pt-8'
+                      : ''
+                  }
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <span
+                        aria-hidden="true"
+                        className="h-2.5 w-2.5 rounded-full bg-[#D97706]"
+                      />
+                      <h2 className="font-display text-lg font-extrabold tracking-tight text-[#151B26] sm:text-xl">
+                        Segera Hadir (Dalam Pengembangan)
+                      </h2>
+                      <span className="rounded-lg bg-[#FEF7E6] px-2 py-0.5 text-xs font-extrabold text-[#B45309] tabular-nums">
+                        {catalogResult.comingSoonGames.length} Game
+                      </span>
+                    </div>
+                    <span className="text-xs font-medium text-[#5F6A7B]">
+                      Ketuk kartu untuk melihat konsep permainan
+                    </span>
+                  </div>
+
+                  <div
+                    data-testid="home-coming-soon-grid"
+                    className="mt-3.5 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3"
+                  >
+                    {catalogResult.comingSoonGames.map((game) => (
+                      <button
+                        key={game.gameId}
+                        type="button"
+                        data-testid={`home-coming-soon-card-${game.gameId}`}
+                        onClick={() => setSelectedComingSoonGame(game)}
+                        className="sdp-showcase-card group sdp-pressable flex flex-col rounded-2xl border border-[#E6E3DB] bg-white/90 p-3 text-left transition-all hover:-translate-y-0.5 hover:border-[#D97706]/50 hover:bg-white hover:shadow-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1B4FD8] sm:p-3.5"
+                      >
+                        {/* 16:9 Animated Roadmap Scene Thumbnail */}
+                        <div className="relative aspect-video w-full overflow-hidden rounded-xl border border-[#EFECE6] bg-[#F7F6F2]">
+                          <AnimatedGameSceneThumbnail gameId={game.gameId} />
+                        </div>
+
+                        {/* Clean Badges + Bold Title (Zero truncated descriptions) */}
+                        <div className="flex flex-1 flex-col px-1 pt-3">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span
+                              className="inline-flex items-center rounded-lg px-2.5 py-1 text-[11px] font-bold"
+                              style={{
+                                backgroundColor: game.badgeBgHex,
+                                color: game.badgeTextHex,
+                              }}
+                            >
+                              {game.categoryLabel}
                             </span>
-                          </>
-                        )}
-                      </div>
 
-                      {resolved.isTierLocked ? (
-                        <span
-                          data-testid={`home-locked-plugin-${plugin.id}`}
-                          className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-[#FEF7E6] px-2.5 py-1.5 text-xs font-bold text-[#B45309] whitespace-nowrap"
-                        >
-                          <Lock className="h-3.5 w-3.5" aria-hidden="true" />
-                          <span>{SHORT_TIER_NAME[resolved.minTier]}</span>
-                        </span>
-                      ) : isComingSoon ? (
-                        <span className="shrink-0 text-xs font-semibold text-[#5F6A7B] whitespace-nowrap">
-                          Segera Hadir
-                        </span>
-                      ) : (
-                        <span
-                          data-testid={`home-play-plugin-${plugin.id}`}
-                          className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-[#DFDCD4] bg-[#F9F8F5] px-3 py-1.5 text-xs font-extrabold text-[#151B26] transition-colors group-hover:border-[#1B4FD8] group-hover:bg-[#1B4FD8] group-hover:text-white whitespace-nowrap"
-                        >
-                          <span>Main Sekarang</span>
-                          <ArrowRight
-                            className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5"
-                            aria-hidden="true"
-                          />
-                        </span>
-                      )}
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-          )}
+                            <span className="inline-flex items-center gap-1 rounded-lg bg-[#FEF7E6] px-2 py-1 text-[11px] font-bold text-[#B45309]">
+                              <Clock
+                                className="h-3 w-3 shrink-0"
+                                aria-hidden="true"
+                              />
+                              <span>Segera Hadir</span>
+                            </span>
 
-          {/* Expand CTA when Popular view is capped at 6 */}
-          {filterResult.hasMoreToShow && (
-            <div className="mt-6 flex justify-center">
-              <button
-                type="button"
-                data-testid="home-show-all-btn"
-                onClick={() => {
-                  setSortFilter('all');
-                  setShowAllPopular(true);
-                }}
-                className="sdp-pressable inline-flex min-h-[42px] items-center justify-center gap-2 rounded-xl border border-[#DFDCD4] bg-white px-5 text-sm font-bold text-[#151B26] hover:bg-[#EFECE6]"
-              >
-                <span>
-                  Tampilkan Semua Game ({filterResult.totalMatchingCount})
-                </span>
-              </button>
+                            {!game.needsQuestionPack && (
+                              <span className="inline-flex items-center gap-1 rounded-lg bg-[#ECFAF8] px-2 py-1 text-[11px] font-bold text-[#0F766E]">
+                                <Sparkles
+                                  className="h-3 w-3 shrink-0"
+                                  aria-hidden="true"
+                                />
+                                <span>Tanpa Paket Soal</span>
+                              </span>
+                            )}
+                          </div>
+
+                          <h3 className="mt-2 font-display text-lg font-extrabold leading-snug text-[#151B26] group-hover:text-[#1B4FD8]">
+                            {game.title}
+                          </h3>
+                        </div>
+
+                        {/* Bottom Metadata + Info Cue */}
+                        <div className="mt-3 flex w-full items-center justify-between gap-2 border-t border-[#EFECE6] px-1 pt-3 text-xs">
+                          <span className="truncate font-medium text-[#5F6A7B]">
+                            {formatEducationLevelsSummary(game.educationLevels)}
+                          </span>
+                          <span className="inline-flex shrink-0 items-center gap-1 font-bold text-[#5F6A7B] group-hover:text-[#1B4FD8] whitespace-nowrap">
+                            <span>Info Konsep</span>
+                            <ArrowRight
+                              className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5"
+                              aria-hidden="true"
+                            />
+                          </span>
+                        </div>
+                      </button>
+                    ))}
+                  </div>
+                </section>
+              )}
             </div>
           )}
         </section>
@@ -691,7 +805,13 @@ export const ModeGatewayScreen: React.FC<ModeGatewayScreenProps> = ({
         </footer>
       </main>
 
-      {/* Contextual License Upgrade Modal for Tier-Locked Games */}
+      {/* Info Modal for 15 "Segera Hadir" Roadmap Games */}
+      <ComingSoonShowcaseModal
+        game={selectedComingSoonGame}
+        onClose={() => setSelectedComingSoonGame(null)}
+      />
+
+      {/* Contextual License Upgrade Modal for Tier-Locked Active Games */}
       {lockedModalPlugin && (
         <div
           role="dialog"
@@ -701,7 +821,7 @@ export const ModeGatewayScreen: React.FC<ModeGatewayScreenProps> = ({
           onClick={(e) => {
             if (e.target === e.currentTarget) setLockedModalPlugin(null);
           }}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F1B2D]/50 p-4 backdrop-blur-[2px]"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F1B2D]/60 p-4"
         >
           <div className="w-full max-w-md rounded-2xl border border-[#DFDCD4] bg-white p-6 shadow-xl">
             <div className="flex items-start justify-between gap-3">
@@ -759,7 +879,9 @@ export const ModeGatewayScreen: React.FC<ModeGatewayScreenProps> = ({
                   data-testid="license-modal-buy-btn"
                   className="sdp-pressable flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl border border-[#DFDCD4] bg-white px-4 text-sm font-bold text-[#151B26] hover:bg-[#F9F8F5]"
                 >
-                  <span>Beli Lisensi {TIER_LABELS[lockedModalPlugin.minTier]}</span>
+                  <span>
+                    Beli Lisensi {TIER_LABELS[lockedModalPlugin.minTier]}
+                  </span>
                   <ExternalLink className="h-4 w-4" aria-hidden="true" />
                 </a>
               )}

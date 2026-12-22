@@ -11,12 +11,20 @@ import {
   Play,
   Search,
   SlidersHorizontal,
+  Sparkles,
   Star,
   WifiOff,
   X,
   XCircle,
 } from 'lucide-react';
 import {resolveLocalSvgAsset} from '../design/localShapes';
+import {AnimatedGameSceneThumbnail} from './AnimatedGameSceneThumbnail';
+import {ComingSoonShowcaseModal} from './ComingSoonShowcaseModal';
+import {
+  getVisibleShowcaseComingSoonGames,
+  isSandboxPlugin,
+  type ShowcaseRoadmapGame,
+} from './showcaseGamesCatalog';
 import type {ActiveIFPSessionInfo} from '../core/auth/authService';
 import {
   downloadSharedLibraryPackForOffline,
@@ -143,6 +151,8 @@ export const IFPGameHub: React.FC<IFPGameHubProps> = ({
   >([]);
   const [libraryBusyId, setLibraryBusyId] = useState<string | null>(null);
   const [hubStatusMsg, setHubStatusMsg] = useState<string | null>(null);
+  const [selectedComingSoonGame, setSelectedComingSoonGame] =
+    useState<ShowcaseRoadmapGame | null>(null);
 
   useEffect(() => {
     return subscribePackDiscoveryChanges(() => {
@@ -151,12 +161,16 @@ export const IFPGameHub: React.FC<IFPGameHubProps> = ({
   }, []);
 
   const allRegisteredPlugins = useMemo(() => gamePluginRegistry.getAll(), []);
+  const classroomPlugins = useMemo(
+    () => allRegisteredPlugins.filter((plugin) => !isSandboxPlugin(plugin)),
+    [allRegisteredPlugins],
+  );
   const activeGameFilter = useMemo(
     () =>
       gameFilterId === 'ALL'
         ? null
-        : (allRegisteredPlugins.find((p) => p.id === gameFilterId) ?? null),
-    [allRegisteredPlugins, gameFilterId],
+        : (classroomPlugins.find((p) => p.id === gameFilterId) ?? null),
+    [classroomPlugins, gameFilterId],
   );
 
   const gameFilterTypes = activeGameFilter?.supportedQuestionTypes ?? null;
@@ -376,8 +390,8 @@ export const IFPGameHub: React.FC<IFPGameHubProps> = ({
   );
 
   // Dynamic query from Plugin Registry merged with Remote Config catalog overrides & Multi-Tier access
+  // Excludes diagnostic Sandbox from the classroom showcase so the 6 active games stay clean.
   const resolvedPluginCards = useMemo(() => {
-    const allPlugins = gamePluginRegistry.getAll();
     const queried = gamePluginRegistry.query({
       phase: 'ALL',
       questionType: typeFilter,
@@ -385,7 +399,7 @@ export const IFPGameHub: React.FC<IFPGameHubProps> = ({
     });
     const queryMap = new Map(queried.map((entry) => [entry.plugin.id, entry]));
 
-    return allPlugins
+    return classroomPlugins
       .map((plugin, idx) => {
         const baseMatch = queryMap.get(plugin.id);
         const rawOverride = remoteConfig.gameOverrides[plugin.id];
@@ -395,9 +409,6 @@ export const IFPGameHub: React.FC<IFPGameHubProps> = ({
             : plugin.supportedPhases;
         const packPhaseOk =
           !activePack || effectivePhases.includes(activePack.phase);
-        const typeMatched = baseMatch
-          ? baseMatch.matchedQuestionTypes.length > 0 || !activePack
-          : true;
         const compatible = Boolean(baseMatch?.compatible ?? true) && packPhaseOk;
 
         const resolved = resolveGameCatalogItem({
@@ -407,9 +418,17 @@ export const IFPGameHub: React.FC<IFPGameHubProps> = ({
           isPackCompatible: compatible,
           fallbackOrder: (idx + 1) * 10,
         });
+        const typeMatched =
+          typeFilter === 'ALL'
+            ? true
+            : resolved.plugin.supportedQuestionTypes.includes(typeFilter);
         const phaseOk =
           phaseFilter === 'ALL' ||
           resolved.supportedPhases.includes(phaseFilter);
+        const hasTypeMismatch =
+          Boolean(activePack) &&
+          Boolean(baseMatch) &&
+          baseMatch!.matchedQuestionTypes.length === 0;
 
         return {
           plugin: resolved.plugin,
@@ -418,13 +437,30 @@ export const IFPGameHub: React.FC<IFPGameHubProps> = ({
           reason:
             !packPhaseOk && activePack
               ? `Cocok untuk ${resolved.supportedPhases.map((p) => FRIENDLY_PHASE_SHORT[p]).join(', ')}.`
-              : (baseMatch?.reason ?? 'Siap dimainkan bersama siswa di kelas.'),
+              : hasTypeMismatch
+                ? `Cocok untuk tipe ${resolved.plugin.supportedQuestionTypes.map((t) => QUESTION_TYPE_LABELS[t] ?? t).join(', ')}.`
+                : (baseMatch?.reason ?? 'Siap dimainkan bersama siswa di kelas.'),
           passesFilter: phaseOk && typeMatched,
         };
       })
       .filter((card) => card.resolved.isVisibleToTeacher && card.passesFilter)
       .sort((a, b) => a.resolved.displayOrder - b.resolved.displayOrder);
-  }, [phaseFilter, typeFilter, activePack, remoteConfig.gameOverrides, userTier]);
+  }, [
+    classroomPlugins,
+    phaseFilter,
+    typeFilter,
+    activePack,
+    remoteConfig.gameOverrides,
+    userTier,
+  ]);
+
+  const comingSoonShowcaseGames = useMemo(
+    () =>
+      getVisibleShowcaseComingSoonGames({
+        registeredPluginIds: allRegisteredPlugins.map((p) => p.id),
+      }),
+    [allRegisteredPlugins],
+  );
 
   const handleDownloadLibraryOnIfp = async (
     entry: SharedLibraryCatalogEntry,
@@ -623,7 +659,7 @@ export const IFPGameHub: React.FC<IFPGameHubProps> = ({
                       className="min-h-[36px] min-w-0 rounded-lg border border-[#DFDCD4] bg-white px-2.5 text-xs font-semibold text-[#151B26]"
                     >
                       <option value="ALL">Cocok: Semua Permainan</option>
-                      {allRegisteredPlugins.map((plugin) => (
+                      {classroomPlugins.map((plugin) => (
                         <option key={plugin.id} value={plugin.id}>
                           Cocok: {plugin.name}
                         </option>
@@ -980,9 +1016,10 @@ export const IFPGameHub: React.FC<IFPGameHubProps> = ({
               </div>
             </div>
 
-            <div className="mt-3 flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto pr-0.5">
+            <div className="mt-3 flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto pr-0.5">
+              {/* SECTION 1: Siap Dimainkan (6 Game) */}
               {resolvedPluginCards.length === 0 ? (
-                <div className="flex flex-1 flex-col items-center justify-center rounded-xl border border-dashed border-[#DFDCD4] p-6 text-center">
+                <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-[#DFDCD4] p-6 text-center">
                   <p className="text-sm font-bold text-[#151B26]">
                     Belum ada permainan yang cocok dengan filter saat ini.
                   </p>
@@ -995,212 +1032,295 @@ export const IFPGameHub: React.FC<IFPGameHubProps> = ({
                   </button>
                 </div>
               ) : (
-                resolvedPluginCards.map(
-                  ({plugin, resolved, compatible, reason}) => {
-                    const svgIcon =
-                      resolved.iconType === 'svg'
-                        ? resolveLocalSvgAsset(resolved.iconValue)
-                        : null;
-                    const canLaunchNow = compatible && resolved.canLaunch;
+                <div>
+                  <div className="mb-2.5 flex items-center gap-2">
+                    <span
+                      aria-hidden="true"
+                      className="h-2 w-2 rounded-full bg-[#0F766E]"
+                    />
+                    <h3 className="font-display text-sm font-extrabold text-[#151B26]">
+                      Siap Dimainkan ({resolvedPluginCards.length} Game)
+                    </h3>
+                  </div>
 
-                    return (
-                      <article
-                        key={plugin.id}
-                        data-testid={`plugin-card-${plugin.id}`}
-                        className={`flex flex-col justify-between gap-3.5 rounded-2xl border-2 p-4 transition-colors ${
-                          resolved.status === 'coming_soon'
-                            ? 'border-[#FDE68A] bg-[#FEF7E6]/45'
-                            : resolved.isTierLocked
-                              ? 'border-[#DFDCD4] bg-[#FAF9F6]'
-                              : compatible
-                                ? 'border-[#C7D7FE] bg-white hover:border-[#1B4FD8]'
-                                : 'border-[#EAE7DF] bg-[#FAF9F6]'
-                        }`}
-                      >
-                        <div className="flex items-start gap-3.5">
-                          {resolved.iconType === 'svg' && svgIcon ? (
-                            <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl border border-[#E5E2DA] bg-[#FAF9F6] p-2">
-                              <img
-                                src={svgIcon.svgPath}
-                                alt=""
-                                aria-hidden="true"
-                                className="h-full w-full object-contain"
-                              />
-                            </div>
-                          ) : resolved.iconType === 'url' &&
-                            resolved.iconValue &&
-                            isOnline ? (
-                            <div className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-[#E5E2DA] bg-[#FAF9F6] p-1.5">
-                              <img
-                                src={resolved.iconValue}
-                                alt=""
-                                aria-hidden="true"
-                                referrerPolicy="no-referrer"
-                                className="h-full w-full object-contain"
-                              />
-                            </div>
-                          ) : (
-                            <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl border border-[#E5E2DA] bg-[#EEF3FF] text-2xl">
-                              <span aria-hidden="true">
-                                {resolved.iconValue || '🎯'}
-                              </span>
-                            </div>
-                          )}
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                    {resolvedPluginCards.map(
+                      ({plugin, resolved, compatible, reason}) => {
+                        const svgIcon =
+                          resolved.iconType === 'svg'
+                            ? resolveLocalSvgAsset(resolved.iconValue)
+                            : null;
+                        const canLaunchNow = compatible && resolved.canLaunch;
 
-                          <div className="min-w-0 flex-1">
-                            <div className="flex flex-wrap items-center justify-between gap-2">
-                              <h3 className="font-display text-lg font-extrabold text-[#151B26] sm:text-xl">
+                        return (
+                          <article
+                            key={plugin.id}
+                            data-testid={`plugin-card-${plugin.id}`}
+                            className={`sdp-showcase-card flex flex-col justify-between gap-2.5 rounded-2xl border-2 p-3 transition-colors ${
+                              resolved.status === 'coming_soon'
+                                ? 'border-[#FDE68A] bg-[#FEF7E6]/45'
+                                : resolved.isTierLocked
+                                  ? 'border-[#DFDCD4] bg-[#FAF9F6]'
+                                  : compatible
+                                    ? 'border-[#C7D7FE] bg-white hover:border-[#1B4FD8]'
+                                    : 'border-[#EAE7DF] bg-[#FAF9F6]'
+                            }`}
+                          >
+                            <div>
+                              {/* 16:9 Animated Scene Thumbnail */}
+                              <div className="relative aspect-video w-full overflow-hidden rounded-xl border border-[#EFECE6] bg-[#F7F6F2]">
+                                {resolved.iconType === 'url' &&
+                                resolved.iconValue &&
+                                isOnline ? (
+                                  <img
+                                    src={resolved.iconValue}
+                                    alt={resolved.title}
+                                    referrerPolicy="no-referrer"
+                                    className="h-full w-full object-cover"
+                                  />
+                                ) : resolved.iconType === 'svg' && svgIcon ? (
+                                  <div className="flex h-full w-full items-center justify-center bg-[#F4F7FC]">
+                                    <img
+                                      src={svgIcon.svgPath}
+                                      alt=""
+                                      aria-hidden="true"
+                                      className="h-16 w-16 object-contain"
+                                    />
+                                  </div>
+                                ) : (
+                                  <AnimatedGameSceneThumbnail
+                                    gameId={plugin.id}
+                                    category={plugin.category}
+                                    fallbackEmoji={resolved.iconValue || '🎯'}
+                                  />
+                                )}
+                              </div>
+
+                              <div className="mt-2.5 flex items-center justify-between gap-2">
+                                {resolved.status === 'coming_soon' ? (
+                                  <span
+                                    data-testid={`plugin-coming-soon-${plugin.id}`}
+                                    className="inline-flex items-center gap-1 rounded-md bg-[#FEF7E6] px-2 py-0.5 text-[11px] font-bold text-[#B45309]"
+                                  >
+                                    <Clock
+                                      className="h-3 w-3 shrink-0"
+                                      aria-hidden="true"
+                                    />
+                                    <span>Segera Hadir</span>
+                                  </span>
+                                ) : resolved.isTierLocked ? (
+                                  <span
+                                    data-testid={`plugin-locked-${plugin.id}`}
+                                    className="inline-flex items-center gap-1 rounded-md bg-[#FEF7E6] px-2 py-0.5 text-[11px] font-bold text-[#B45309]"
+                                  >
+                                    <Lock
+                                      className="h-3 w-3 shrink-0"
+                                      aria-hidden="true"
+                                    />
+                                    <span>Paket {TIER_LABELS[resolved.minTier]}</span>
+                                  </span>
+                                ) : (
+                                  <span
+                                    className={`inline-flex items-center gap-1 text-[11px] font-bold ${
+                                      compatible
+                                        ? 'text-[#0F766E]'
+                                        : 'text-[#B91C1C]'
+                                    }`}
+                                  >
+                                    {compatible ? (
+                                      <CheckCircle2
+                                        className="h-3.5 w-3.5 shrink-0"
+                                        aria-hidden="true"
+                                      />
+                                    ) : (
+                                      <XCircle
+                                        className="h-3.5 w-3.5 shrink-0"
+                                        aria-hidden="true"
+                                      />
+                                    )}
+                                    <span>
+                                      {compatible
+                                        ? 'Siap Dimainkan'
+                                        : 'Ganti Materi'}
+                                    </span>
+                                  </span>
+                                )}
+                              </div>
+
+                              <h4 className="mt-1.5 font-display text-base font-extrabold leading-snug text-[#151B26]">
                                 {resolved.title}
-                              </h3>
+                              </h4>
 
-                              {resolved.status === 'coming_soon' ? (
-                                <span
-                                  data-testid={`plugin-coming-soon-${plugin.id}`}
-                                  className="inline-flex items-center gap-1 text-xs font-bold text-[#B45309]"
-                                >
-                                  <Clock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                                  <span>Segera Hadir</span>
-                                </span>
-                              ) : resolved.isTierLocked ? (
-                                <span
-                                  data-testid={`plugin-locked-${plugin.id}`}
-                                  className="inline-flex items-center gap-1 text-xs font-bold text-[#B45309]"
-                                >
-                                  <Lock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                                  <span>Paket {TIER_LABELS[resolved.minTier]}</span>
-                                </span>
+                              {(!compatible ||
+                                resolved.status === 'coming_soon' ||
+                                resolved.isTierLocked) && (
+                                <p className="mt-1 text-[11px] font-medium text-[#64748B]">
+                                  {resolved.status === 'coming_soon'
+                                    ? 'Sedang disiapkan.'
+                                    : resolved.isTierLocked
+                                      ? `Perlu paket ${TIER_LABELS[resolved.minTier]}.`
+                                      : reason}
+                                </p>
+                              )}
+                            </div>
+
+                            <div className="border-t border-[#EFECE6] pt-2.5">
+                              {resolved.isTierLocked ? (
+                                remoteConfig.checkoutUrl ? (
+                                  <a
+                                    href={remoteConfig.checkoutUrl}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    data-testid={`upgrade-plugin-${plugin.id}`}
+                                    className="sdp-pressable flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-xl bg-[#151B26] px-3 text-xs font-bold text-white hover:bg-[#1E293B]"
+                                  >
+                                    <Lock
+                                      className="h-3.5 w-3.5 shrink-0"
+                                      aria-hidden="true"
+                                    />
+                                    <span>
+                                      Upgrade {TIER_LABELS[resolved.minTier]}
+                                    </span>
+                                    <ExternalLink
+                                      className="h-3.5 w-3.5 shrink-0"
+                                      aria-hidden="true"
+                                    />
+                                  </a>
+                                ) : (
+                                  <span className="flex min-h-[40px] w-full items-center justify-center gap-1 rounded-xl border border-[#FDE68A] bg-[#FEF7E6] px-3 text-[11px] font-bold text-[#92400E]">
+                                    <Lock
+                                      className="h-3.5 w-3.5 shrink-0"
+                                      aria-hidden="true"
+                                    />
+                                    <span>
+                                      Paket {TIER_LABELS[resolved.minTier]}
+                                    </span>
+                                  </span>
+                                )
                               ) : (
-                                <span
-                                  className={`inline-flex items-center gap-1 text-xs font-bold ${
-                                    compatible
-                                      ? 'text-[#0F766E]'
-                                      : 'text-[#B91C1C]'
+                                <button
+                                  type="button"
+                                  data-testid={`launch-plugin-${plugin.id}`}
+                                  disabled={!canLaunchNow}
+                                  onClick={() => {
+                                    if (activePack) {
+                                      setDiscoveryPrefs(
+                                        recordPackUsed(activePack.id),
+                                      );
+                                    }
+                                    onLaunchPlugin(plugin);
+                                  }}
+                                  className={`sdp-pressable flex w-full items-center justify-center gap-1.5 rounded-xl px-4 text-sm font-extrabold transition-colors whitespace-nowrap ${
+                                    childTouchZone
+                                      ? 'min-h-[56px]'
+                                      : 'min-h-[46px]'
+                                  } ${
+                                    canLaunchNow
+                                      ? 'bg-[#1B4FD8] text-white shadow-xs hover:bg-[#163FB0]'
+                                      : 'cursor-not-allowed bg-[#E2E8F0] text-[#64748B]'
                                   }`}
                                 >
-                                  {compatible ? (
-                                    <CheckCircle2
-                                      className="h-3.5 w-3.5 shrink-0"
-                                      aria-hidden="true"
-                                    />
+                                  {resolved.status === 'coming_soon' ? (
+                                    <>
+                                      <Clock
+                                        className="h-4 w-4 shrink-0"
+                                        aria-hidden="true"
+                                      />
+                                      <span>Segera Hadir</span>
+                                    </>
                                   ) : (
-                                    <XCircle
-                                      className="h-3.5 w-3.5 shrink-0"
-                                      aria-hidden="true"
-                                    />
+                                    <>
+                                      <Play
+                                        className="h-4 w-4 shrink-0 fill-current"
+                                        aria-hidden="true"
+                                      />
+                                      <span>Mulai Main</span>
+                                    </>
                                   )}
-                                  <span>
-                                    {compatible
-                                      ? 'Siap Dimainkan'
-                                      : 'Belum Cocok'}
-                                  </span>
-                                </span>
+                                </button>
                               )}
                             </div>
+                          </article>
+                        );
+                      },
+                    )}
+                  </div>
+                </div>
+              )}
 
-                            <p className="mt-1 text-sm leading-snug text-[#475569]">
-                              {resolved.description}
-                            </p>
+              {/* SECTION 2: Segera Hadir (15 Roadmap Games - Auto-Promoted) */}
+              {comingSoonShowcaseGames.length > 0 && (
+                <div
+                  data-testid="ifp-coming-soon-section"
+                  className="border-t border-[#EFECE6] pt-4"
+                >
+                  <div className="mb-2.5 flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <span
+                        aria-hidden="true"
+                        className="h-2 w-2 rounded-full bg-[#D97706]"
+                      />
+                      <h3 className="font-display text-sm font-extrabold text-[#151B26]">
+                        Segera Hadir ({comingSoonShowcaseGames.length} Game)
+                      </h3>
+                    </div>
+                    <span className="text-[11px] font-medium text-[#5F6A7B]">
+                      Ketuk untuk info konsep
+                    </span>
+                  </div>
 
-                            {(!compatible ||
-                              resolved.status === 'coming_soon' ||
-                              resolved.isTierLocked) && (
-                              <p className="mt-1.5 text-xs font-medium text-[#64748B]">
-                                {resolved.status === 'coming_soon'
-                                  ? 'Permainan ini sedang disiapkan dan akan segera hadir.'
-                                  : resolved.isTierLocked
-                                    ? `Tersedia di paket ${TIER_LABELS[resolved.minTier]} (paket Anda: ${TIER_LABELS[userTier]}).`
-                                    : reason}
-                              </p>
-                            )}
-                          </div>
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                    {comingSoonShowcaseGames.map((game) => (
+                      <button
+                        key={game.gameId}
+                        type="button"
+                        data-testid={`ifp-coming-soon-card-${game.gameId}`}
+                        onClick={() => setSelectedComingSoonGame(game)}
+                        className="sdp-showcase-card group sdp-pressable flex flex-col rounded-2xl border border-[#E6E3DB] bg-[#FAF9F6] p-3 text-left transition-colors hover:border-[#D97706]/50 hover:bg-white"
+                      >
+                        <div className="relative aspect-video w-full overflow-hidden rounded-xl border border-[#EFECE6] bg-[#F7F6F2]">
+                          <AnimatedGameSceneThumbnail gameId={game.gameId} />
                         </div>
-
-                        <div className="flex flex-wrap items-center justify-between gap-2.5 border-t border-[#EFECE6] pt-3">
-                          <span className="truncate text-xs font-medium text-[#5F6A7B]">
-                            Siap dipakai tanpa internet
+                        <div className="mt-2.5 flex flex-wrap items-center gap-1">
+                          <span
+                            className="inline-flex items-center rounded-md px-2 py-0.5 text-[10px] font-bold"
+                            style={{
+                              backgroundColor: game.badgeBgHex,
+                              color: game.badgeTextHex,
+                            }}
+                          >
+                            {game.categoryLabel}
                           </span>
-
-                          {resolved.isTierLocked ? (
-                            <div className="flex flex-wrap items-center gap-2">
-                              {remoteConfig.checkoutUrl ? (
-                                <a
-                                  href={remoteConfig.checkoutUrl}
-                                  target="_blank"
-                                  rel="noopener noreferrer"
-                                  data-testid={`upgrade-plugin-${plugin.id}`}
-                                  className="sdp-pressable inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl bg-[#151B26] px-4 text-sm font-bold text-white hover:bg-[#1E293B] whitespace-nowrap"
-                                >
-                                  <Lock
-                                    className="h-4 w-4 shrink-0"
-                                    aria-hidden="true"
-                                  />
-                                  <span>
-                                    Upgrade ke {TIER_LABELS[resolved.minTier]}
-                                  </span>
-                                  <ExternalLink
-                                    className="h-4 w-4 shrink-0"
-                                    aria-hidden="true"
-                                  />
-                                </a>
-                              ) : (
-                                <span className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-[#FDE68A] bg-[#FEF7E6] px-3.5 text-xs font-bold text-[#92400E]">
-                                  <Lock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                                  <span>
-                                    Aktifkan Paket {TIER_LABELS[resolved.minTier]} di Ruang Guru
-                                  </span>
-                                </span>
-                              )}
-                            </div>
-                          ) : (
-                            <button
-                              type="button"
-                              data-testid={`launch-plugin-${plugin.id}`}
-                              disabled={!canLaunchNow}
-                              onClick={() => {
-                                if (activePack) {
-                                  setDiscoveryPrefs(
-                                    recordPackUsed(activePack.id),
-                                  );
-                                }
-                                onLaunchPlugin(plugin);
-                              }}
-                              className={`sdp-pressable inline-flex items-center justify-center gap-2 rounded-xl px-6 text-sm font-extrabold transition-colors whitespace-nowrap sm:text-base ${
-                                childTouchZone ? 'min-h-[64px]' : 'min-h-[52px]'
-                              } ${
-                                canLaunchNow
-                                  ? 'bg-[#1B4FD8] text-white shadow-xs hover:bg-[#163FB0]'
-                                  : 'cursor-not-allowed bg-[#E2E8F0] text-[#64748B]'
-                              }`}
-                            >
-                              {resolved.status === 'coming_soon' ? (
-                                <>
-                                  <Clock
-                                    className="h-4 w-4 shrink-0"
-                                    aria-hidden="true"
-                                  />
-                                  <span>Segera Hadir</span>
-                                </>
-                              ) : (
-                                <>
-                                  <Play
-                                    className="h-4 w-4 shrink-0 fill-current"
-                                    aria-hidden="true"
-                                  />
-                                  <span>Mulai Main</span>
-                                </>
-                              )}
-                            </button>
+                          <span className="inline-flex items-center rounded-md bg-[#FEF7E6] px-2 py-0.5 text-[10px] font-bold text-[#B45309]">
+                            Segera Hadir
+                          </span>
+                          {!game.needsQuestionPack && (
+                            <span className="inline-flex items-center gap-0.5 rounded-md bg-[#ECFAF8] px-2 py-0.5 text-[10px] font-bold text-[#0F766E]">
+                              <Sparkles
+                                className="h-2.5 w-2.5 shrink-0"
+                                aria-hidden="true"
+                              />
+                              <span>Tanpa Paket Soal</span>
+                            </span>
                           )}
                         </div>
-                      </article>
-                    );
-                  },
-                )
+                        <h4 className="mt-1.5 font-display text-sm font-extrabold leading-snug text-[#151B26] group-hover:text-[#1B4FD8]">
+                          {game.title}
+                        </h4>
+                      </button>
+                    ))}
+                  </div>
+                </div>
               )}
             </div>
           </section>
         </div>
       </div>
+
+      <ComingSoonShowcaseModal
+        game={selectedComingSoonGame}
+        onClose={() => setSelectedComingSoonGame(null)}
+      />
     </IFPTeachingStage>
   );
 };

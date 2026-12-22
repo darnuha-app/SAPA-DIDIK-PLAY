@@ -37,6 +37,24 @@ const KNOWN_GAME_CATEGORY_META: Record<string, HomeGameCategoryMeta> = {
     textHex: '#3730A3',
     iconKind: 'compass',
   },
+  sort_and_classify: {
+    label: 'Pilah Cepat',
+    bgHex: '#ECFAF8',
+    textHex: '#0F766E',
+    iconKind: 'teams',
+  },
+  mystery_reveal: {
+    label: 'Kotak Misteri',
+    bgHex: '#FEF7E6',
+    textHex: '#B45309',
+    iconKind: 'compass',
+  },
+  tka_quest_climb: {
+    label: 'Simulasi TKA',
+    bgHex: '#EEF3FF',
+    textHex: '#1B4FD8',
+    iconKind: 'compass',
+  },
   'ergonomic-storage-sandbox': {
     label: 'Media Kelas',
     bgHex: '#FEF7E6',
