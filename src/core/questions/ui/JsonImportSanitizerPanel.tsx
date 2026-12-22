@@ -1,4 +1,4 @@
-import React, {useRef, useState} from 'react';
+import React, {useCallback, useEffect, useRef, useState} from 'react';
 import {
   AlertTriangle,
   Check,
@@ -43,11 +43,17 @@ import {
   inferLevelFromPhase,
   type UniversalPackMetadata,
 } from '../universalSchema';
+import {
+  AI_TEXT_ONLY_ACCEPT,
+  hasDraggedFiles,
+} from '../importFileDispatcher';
 import {BatchImportQueuePanel} from './BatchImportQueuePanel';
 
 interface JsonImportSanitizerPanelProps {
   isOnline: boolean;
   existingUserCustomTitles?: string[];
+  incomingTextFiles?: {files: File[]; nonce: number} | null;
+  onDropFilesToDispatcher?: (files: File[]) => void;
   onPackSaved: (pack: QuestionPackRecord) => Promise<void> | void;
   onBatchPacksSaved?: (packs: QuestionPackRecord[]) => Promise<void> | void;
 }
@@ -82,6 +88,8 @@ export const JsonImportSanitizerPanel: React.FC<
 > = ({
   isOnline,
   existingUserCustomTitles = [],
+  incomingTextFiles = null,
+  onDropFilesToDispatcher,
   onPackSaved,
   onBatchPacksSaved,
 }) => {
@@ -94,6 +102,7 @@ export const JsonImportSanitizerPanel: React.FC<
   const [saveFeedback, setSaveFeedback] = useState<string | null>(null);
   const [uploadedFileName, setUploadedFileName] = useState<string | null>(null);
   const [fileUploadError, setFileUploadError] = useState<string | null>(null);
+  const [isBoxDragging, setIsBoxDragging] = useState(false);
 
   // Multi-file batch import queue state (only active when >= 2 files selected)
   const [batchQueue, setBatchQueue] = useState<BatchImportEntry[]>([]);
@@ -109,6 +118,8 @@ export const JsonImportSanitizerPanel: React.FC<
   } | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const boxDragDepthRef = useRef(0);
+  const handledIncomingNonceRef = useRef<number | null>(null);
   const existingTitleSet = React.useMemo(
     () => buildExistingTitleSet(existingUserCustomTitles),
     [existingUserCustomTitles],
@@ -129,126 +140,141 @@ export const JsonImportSanitizerPanel: React.FC<
     setEditableMeta(analyzed.metadata);
   };
 
+  const processPickedTextFiles = useCallback(
+    async (pickedFiles: File[]) => {
+      if (pickedFiles.length === 0) return;
+
+      setSaveFeedback(null);
+      setFileUploadError(null);
+
+      // 1 File selected -> preserve smooth familiar single-file preview flow!
+      if (pickedFiles.length === 1) {
+        const file = pickedFiles[0];
+        setBatchQueue([]);
+        setBatchLimitNotice(null);
+
+        const fileCheck = validateAiTextImportFile({
+          name: file.name,
+          size: file.size,
+          type: file.type,
+        });
+        if (!fileCheck.valid) {
+          setUploadedFileName(null);
+          setFileUploadError(
+            fileCheck.error ??
+              'File belum dapat dibaca. Gunakan file teks .json, .txt, atau .md.',
+          );
+          return;
+        }
+
+        try {
+          const content = await file.text();
+          const contentCheck = validateAiTextImportContent(content);
+          if (!contentCheck.valid) {
+            setUploadedFileName(null);
+            setFileUploadError(
+              contentCheck.error ??
+                'Isi file tidak terbaca sebagai teks valid.',
+            );
+            return;
+          }
+
+          setUploadedFileName(file.name);
+          setRawInput(content);
+          const analyzed = sanitizeAndValidateAiJson(content);
+          const {metadata} = applyFilenameTitleFallback(analyzed, file.name);
+          setResult({...analyzed, metadata});
+          setEditableMeta(metadata);
+        } catch {
+          setUploadedFileName(null);
+          setFileUploadError(
+            'Gagal membaca isi file dari perangkat. Coba pilih ulang file .json, .txt, atau .md Anda.',
+          );
+        }
+        return;
+      }
+
+      // >= 2 Files selected -> switch smoothly to Multi-File Batch Import Queue!
+      setRawInput('');
+      setResult(null);
+      setEditableMeta(null);
+      setUploadedFileName(null);
+
+      const {accepted, limitNotice} = sliceBatchFilesWithLimit(
+        pickedFiles,
+        MAX_BATCH_IMPORT_FILES,
+      );
+      setBatchLimitNotice(limitNotice);
+      setBatchQueue([]);
+      setBatchProcessingProgress({processed: 0, total: accepted.length});
+
+      const processedEntries: BatchImportEntry[] = [];
+      const batchRunId = Date.now();
+
+      for (let idx = 0; idx < accepted.length; idx += 1) {
+        const file = accepted[idx];
+        const entryId = `batch-${batchRunId}-${idx}`;
+        const preCheck = validateAiTextImportFile({
+          name: file.name,
+          size: file.size,
+          type: file.type,
+        });
+
+        let rawText: string | undefined;
+        let readError: string | undefined;
+
+        // Never read oversized or unsupported files into RAM
+        if (preCheck.valid) {
+          try {
+            rawText = await file.text();
+          } catch {
+            readError = 'read_failed';
+          }
+        }
+
+        const entry = processBatchImportFile(
+          {
+            id: entryId,
+            name: file.name,
+            size: file.size,
+            type: file.type,
+            rawText,
+            readError,
+          },
+          existingTitleSet,
+        );
+        processedEntries.push(entry);
+        setBatchProcessingProgress({
+          processed: idx + 1,
+          total: accepted.length,
+        });
+
+        // Yield briefly on every 4 files so low-RAM school laptops/phones stay responsive
+        if ((idx + 1) % 4 === 0) {
+          await new Promise((resolve) => window.setTimeout(resolve, 0));
+        }
+      }
+
+      setBatchQueue(processedEntries);
+      setBatchProcessingProgress(null);
+    },
+    [existingTitleSet],
+  );
+
+  useEffect(() => {
+    if (!incomingTextFiles || incomingTextFiles.files.length === 0) return;
+    if (handledIncomingNonceRef.current === incomingTextFiles.nonce) return;
+    handledIncomingNonceRef.current = incomingTextFiles.nonce;
+    void processPickedTextFiles(incomingTextFiles.files);
+  }, [incomingTextFiles, processPickedTextFiles]);
+
   const handleUploadTextFiles = async (
     event: React.ChangeEvent<HTMLInputElement>,
   ) => {
     const pickedFiles = Array.from(event.target.files ?? []);
     event.target.value = '';
     if (pickedFiles.length === 0) return;
-
-    setSaveFeedback(null);
-    setFileUploadError(null);
-
-    // 1 File selected -> preserve smooth familiar single-file preview flow!
-    if (pickedFiles.length === 1) {
-      const file = pickedFiles[0];
-      setBatchQueue([]);
-      setBatchLimitNotice(null);
-
-      const fileCheck = validateAiTextImportFile({
-        name: file.name,
-        size: file.size,
-        type: file.type,
-      });
-      if (!fileCheck.valid) {
-        setUploadedFileName(null);
-        setFileUploadError(
-          fileCheck.error ??
-            'File belum dapat dibaca. Gunakan file teks .json, .txt, atau .md.',
-        );
-        return;
-      }
-
-      try {
-        const content = await file.text();
-        const contentCheck = validateAiTextImportContent(content);
-        if (!contentCheck.valid) {
-          setUploadedFileName(null);
-          setFileUploadError(
-            contentCheck.error ??
-              'Isi file tidak terbaca sebagai teks valid.',
-          );
-          return;
-        }
-
-        setUploadedFileName(file.name);
-        setRawInput(content);
-        const analyzed = sanitizeAndValidateAiJson(content);
-        const {metadata} = applyFilenameTitleFallback(analyzed, file.name);
-        setResult({...analyzed, metadata});
-        setEditableMeta(metadata);
-      } catch {
-        setUploadedFileName(null);
-        setFileUploadError(
-          'Gagal membaca isi file dari perangkat. Coba pilih ulang file .json, .txt, atau .md Anda.',
-        );
-      }
-      return;
-    }
-
-    // >= 2 Files selected -> switch smoothly to Multi-File Batch Import Queue!
-    setRawInput('');
-    setResult(null);
-    setEditableMeta(null);
-    setUploadedFileName(null);
-
-    const {accepted, limitNotice} = sliceBatchFilesWithLimit(
-      pickedFiles,
-      MAX_BATCH_IMPORT_FILES,
-    );
-    setBatchLimitNotice(limitNotice);
-    setBatchQueue([]);
-    setBatchProcessingProgress({processed: 0, total: accepted.length});
-
-    const processedEntries: BatchImportEntry[] = [];
-    const batchRunId = Date.now();
-
-    for (let idx = 0; idx < accepted.length; idx += 1) {
-      const file = accepted[idx];
-      const entryId = `batch-${batchRunId}-${idx}`;
-      const preCheck = validateAiTextImportFile({
-        name: file.name,
-        size: file.size,
-        type: file.type,
-      });
-
-      let rawText: string | undefined;
-      let readError: string | undefined;
-
-      // Never read oversized or unsupported files into RAM
-      if (preCheck.valid) {
-        try {
-          rawText = await file.text();
-        } catch {
-          readError = 'read_failed';
-        }
-      }
-
-      const entry = processBatchImportFile(
-        {
-          id: entryId,
-          name: file.name,
-          size: file.size,
-          type: file.type,
-          rawText,
-          readError,
-        },
-        existingTitleSet,
-      );
-      processedEntries.push(entry);
-      setBatchProcessingProgress({
-        processed: idx + 1,
-        total: accepted.length,
-      });
-
-      // Yield briefly on every 4 files so low-RAM school laptops/phones stay responsive
-      if ((idx + 1) % 4 === 0) {
-        await new Promise((resolve) => window.setTimeout(resolve, 0));
-      }
-    }
-
-    setBatchQueue(processedEntries);
-    setBatchProcessingProgress(null);
+    await processPickedTextFiles(pickedFiles);
   };
 
   const handleClear = () => {
@@ -427,8 +453,48 @@ export const JsonImportSanitizerPanel: React.FC<
           )}
         </div>
 
-        {/* Direct File Upload Bar (.json / .txt / .md — Single or Multi-File Batch) */}
-        <div className="mt-4 flex flex-col gap-2.5 rounded-xl border border-dashed border-[#93C5FD] bg-[#F5F8FF] p-3.5 sm:flex-row sm:items-center sm:justify-between">
+        {/* Direct File Upload Bar (.json / .txt / .md — Single or Multi-File Batch + Drag & Drop) */}
+        <div
+          data-testid="ai-text-drop-zone"
+          onDragEnter={(e) => {
+            if (!hasDraggedFiles(e.dataTransfer)) return;
+            e.preventDefault();
+            boxDragDepthRef.current += 1;
+            setIsBoxDragging(true);
+          }}
+          onDragOver={(e) => {
+            if (!hasDraggedFiles(e.dataTransfer)) return;
+            e.preventDefault();
+            e.dataTransfer.dropEffect = 'copy';
+          }}
+          onDragLeave={(e) => {
+            if (!hasDraggedFiles(e.dataTransfer)) return;
+            e.preventDefault();
+            boxDragDepthRef.current = Math.max(0, boxDragDepthRef.current - 1);
+            if (boxDragDepthRef.current === 0) {
+              setIsBoxDragging(false);
+            }
+          }}
+          onDrop={(e) => {
+            if (!hasDraggedFiles(e.dataTransfer)) return;
+            e.preventDefault();
+            e.stopPropagation();
+            boxDragDepthRef.current = 0;
+            setIsBoxDragging(false);
+            const dropped = Array.from(e.dataTransfer.files ?? []);
+            if (dropped.length === 0) return;
+            if (onDropFilesToDispatcher) {
+              onDropFilesToDispatcher(dropped);
+            } else {
+              void processPickedTextFiles(dropped);
+            }
+          }}
+          className={`mt-4 flex flex-col gap-2.5 rounded-xl border-2 border-dashed p-3.5 transition-colors sm:flex-row sm:items-center sm:justify-between ${
+            isBoxDragging
+              ? 'border-[#1B4FD8] bg-[#DBEAFE]/70 ring-2 ring-[#1B4FD8]/25'
+              : 'border-[#93C5FD] bg-[#F5F8FF]'
+          }`}
+        >
           <div className="flex min-w-0 items-start gap-2.5">
             <FileText
               className="mt-0.5 h-4 w-4 shrink-0 text-[#1B4FD8]"
@@ -436,14 +502,16 @@ export const JsonImportSanitizerPanel: React.FC<
             />
             <div className="min-w-0">
               <p className="text-xs font-extrabold text-[#151B26]">
-                Unggah 1 atau banyak file (.json, .txt, .md) sekaligus
+                {isBoxDragging
+                  ? 'Lepaskan file soal di sini (.json, .txt, .md)'
+                  : 'Unggah atau seret 1 maupun banyak file (.json, .txt, .md)'}
               </p>
               <p className="mt-0.5 text-[11px] text-[#475569]">
                 {uploadedFileName
                   ? `File dimuat & langsung diperiksa: ${uploadedFileName}`
                   : batchQueue.length > 0
                     ? `${batchQueue.length} file berada di antrean Impor Massal di bawah.`
-                    : `Pilih 1 file untuk pratinjau langsung, atau 2–${MAX_BATCH_IMPORT_FILES} file sekaligus untuk Impor Massal (maks. 2 MB/file).`}
+                    : `Pilih atau seret file sekaligus (Ctrl+A didukung, maks. ${MAX_BATCH_IMPORT_FILES} file/batch & 2 MB/file).`}
               </p>
             </div>
           </div>
@@ -454,7 +522,7 @@ export const JsonImportSanitizerPanel: React.FC<
               type="file"
               multiple
               data-testid="ai-text-file-input"
-              accept=".json,.txt,.md,application/json,text/plain,text/markdown"
+              accept={AI_TEXT_ONLY_ACCEPT}
               onChange={(e) => void handleUploadTextFiles(e)}
               className="hidden"
             />

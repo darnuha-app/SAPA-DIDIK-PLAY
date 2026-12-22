@@ -58,9 +58,15 @@ import {
   type PackDiscoveryPrefs,
   type PackSortOrder,
 } from '../packDiscovery';
+import {
+  BANK_SOAL_UNIFIED_ACCEPT,
+  hasDraggedFiles,
+  partitionUnifiedImportFiles,
+} from '../importFileDispatcher';
 import {JsonImportSanitizerPanel} from './JsonImportSanitizerPanel';
 import {PromptBuilderPanel} from './PromptBuilderPanel';
 import {QuestionPackEditorModal} from './QuestionPackEditorModal';
+import {TooltipActionIconButton} from './TooltipActionIconButton';
 
 interface BankSoalManagerProps {
   packs: QuestionPackRecord[];
@@ -168,16 +174,25 @@ export const BankSoalManager: React.FC<BankSoalManagerProps> = ({
   // Selected pack for Column 3 Inspector
   const [selectedPackId, setSelectedPackId] = useState<string | null>(null);
 
-  // Editor modal, .sdp import input, & inline delete guard
+  // Editor modal, unified import input, drag & drop, & delete guard
   const [editorOpen, setEditorOpen] = useState(false);
   const [editingPackId, setEditingPackId] = useState<string | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [rowDeleteCandidate, setRowDeleteCandidate] =
+    useState<QuestionPackRecord | null>(null);
   const [actionNotice, setActionNotice] = useState<{
     type: 'info' | 'error';
     text: string;
   } | null>(null);
   const [archiveBusy, setArchiveBusy] = useState(false);
+  const [isFileDragging, setIsFileDragging] = useState(false);
+  const [pendingAiTextFiles, setPendingAiTextFiles] = useState<{
+    files: File[];
+    nonce: number;
+  } | null>(null);
   const sdpImportInputRef = useRef<HTMLInputElement | null>(null);
+  const dragDepthRef = useRef(0);
+  const importNonceRef = useRef(0);
 
   // Cascading Mapel dropdown: narrows automatically when teacher picks a Phase
   const uniqueSubjects = useMemo(
@@ -338,36 +353,150 @@ export const BankSoalManager: React.FC<BankSoalManagerProps> = ({
         text:
           err instanceof Error
             ? err.message
-            : 'Gagal mengekspor paket ke arsip .sdp.',
+            : 'Gagal mengekspor paket.',
       });
     } finally {
       setArchiveBusy(false);
     }
   }, []);
 
-  const handleImportSdpChange = async (
+  const handleUnifiedImportFiles = useCallback(
+    async (pickedFiles: File[]) => {
+      if (pickedFiles.length === 0) return;
+
+      const {archiveFiles, textFiles, unsupportedMessage} =
+        partitionUnifiedImportFiles(pickedFiles);
+
+      // Nothing supported at all -> show friendly rejection without changing view
+      if (archiveFiles.length === 0 && textFiles.length === 0) {
+        setActionNotice({
+          type: 'error',
+          text:
+            unsupportedMessage ??
+            'Format file tidak didukung. Gunakan file .json, .txt, .md, .sdp, atau .zip.',
+        });
+        return;
+      }
+
+      setActionNotice(null);
+
+      let importedArchiveCount = 0;
+      let lastImportedPack: QuestionPackRecord | null = null;
+      let singleArchiveMessage: string | null = null;
+      const archiveErrors: string[] = [];
+
+      if (archiveFiles.length > 0) {
+        setArchiveBusy(true);
+        for (const archiveFile of archiveFiles) {
+          const res = await importSdpFileToIndexedDb(archiveFile);
+          if (res.ok) {
+            await queuePackForCloudSync(res.pack);
+            importedArchiveCount += 1;
+            lastImportedPack = res.pack;
+            singleArchiveMessage = res.message;
+          } else {
+            archiveErrors.push(`${archiveFile.name}: ${res.error}`);
+          }
+        }
+        if (importedArchiveCount > 0) {
+          await onPacksMutated();
+        }
+        setArchiveBusy(false);
+      }
+
+      if (textFiles.length > 0) {
+        importNonceRef.current += 1;
+        setPendingAiTextFiles({
+          files: textFiles,
+          nonce: importNonceRef.current,
+        });
+        setWorkspaceView('ai_builder');
+        setAiSubStep('import');
+        onInspect?.(null, false);
+
+        const parts: string[] = [];
+        if (importedArchiveCount > 0) {
+          parts.push(
+            `${importedArchiveCount} arsip paket (.sdp/.zip) langsung diimpor ke Bank Soal`,
+          );
+        }
+        if (archiveErrors.length > 0) {
+          parts.push(archiveErrors.join(' '));
+        }
+        if (unsupportedMessage) {
+          parts.push(unsupportedMessage);
+        }
+        if (parts.length > 0) {
+          const cleanLead = parts
+            .map((part) => part.trim().replace(/\.+$/, ''))
+            .filter(Boolean)
+            .join('. ');
+          setActionNotice({
+            type:
+              archiveErrors.length > 0 && importedArchiveCount === 0
+                ? 'error'
+                : 'info',
+            text: `${cleanLead}. ${textFiles.length} file soal (.json/.txt/.md) dibuka di panel pratinjau di bawah.`,
+          });
+        }
+        return;
+      }
+
+      // Archive-only batch/single flow
+      if (importedArchiveCount > 0) {
+        setWorkspaceView('list');
+        if (lastImportedPack) {
+          setSelectedPackId(lastImportedPack.id);
+        }
+      }
+
+      const summaryParts: string[] = [];
+      if (importedArchiveCount === 1 && singleArchiveMessage) {
+        summaryParts.push(singleArchiveMessage);
+      } else if (importedArchiveCount > 1) {
+        summaryParts.push(
+          `${importedArchiveCount} arsip paket berhasil diimpor ke Bank Soal lokal.`,
+        );
+      }
+      if (archiveErrors.length > 0) {
+        summaryParts.push(archiveErrors.join(' '));
+      }
+      if (unsupportedMessage) {
+        summaryParts.push(unsupportedMessage);
+      }
+
+      if (summaryParts.length > 0) {
+        setActionNotice({
+          type: importedArchiveCount === 0 ? 'error' : 'info',
+          text: summaryParts.join(' '),
+        });
+      }
+    },
+    [onInspect, onPacksMutated],
+  );
+
+  const handleImportFileChange = async (
     event: React.ChangeEvent<HTMLInputElement>,
   ) => {
-    const file = event.target.files?.[0];
+    const pickedFiles = Array.from(event.target.files ?? []);
     event.target.value = '';
-    if (!file) return;
-
-    setArchiveBusy(true);
-    setActionNotice(null);
-    const res = await importSdpFileToIndexedDb(file);
-    setArchiveBusy(false);
-
-    if (!res.ok) {
-      setActionNotice({type: 'error', text: res.error});
-      return;
-    }
-
-    await queuePackForCloudSync(res.pack);
-    await onPacksMutated();
-    setWorkspaceView('list');
-    setSelectedPackId(res.pack.id);
-    setActionNotice({type: 'info', text: res.message});
+    if (pickedFiles.length === 0) return;
+    await handleUnifiedImportFiles(pickedFiles);
   };
+
+  // Prevent browser from opening raw dropped files in a new tab if dropped slightly outside the section
+  useEffect(() => {
+    const preventWindowFileDrop = (event: DragEvent) => {
+      if (!hasDraggedFiles(event.dataTransfer)) return;
+      event.preventDefault();
+    };
+    window.addEventListener('dragover', preventWindowFileDrop);
+    window.addEventListener('drop', preventWindowFileDrop);
+    return () => {
+      window.removeEventListener('dragover', preventWindowFileDrop);
+      window.removeEventListener('drop', preventWindowFileDrop);
+    };
+  }, []);
 
   const handleOpenNewManual = () => {
     setEditingPackId(null);
@@ -534,7 +663,7 @@ export const BankSoalManager: React.FC<BankSoalManagerProps> = ({
                   className="sdp-pressable inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl border border-[#DFDCD4] bg-white px-3 text-xs font-bold text-[#0F766E] hover:bg-[#ECFAF8] disabled:opacity-60"
                 >
                   <Download className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                  <span>Ekspor .sdp</span>
+                  <span>Ekspor</span>
                 </button>
               </div>
 
@@ -616,11 +745,63 @@ export const BankSoalManager: React.FC<BankSoalManagerProps> = ({
   return (
     <section
       id="bank-soal-section"
-      className="scroll-mt-20 space-y-4"
+      className="relative scroll-mt-20 space-y-3"
       data-testid="bank-soal-manager"
+      onDragEnter={(e) => {
+        if (!hasDraggedFiles(e.dataTransfer)) return;
+        e.preventDefault();
+        e.stopPropagation();
+        dragDepthRef.current += 1;
+        setIsFileDragging(true);
+      }}
+      onDragOver={(e) => {
+        if (!hasDraggedFiles(e.dataTransfer)) return;
+        e.preventDefault();
+        e.stopPropagation();
+        e.dataTransfer.dropEffect = 'copy';
+      }}
+      onDragLeave={(e) => {
+        if (!hasDraggedFiles(e.dataTransfer)) return;
+        e.preventDefault();
+        e.stopPropagation();
+        dragDepthRef.current = Math.max(0, dragDepthRef.current - 1);
+        if (dragDepthRef.current === 0) {
+          setIsFileDragging(false);
+        }
+      }}
+      onDrop={(e) => {
+        if (!hasDraggedFiles(e.dataTransfer)) return;
+        e.preventDefault();
+        e.stopPropagation();
+        dragDepthRef.current = 0;
+        setIsFileDragging(false);
+        const dropped = Array.from(e.dataTransfer.files ?? []);
+        void handleUnifiedImportFiles(dropped);
+      }}
     >
+      {/* Drag & Drop File Overlay (active only when dragging OS files) */}
+      {isFileDragging && (
+        <div
+          data-testid="bank-soal-drop-overlay"
+          className="pointer-events-none absolute inset-0 z-40 rounded-2xl border-2 border-dashed border-[#1B4FD8] bg-[#EEF3FF]/90 backdrop-blur-[2px]"
+        >
+          <div className="sticky top-28 mx-auto mt-10 max-w-md rounded-2xl border border-[#BFDBFE] bg-white px-6 py-6 text-center shadow-lg">
+            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-[#EEF3FF] text-[#1B4FD8]">
+              <Upload className="h-6 w-6" aria-hidden="true" />
+            </div>
+            <p className="mt-3 text-base font-extrabold text-[#151B26]">
+              Lepaskan file di sini (.json, .txt, .md, .sdp, .zip)
+            </p>
+            <p className="mt-1 text-xs font-medium text-[#475569]">
+              Mendukung 1 file, banyak file sekaligus, maupun campuran arsip
+              paket dan soal AI.
+            </p>
+          </div>
+        </div>
+      )}
+
       {/* Compact Workspace Toolbar: View Switcher + Direct Pack Actions */}
-      <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-[#DFDCD4] bg-white p-3 sm:p-3.5">
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#DFDCD4] bg-white p-2.5 sm:px-3.5 sm:py-2.5">
         <div
           role="tablist"
           aria-label="Mode ruang kerja Bank Soal"
@@ -631,7 +812,10 @@ export const BankSoalManager: React.FC<BankSoalManagerProps> = ({
             role="tab"
             aria-selected={workspaceView === 'list'}
             data-testid="tab-bank-soal-list"
-            onClick={() => setWorkspaceView('list')}
+            onClick={() => {
+              setPendingAiTextFiles(null);
+              setWorkspaceView('list');
+            }}
             className={`sdp-pressable min-h-[36px] shrink-0 rounded-lg px-2.5 py-1.5 text-xs font-bold whitespace-nowrap ${
               workspaceView === 'list'
                 ? 'bg-white text-[#151B26] shadow-xs'
@@ -647,6 +831,7 @@ export const BankSoalManager: React.FC<BankSoalManagerProps> = ({
               aria-selected={workspaceView === 'library'}
               data-testid="tab-perpustakaan-bersama"
               onClick={() => {
+                setPendingAiTextFiles(null);
                 setWorkspaceView('library');
                 onInspect?.(null, false);
               }}
@@ -666,6 +851,7 @@ export const BankSoalManager: React.FC<BankSoalManagerProps> = ({
             aria-selected={workspaceView === 'ai_builder'}
             data-testid="tab-buat-soal-ai"
             onClick={() => {
+              setPendingAiTextFiles(null);
               setWorkspaceView('ai_builder');
               onInspect?.(null, false);
             }}
@@ -684,9 +870,10 @@ export const BankSoalManager: React.FC<BankSoalManagerProps> = ({
           <input
             ref={sdpImportInputRef}
             type="file"
-            accept=".sdp,.zip,application/zip,application/octet-stream"
+            multiple
+            accept={BANK_SOAL_UNIFIED_ACCEPT}
             data-testid="import-sdp-file-input"
-            onChange={(e) => void handleImportSdpChange(e)}
+            onChange={(e) => void handleImportFileChange(e)}
             className="hidden"
           />
 
@@ -695,10 +882,10 @@ export const BankSoalManager: React.FC<BankSoalManagerProps> = ({
             data-testid="import-sdp-pack-btn"
             disabled={archiveBusy}
             onClick={() => sdpImportInputRef.current?.click()}
-            className="sdp-pressable inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-[#DFDCD4] bg-[#F9F8F5] px-3 py-1.5 text-xs font-bold text-[#151B26] hover:bg-[#EFECE6] disabled:opacity-60 whitespace-nowrap"
+            className="sdp-pressable inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-[#DFDCD4] bg-[#F9F8F5] px-3.5 py-1.5 text-xs font-bold text-[#151B26] hover:bg-[#EFECE6] disabled:opacity-60 whitespace-nowrap"
           >
             <Upload className="h-3.5 w-3.5 text-[#0F766E]" aria-hidden="true" />
-            <span>Impor .sdp</span>
+            <span>Impor</span>
           </button>
 
           <button
@@ -714,11 +901,11 @@ export const BankSoalManager: React.FC<BankSoalManagerProps> = ({
       </div>
 
       {/* Compact Sync Strip + Curation Notice */}
-      <div className="grid grid-cols-1 gap-2.5 lg:grid-cols-12">
+      <div className="grid grid-cols-1 gap-2 lg:grid-cols-12">
         {syncStatusBanner && (
           <div
             data-testid="cloud-sync-status-bar"
-            className={`flex flex-wrap items-center justify-between gap-2.5 rounded-xl border px-3.5 py-2.5 text-xs lg:col-span-6 ${
+            className={`flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3 py-2 text-xs lg:col-span-6 ${
               syncStatusBanner.phase === 'synced'
                 ? 'border-[#A7F3D0] bg-[#ECFDF5] text-[#065F46]'
                 : syncStatusBanner.phase === 'syncing'
@@ -759,7 +946,7 @@ export const BankSoalManager: React.FC<BankSoalManagerProps> = ({
                 data-testid="manual-cloud-sync-btn"
                 disabled={syncStatusBanner.phase === 'syncing'}
                 onClick={() => void onTriggerManualSync()}
-                className="inline-flex min-h-[34px] shrink-0 items-center gap-1.5 rounded-lg border border-current/25 bg-white/85 px-2.5 text-xs font-bold hover:bg-white disabled:opacity-60"
+                className="inline-flex min-h-[32px] shrink-0 items-center gap-1.5 rounded-lg border border-current/25 bg-white/85 px-2.5 text-xs font-bold hover:bg-white disabled:opacity-60"
               >
                 <RefreshCw
                   className={`h-3.5 w-3.5 ${syncStatusBanner.phase === 'syncing' ? 'animate-spin' : ''}`}
@@ -773,7 +960,7 @@ export const BankSoalManager: React.FC<BankSoalManagerProps> = ({
 
         <div
           data-testid="curation-transparency-notice"
-          className={`flex items-center gap-2 rounded-xl border border-[#DFDCD4] bg-white px-3.5 py-2.5 text-xs text-[#3D4756] ${
+          className={`flex items-center gap-2 rounded-xl border border-[#DFDCD4] bg-white px-3 py-2 text-xs text-[#3D4756] ${
             syncStatusBanner ? 'lg:col-span-6' : 'lg:col-span-12'
           }`}
         >
@@ -1031,18 +1218,18 @@ export const BankSoalManager: React.FC<BankSoalManagerProps> = ({
               </div>
             ) : (
               <>
-                {/* Desktop Compact High-Density Table (sm+) */}
-                <div className="hidden overflow-x-auto sm:block">
+                {/* Desktop Compact High-Density Table (md+: >= 768px) */}
+                <div className="hidden overflow-x-auto md:block">
                   <table className="w-full border-collapse text-left text-xs">
                     <thead>
                       <tr className="border-b border-[#EFECE6] bg-[#F9F8F5] text-[11px] font-bold text-[#5F6A7B]">
-                        <th className="px-4 py-2.5">Judul Paket &amp; Mapel</th>
-                        <th className="px-3 py-2.5 whitespace-nowrap">Fase</th>
-                        <th className="px-3 py-2.5 text-right whitespace-nowrap">
+                        <th className="px-3 py-2.5">Judul Paket &amp; Mapel</th>
+                        <th className="px-2 py-2.5 whitespace-nowrap">Fase</th>
+                        <th className="px-2 py-2.5 text-right whitespace-nowrap">
                           Soal
                         </th>
-                        <th className="px-3 py-2.5 whitespace-nowrap">Status</th>
-                        <th className="px-4 py-2.5 text-right whitespace-nowrap">
+                        <th className="px-2 py-2.5 whitespace-nowrap">Status</th>
+                        <th className="px-3 py-2.5 text-right whitespace-nowrap">
                           Aksi Cepat
                         </th>
                       </tr>
@@ -1051,6 +1238,7 @@ export const BankSoalManager: React.FC<BankSoalManagerProps> = ({
                       {paginatedPacks.visibleItems.map((pack) => {
                         const isSelected = selectedPackId === pack.id;
                         const isPinned = pinnedIdSet.has(pack.id);
+                        const isCustomPack = pack.source === 'user_custom';
                         const lastUsedAt = discoveryPrefs.recentUses[pack.id];
                         const sourceMeta = getSourceMeta(pack);
                         return (
@@ -1064,15 +1252,15 @@ export const BankSoalManager: React.FC<BankSoalManagerProps> = ({
                                 : 'hover:bg-[#F9F8F5]'
                             }`}
                           >
-                            <td className="max-w-[220px] px-3.5 py-2.5 xl:max-w-[300px]">
-                              <div className="flex items-center gap-1.5">
+                            <td className="max-w-[165px] px-3 py-2 lg:max-w-[230px] xl:max-w-[320px]">
+                              <div className="flex min-w-0 items-center gap-1.5">
                                 {isPinned && (
                                   <Star
                                     className="h-3.5 w-3.5 shrink-0 fill-[#F59E0B] text-[#F59E0B]"
                                     aria-label="Disematkan"
                                   />
                                 )}
-                                <p className="truncate font-bold text-[#151B26]">
+                                <p className="min-w-0 truncate font-bold text-[#151B26]">
                                   {pack.title}
                                 </p>
                               </div>
@@ -1082,40 +1270,39 @@ export const BankSoalManager: React.FC<BankSoalManagerProps> = ({
                                 {lastUsedAt ? ' · Pernah dipakai' : ''}
                               </p>
                             </td>
-                            <td className="px-2.5 py-2.5 font-semibold text-[#3D4756] whitespace-nowrap">
+                            <td className="px-2 py-2 font-semibold text-[#3D4756] whitespace-nowrap">
                               {pack.level} · {pack.phase}
                             </td>
-                            <td className="px-2.5 py-2.5 text-right font-mono-data font-bold text-[#151B26] tabular-nums whitespace-nowrap">
+                            <td className="px-2 py-2 text-right font-mono-data font-bold text-[#151B26] tabular-nums whitespace-nowrap">
                               {pack.itemCount}
                             </td>
-                            <td className="px-2.5 py-2.5 whitespace-nowrap">
+                            <td className="max-w-[130px] truncate px-2 py-2 whitespace-nowrap">
                               <span
                                 className={`font-semibold ${sourceMeta.toneClass}`}
                               >
                                 {sourceMeta.label}
                               </span>
                             </td>
-                            <td className="px-3.5 py-2.5 text-right whitespace-nowrap">
-                              <div className="inline-flex items-center justify-end gap-1.5">
-                                <button
-                                  type="button"
-                                  data-testid={`toggle-pin-pack-${pack.id}`}
-                                  aria-pressed={isPinned}
-                                  aria-label={
+                            <td className="px-3 py-2 text-right whitespace-nowrap">
+                              <div className="inline-flex shrink-0 items-center justify-end gap-1">
+                                <TooltipActionIconButton
+                                  dataTestId={`toggle-pin-pack-${pack.id}`}
+                                  tooltip={
+                                    isPinned
+                                      ? 'Lepas Sematan'
+                                      : 'Sematkan'
+                                  }
+                                  ariaPressed={isPinned}
+                                  ariaLabel={
                                     isPinned
                                       ? `Lepas sematan ${pack.title}`
                                       : `Sematkan ${pack.title}`
-                                  }
-                                  title={
-                                    isPinned
-                                      ? 'Lepas sematan favorit'
-                                      : 'Sematkan ke atas'
                                   }
                                   onClick={(e) => {
                                     e.stopPropagation();
                                     handleTogglePin(pack.id);
                                   }}
-                                  className={`inline-flex h-8 w-8 items-center justify-center rounded-lg border transition-colors ${
+                                  className={`inline-flex h-[30px] w-[30px] items-center justify-center rounded-lg border transition-colors ${
                                     isPinned
                                       ? 'border-[#F59E0B] bg-[#FFFBEB] text-[#B45309]'
                                       : 'border-[#DFDCD4] bg-white text-[#5F6A7B] hover:bg-[#EFECE6] hover:text-[#151B26]'
@@ -1125,35 +1312,121 @@ export const BankSoalManager: React.FC<BankSoalManagerProps> = ({
                                     className={`h-3.5 w-3.5 ${isPinned ? 'fill-current' : ''}`}
                                     aria-hidden="true"
                                   />
-                                </button>
-                                <button
-                                  type="button"
+                                </TooltipActionIconButton>
+
+                                <TooltipActionIconButton
+                                  dataTestId={`row-teach-pack-${pack.id}`}
+                                  tooltip="Tampilkan"
+                                  ariaLabel={`Tampilkan ${pack.title}`}
                                   onClick={(e) => {
                                     e.stopPropagation();
                                     handleLaunchPack(pack.id);
                                   }}
-                                  className="sdp-pressable inline-flex min-h-[32px] items-center gap-1 rounded-lg border border-[#C7D7FE] bg-[#EEF3FF] px-2.5 text-[11px] font-bold text-[#1B4FD8] hover:bg-[#1B4FD8] hover:text-white"
+                                  className="inline-flex h-[30px] w-[30px] items-center justify-center rounded-lg border border-[#C7D7FE] bg-[#EEF3FF] text-[#1B4FD8] transition-colors hover:bg-[#1B4FD8] hover:text-white"
                                 >
                                   <MonitorPlay
                                     className="h-3.5 w-3.5"
                                     aria-hidden="true"
                                   />
-                                  <span>Tampilkan</span>
-                                </button>
-                                <button
-                                  type="button"
-                                  aria-label={`Detail paket ${pack.title}`}
+                                </TooltipActionIconButton>
+
+                                <TooltipActionIconButton
+                                  dataTestId={`row-edit-pack-${pack.id}`}
+                                  tooltip={
+                                    isCustomPack
+                                      ? 'Edit'
+                                      : 'Salin dulu untuk mengedit'
+                                  }
+                                  ariaLabel={
+                                    isCustomPack
+                                      ? `Edit ${pack.title}`
+                                      : `Salin dulu untuk mengedit ${pack.title}`
+                                  }
+                                  isDisabledAction={!isCustomPack}
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    if (!isCustomPack) return;
+                                    handleOpenPackEditor(pack.id);
+                                  }}
+                                  className={`inline-flex h-[30px] w-[30px] items-center justify-center rounded-lg border transition-colors ${
+                                    isCustomPack
+                                      ? 'border-[#DFDCD4] bg-white text-[#334155] hover:bg-[#EFECE6] hover:text-[#151B26]'
+                                      : 'cursor-not-allowed border-[#EFECE6] bg-[#F8FAFC] text-[#94A3B8] opacity-65'
+                                  }`}
+                                >
+                                  <Edit3
+                                    className="h-3.5 w-3.5"
+                                    aria-hidden="true"
+                                  />
+                                </TooltipActionIconButton>
+
+                                <TooltipActionIconButton
+                                  dataTestId={`row-duplicate-pack-${pack.id}`}
+                                  tooltip="Salin"
+                                  ariaLabel={`Salin ${pack.title}`}
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    void handleDuplicate(pack);
+                                  }}
+                                  className="inline-flex h-[30px] w-[30px] items-center justify-center rounded-lg border border-[#DFDCD4] bg-white text-[#1B4FD8] transition-colors hover:bg-[#EEF3FF]"
+                                >
+                                  <CopyPlus
+                                    className="h-3.5 w-3.5"
+                                    aria-hidden="true"
+                                  />
+                                </TooltipActionIconButton>
+
+                                <TooltipActionIconButton
+                                  dataTestId={`row-export-pack-${pack.id}`}
+                                  tooltip="Ekspor"
+                                  ariaLabel={`Ekspor ${pack.title}`}
+                                  isDisabledAction={archiveBusy}
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    if (archiveBusy) return;
+                                    void handleExportSdp(pack);
+                                  }}
+                                  className="inline-flex h-[30px] w-[30px] items-center justify-center rounded-lg border border-[#DFDCD4] bg-white text-[#0F766E] transition-colors hover:bg-[#ECFAF8] disabled:opacity-60"
+                                >
+                                  <Download
+                                    className="h-3.5 w-3.5"
+                                    aria-hidden="true"
+                                  />
+                                </TooltipActionIconButton>
+
+                                {isCustomPack && (
+                                  <TooltipActionIconButton
+                                    dataTestId={`row-delete-pack-${pack.id}`}
+                                    tooltip="Hapus"
+                                    ariaLabel={`Hapus ${pack.title}`}
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      setRowDeleteCandidate(pack);
+                                    }}
+                                    className="inline-flex h-[30px] w-[30px] items-center justify-center rounded-lg border border-[#FECACA] bg-white text-[#B91C1C] transition-colors hover:bg-[#FEF2F2]"
+                                  >
+                                    <Trash2
+                                      className="h-3.5 w-3.5"
+                                      aria-hidden="true"
+                                    />
+                                  </TooltipActionIconButton>
+                                )}
+
+                                <TooltipActionIconButton
+                                  dataTestId={`row-detail-pack-${pack.id}`}
+                                  tooltip="Detail"
+                                  ariaLabel={`Detail paket ${pack.title}`}
                                   onClick={(e) => {
                                     e.stopPropagation();
                                     handleSelectPackRow(pack);
                                   }}
-                                  className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[#DFDCD4] bg-white text-[#5F6A7B] hover:bg-[#EFECE6] hover:text-[#151B26]"
+                                  className="inline-flex h-[30px] w-[30px] items-center justify-center rounded-lg border border-[#DFDCD4] bg-white text-[#5F6A7B] transition-colors hover:bg-[#EFECE6] hover:text-[#151B26]"
                                 >
                                   <ChevronRight
                                     className="h-4 w-4"
                                     aria-hidden="true"
                                   />
-                                </button>
+                                </TooltipActionIconButton>
                               </div>
                             </td>
                           </tr>
@@ -1163,8 +1436,8 @@ export const BankSoalManager: React.FC<BankSoalManagerProps> = ({
                   </table>
                 </div>
 
-                {/* Mobile Compact List Rows (< sm, tap opens Bottom Sheet Inspector) */}
-                <div className="divide-y divide-[#EFECE6] sm:hidden">
+                {/* Mobile Compact List Rows (< md, tap opens Bottom Sheet / Right Inspector) */}
+                <div className="divide-y divide-[#EFECE6] md:hidden">
                   {paginatedPacks.visibleItems.map((pack) => {
                     const isSelected = selectedPackId === pack.id;
                     const isPinned = pinnedIdSet.has(pack.id);
@@ -1217,10 +1490,23 @@ export const BankSoalManager: React.FC<BankSoalManagerProps> = ({
                               {sourceMeta.label}
                             </p>
                           </div>
-                          <ChevronRight
-                            className="h-4 w-4 shrink-0 text-[#5F6A7B]"
-                            aria-hidden="true"
-                          />
+                        </button>
+                        <button
+                          type="button"
+                          data-testid={`mobile-teach-pack-${pack.id}`}
+                          aria-label={`Tampilkan ${pack.title}`}
+                          onClick={() => handleLaunchPack(pack.id)}
+                          className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[#C7D7FE] bg-[#EEF3FF] text-[#1B4FD8] hover:bg-[#1B4FD8] hover:text-white"
+                        >
+                          <MonitorPlay className="h-4 w-4" aria-hidden="true" />
+                        </button>
+                        <button
+                          type="button"
+                          aria-label={`Detail ${pack.title}`}
+                          onClick={() => handleSelectPackRow(pack)}
+                          className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[#DFDCD4] bg-white text-[#5F6A7B] hover:bg-[#EFECE6]"
+                        >
+                          <ChevronRight className="h-4 w-4" aria-hidden="true" />
                         </button>
                       </div>
                     );
@@ -1363,6 +1649,10 @@ export const BankSoalManager: React.FC<BankSoalManagerProps> = ({
               existingUserCustomTitles={packs
                 .filter((pack) => pack.source === 'user_custom')
                 .map((pack) => pack.title)}
+              incomingTextFiles={pendingAiTextFiles}
+              onDropFilesToDispatcher={(files) => {
+                void handleUnifiedImportFiles(files);
+              }}
               onPackSaved={async (savedPack) => {
                 await queuePackForCloudSync(savedPack);
                 await onPacksMutated();
@@ -1387,6 +1677,60 @@ export const BankSoalManager: React.FC<BankSoalManagerProps> = ({
               }}
             />
           )}
+        </div>
+      )}
+
+      {/* Row Delete Confirmation Modal (khusus user_custom) */}
+      {rowDeleteCandidate && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="row-delete-dialog-title"
+          data-testid="row-delete-confirm-modal"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F172A]/50 p-4 backdrop-blur-[1px]"
+          onClick={() => setRowDeleteCandidate(null)}
+        >
+          <div
+            className="w-full max-w-md rounded-2xl border border-[#FECACA] bg-white p-5 shadow-xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h3
+              id="row-delete-dialog-title"
+              className="text-base font-extrabold text-[#991B1B]"
+            >
+              Hapus Paket Kustom?
+            </h3>
+            <p className="mt-2 text-xs leading-relaxed text-[#475569]">
+              Yakin ingin menghapus paket{' '}
+              <strong className="text-[#151B26]">
+                &ldquo;{rowDeleteCandidate.title}&rdquo;
+              </strong>{' '}
+              beserta seluruh rekaman audio lokal terkait? Perubahan ini juga
+              akan disinkronkan ke cloud.
+            </p>
+            <div className="mt-4 flex items-center justify-end gap-2">
+              <button
+                type="button"
+                data-testid="row-delete-cancel-btn"
+                onClick={() => setRowDeleteCandidate(null)}
+                className="min-h-[40px] rounded-xl border border-[#DFDCD4] bg-white px-4 text-xs font-bold text-[#334155] hover:bg-[#F9F8F5]"
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                data-testid="row-delete-confirm-btn"
+                onClick={() => {
+                  const target = rowDeleteCandidate;
+                  setRowDeleteCandidate(null);
+                  void handleDeleteCustom(target);
+                }}
+                className="min-h-[40px] rounded-xl bg-[#B91C1C] px-4 text-xs font-bold text-white hover:bg-[#991B1B]"
+              >
+                Ya, Hapus
+              </button>
+            </div>
+          </div>
         </div>
       )}
 
