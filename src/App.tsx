@@ -106,31 +106,32 @@ import {
   ModeGatewayScreen,
   type HomeFeatureIntent,
 } from './shell/ModeGatewayScreen';
+import type {AdminSubTab} from './core/admin/RootAdminDashboard';
+import {
+  applyRouteSecurityGuard,
+  loadPersistedRouteFromBrowser,
+  persistRouteToBrowser,
+  type AiSubStep,
+  type AppMode,
+  type BankSoalView,
+} from './shell/navigationState';
 import {TeacherPrepShell, type PrepTab} from './shell/TeacherPrepShell';
 
 // Register declarative plugins once at startup (strict Core vs Plugin separation)
 registerAllGamePlugins();
 
-type AppMode = 'gateway' | 'prep' | 'ifp_gate' | 'ifp_hub' | 'ifp_stage';
-
-function getInitialAppMode(): AppMode {
-  if (typeof window === 'undefined') {
-    return 'gateway';
-  }
-  const params = new URLSearchParams(window.location.search);
-  if (params.get('autostart') === '1' || params.get('mode') === 'ifp') {
-    return 'ifp_gate';
-  }
-  if (params.get('mode') === 'prep') {
-    return 'prep';
-  }
-  return 'gateway';
-}
-
 export default function App() {
   const isOnline = useOnlineStatus();
-  const [mode, setMode] = useState<AppMode>(getInitialAppMode);
-  const [prepTab, setPrepTab] = useState<PrepTab>('beranda');
+  const [initialRoute] = useState(() => loadPersistedRouteFromBrowser());
+  const [mode, setMode] = useState<AppMode>(initialRoute.mode);
+  const [prepTab, setPrepTab] = useState<PrepTab>(initialRoute.prepTab);
+  const [adminSubTab, setAdminSubTab] = useState<AdminSubTab>(
+    initialRoute.adminSubTab,
+  );
+  const [bankSoalView, setBankSoalView] = useState<BankSoalView>(
+    initialRoute.bankView,
+  );
+  const [aiSubStep, setAiSubStep] = useState<AiSubStep>(initialRoute.aiSubStep);
   const [activePlugin, setActivePlugin] = useState<GamePluginDefinition | null>(
     null,
   );
@@ -494,24 +495,50 @@ export default function App() {
     ],
   );
 
-  // Strictly gate Root Admin Dashboard & Teacher Workspace by verified role
+  // Strictly gate Root Admin Dashboard & Teacher Workspace by verified role,
+  // and enforce IFP QR/PIN gate on F5 refresh once hydration finishes.
   const currentUserRole = signedLicense?.role ?? null;
   const isRootAdmin = currentUserRole === 'root_admin';
   const hasTeacherWorkspaceAccess =
     !isAuthenticated || canAccessTeacherWorkspace(currentUserRole ?? 'teacher');
+  const hasActiveIfpSession =
+    Boolean(activeIFPSession) ||
+    ifpHubOrigin === 'prep' ||
+    activePlugin !== null;
 
   useEffect(() => {
-    if (prepTab === 'root_admin' && !isRootAdmin) {
-      setPrepTab('beranda');
-    }
-  }, [prepTab, isRootAdmin]);
+    if (!isReady) return;
+    const currentRoute = {
+      mode,
+      prepTab,
+      adminSubTab,
+      bankView: bankSoalView,
+      aiSubStep,
+    };
+    const guarded = applyRouteSecurityGuard(currentRoute, {
+      isRootAdmin,
+      hasTeacherWorkspaceAccess,
+      hasActiveIfpSession,
+    });
 
-  // Keep Siswa & Umum accounts cleanly on the Game-First Home (never push them into Ruang Guru)
-  useEffect(() => {
-    if (mode === 'prep' && isAuthenticated && !hasTeacherWorkspaceAccess) {
-      setMode('gateway');
+    if (guarded.mode !== mode) {
+      setMode(guarded.mode);
     }
-  }, [mode, isAuthenticated, hasTeacherWorkspaceAccess]);
+    if (guarded.prepTab !== prepTab) {
+      setPrepTab(guarded.prepTab);
+    }
+    persistRouteToBrowser(guarded);
+  }, [
+    isReady,
+    mode,
+    prepTab,
+    adminSubTab,
+    bankSoalView,
+    aiSubStep,
+    isRootAdmin,
+    hasTeacherWorkspaceAccess,
+    hasActiveIfpSession,
+  ]);
 
   const handleSaveRemoteConfig = useCallback(
     async (nextConfig: AppRemoteConfig) => {
@@ -603,6 +630,10 @@ export default function App() {
 
     setPrepTab(intent.tab);
     if (intent.bankSoalView) {
+      setBankSoalView(intent.bankSoalView);
+      if (intent.bankSoalView === 'ai_builder') {
+        setAiSubStep('prompt');
+      }
       setExternalBankSoalNav({view: intent.bankSoalView, nonce: Date.now()});
     }
     setMode('prep');
@@ -638,6 +669,7 @@ export default function App() {
         }
         setPendingAuthIntent(null);
         setPrepTab('bank_soal');
+        setBankSoalView('list');
         setExternalBankSoalNav({view: 'list', nonce: Date.now()});
         setMode('prep');
         return;
@@ -674,6 +706,8 @@ export default function App() {
         }
         setPendingAuthIntent(null);
         setPrepTab('bank_soal');
+        setBankSoalView('ai_builder');
+        setAiSubStep('prompt');
         setExternalBankSoalNav({view: 'ai_builder', nonce: Date.now()});
         setMode('prep');
         return;
@@ -1081,6 +1115,12 @@ export default function App() {
         <TeacherPrepShell
           activeTab={prepTab}
           onChangeTab={setPrepTab}
+          adminSubTab={adminSubTab}
+          onChangeAdminSubTab={setAdminSubTab}
+          bankSoalView={bankSoalView}
+          onChangeBankSoalView={setBankSoalView}
+          aiSubStep={aiSubStep}
+          onChangeAiSubStep={setAiSubStep}
           onEnterTeachingMode={handleEnterTeachingMode}
           onOpenConnectIFP={() => setConnectIFPOpen(true)}
           onBackToGateway={() => setMode('gateway')}

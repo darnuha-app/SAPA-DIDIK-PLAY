@@ -19,6 +19,7 @@ import {
   Star,
   Trash2,
   Upload,
+  X,
 } from 'lucide-react';
 import type {InspectorState} from '../../../shell/InspectorPanel';
 import {SharedLibraryPanel} from '../../cloud/SharedLibraryPanel';
@@ -84,6 +85,10 @@ interface BankSoalManagerProps {
   onEnterTeachingMode: (initialPackId?: string) => void;
   customBlockBTemplate?: string;
   requestedView?: {view: WorkspaceView; nonce: number} | null;
+  controlledView?: WorkspaceView;
+  onChangeView?: (view: WorkspaceView) => void;
+  controlledAiStep?: AiSubStep;
+  onChangeAiStep?: (step: AiSubStep) => void;
   hideLibraryTab?: boolean;
   onInspect?: (inspector: InspectorState | null, openPanel?: boolean) => void;
 }
@@ -139,11 +144,35 @@ export const BankSoalManager: React.FC<BankSoalManagerProps> = ({
   onEnterTeachingMode,
   customBlockBTemplate,
   requestedView,
+  controlledView,
+  onChangeView,
+  controlledAiStep,
+  onChangeAiStep,
   hideLibraryTab = false,
   onInspect,
 }) => {
-  const [workspaceView, setWorkspaceView] = useState<WorkspaceView>('list');
-  const [aiSubStep, setAiSubStep] = useState<AiSubStep>('prompt');
+  const [internalWorkspaceView, setInternalWorkspaceView] =
+    useState<WorkspaceView>('list');
+  const [internalAiSubStep, setInternalAiSubStep] =
+    useState<AiSubStep>('prompt');
+  const workspaceView = controlledView ?? internalWorkspaceView;
+  const aiSubStep = controlledAiStep ?? internalAiSubStep;
+
+  const setWorkspaceView = useCallback(
+    (next: WorkspaceView) => {
+      setInternalWorkspaceView(next);
+      onChangeView?.(next);
+    },
+    [onChangeView],
+  );
+
+  const setAiSubStep = useCallback(
+    (next: AiSubStep) => {
+      setInternalAiSubStep(next);
+      onChangeAiStep?.(next);
+    },
+    [onChangeAiStep],
+  );
 
   useEffect(() => {
     if (!requestedView) return;
@@ -151,7 +180,7 @@ export const BankSoalManager: React.FC<BankSoalManagerProps> = ({
     if (requestedView.view === 'ai_builder') {
       setAiSubStep('prompt');
     }
-  }, [requestedView]);
+  }, [requestedView, setWorkspaceView, setAiSubStep]);
 
   // Filters: Search + Fase + Mapel (cascading) + Tipe Soal + Pin + Sort + Pagination
   const [searchQuery, setSearchQuery] = useState('');
@@ -190,9 +219,42 @@ export const BankSoalManager: React.FC<BankSoalManagerProps> = ({
     files: File[];
     nonce: number;
   } | null>(null);
+  const [sharingInfoOpen, setSharingInfoOpen] = useState(false);
   const sdpImportInputRef = useRef<HTMLInputElement | null>(null);
+  const sharingInfoRef = useRef<HTMLDivElement | null>(null);
   const dragDepthRef = useRef(0);
   const importNonceRef = useRef(0);
+
+  useEffect(() => {
+    if (!actionNotice) return;
+    const timer = window.setTimeout(() => {
+      setActionNotice(null);
+    }, 4500);
+    return () => window.clearTimeout(timer);
+  }, [actionNotice]);
+
+  useEffect(() => {
+    if (!sharingInfoOpen) return;
+    const handleOutsideClick = (event: MouseEvent) => {
+      if (
+        sharingInfoRef.current &&
+        !sharingInfoRef.current.contains(event.target as Node)
+      ) {
+        setSharingInfoOpen(false);
+      }
+    };
+    const handleEsc = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setSharingInfoOpen(false);
+      }
+    };
+    window.addEventListener('mousedown', handleOutsideClick);
+    window.addEventListener('keydown', handleEsc);
+    return () => {
+      window.removeEventListener('mousedown', handleOutsideClick);
+      window.removeEventListener('keydown', handleEsc);
+    };
+  }, [sharingInfoOpen]);
 
   // Cascading Mapel dropdown: narrows automatically when teacher picks a Phase
   const uniqueSubjects = useMemo(
@@ -472,7 +534,7 @@ export const BankSoalManager: React.FC<BankSoalManagerProps> = ({
         });
       }
     },
-    [onInspect, onPacksMutated],
+    [onInspect, onPacksMutated, setAiSubStep, setWorkspaceView],
   );
 
   const handleImportFileChange = async (
@@ -853,6 +915,7 @@ export const BankSoalManager: React.FC<BankSoalManagerProps> = ({
             onClick={() => {
               setPendingAiTextFiles(null);
               setWorkspaceView('ai_builder');
+              setAiSubStep('prompt');
               onInspect?.(null, false);
             }}
             className={`sdp-pressable inline-flex min-h-[36px] shrink-0 items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-bold whitespace-nowrap ${
@@ -862,11 +925,99 @@ export const BankSoalManager: React.FC<BankSoalManagerProps> = ({
             }`}
           >
             <Sparkles className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-            <span>Buat Soal AI</span>
+            <span>Buat Soal</span>
           </button>
         </div>
 
         <div className="flex flex-wrap items-center gap-2 shrink-0">
+          {syncStatusBanner && (
+            <div
+              data-testid="compact-sync-indicator"
+              className="inline-flex items-center gap-1 rounded-xl border border-[#DFDCD4] bg-[#F9F8F5] px-2.5 py-1 text-[11px] font-bold text-[#3D4756]"
+              title={
+                syncStatusBanner.phase === 'local_mode'
+                  ? 'Mode Lokal · Masuk akun guru untuk menyinkronkan ke perangkat lain.'
+                  : `${syncStatusBanner.label} — ${syncStatusBanner.detail}`
+              }
+            >
+              {syncStatusBanner.phase === 'waiting_signal' ? (
+                <CloudOff
+                  className="h-3.5 w-3.5 shrink-0 text-[#B45309]"
+                  aria-hidden="true"
+                />
+              ) : syncStatusBanner.phase === 'syncing' ? (
+                <RefreshCw
+                  className="h-3.5 w-3.5 shrink-0 animate-spin text-[#1B4FD8]"
+                  aria-hidden="true"
+                />
+              ) : (
+                <Cloud
+                  className={`h-3.5 w-3.5 shrink-0 ${
+                    syncStatusBanner.phase === 'synced'
+                      ? 'text-[#0F766E]'
+                      : syncStatusBanner.phase === 'error'
+                        ? 'text-[#B91C1C]'
+                        : 'text-[#5F6A7B]'
+                  }`}
+                  aria-hidden="true"
+                />
+              )}
+              <span className="hidden sm:inline whitespace-nowrap">
+                {syncStatusBanner.label}
+              </span>
+              {syncStatusBanner.canManualSync && onTriggerManualSync && (
+                <button
+                  type="button"
+                  data-testid="manual-cloud-sync-btn"
+                  disabled={syncStatusBanner.phase === 'syncing'}
+                  onClick={() => void onTriggerManualSync()}
+                  title="Sinkronkan sekarang"
+                  aria-label="Sinkronkan sekarang"
+                  className="inline-flex h-6 w-6 items-center justify-center rounded-lg text-[#1B4FD8] hover:bg-white disabled:opacity-50"
+                >
+                  <RefreshCw
+                    className={`h-3.5 w-3.5 ${
+                      syncStatusBanner.phase === 'syncing' ? 'animate-spin' : ''
+                    }`}
+                    aria-hidden="true"
+                  />
+                </button>
+              )}
+            </div>
+          )}
+
+          <div ref={sharingInfoRef} className="relative">
+            <button
+              type="button"
+              data-testid="bank-soal-sharing-info-btn"
+              aria-expanded={sharingInfoOpen}
+              aria-label="Informasi berbagi materi ke Perpustakaan"
+              title="Berbagi Materi: Paket tersimpan dapat dipilih untuk dibagikan di Perpustakaan."
+              onClick={() => setSharingInfoOpen((prev) => !prev)}
+              className={`inline-flex h-9 w-9 items-center justify-center rounded-xl border transition-colors ${
+                sharingInfoOpen
+                  ? 'border-[#C7D7FE] bg-[#EEF3FF] text-[#1B4FD8]'
+                  : 'border-[#DFDCD4] bg-[#F9F8F5] text-[#5F6A7B] hover:bg-[#EFECE6] hover:text-[#151B26]'
+              }`}
+            >
+              <Info className="h-4 w-4" aria-hidden="true" />
+            </button>
+
+            {sharingInfoOpen && (
+              <div
+                role="tooltip"
+                data-testid="bank-soal-sharing-popover"
+                className="absolute right-0 top-11 z-30 w-64 rounded-xl border border-[#DFDCD4] bg-white p-3 text-xs leading-relaxed text-[#3D4756] shadow-lg"
+              >
+                <p className="font-extrabold text-[#151B26]">Berbagi Materi</p>
+                <p className="mt-1">
+                  Paket yang tersimpan di Bank Soal dapat Anda pilih untuk
+                  dibagikan ke guru lain melalui menu <strong>Perpustakaan</strong>.
+                </p>
+              </div>
+            )}
+          </div>
+
           <input
             ref={sdpImportInputRef}
             type="file"
@@ -900,98 +1051,27 @@ export const BankSoalManager: React.FC<BankSoalManagerProps> = ({
         </div>
       </div>
 
-      {/* Compact Sync Strip + Curation Notice */}
-      <div className="grid grid-cols-1 gap-2 lg:grid-cols-12">
-        {syncStatusBanner && (
-          <div
-            data-testid="cloud-sync-status-bar"
-            className={`flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3 py-2 text-xs lg:col-span-6 ${
-              syncStatusBanner.phase === 'synced'
-                ? 'border-[#A7F3D0] bg-[#ECFDF5] text-[#065F46]'
-                : syncStatusBanner.phase === 'syncing'
-                  ? 'border-[#BFDBFE] bg-[#EFF6FF] text-[#1E3A8A]'
-                  : syncStatusBanner.phase === 'error'
-                    ? 'border-[#FECACA] bg-[#FEF2F2] text-[#991B1B]'
-                    : 'border-[#FDE68A] bg-[#FFFBEB] text-[#92400E]'
-            }`}
-          >
-            <div className="flex min-w-0 items-center gap-2">
-              {syncStatusBanner.phase === 'waiting_signal' ? (
-                <CloudOff className="h-4 w-4 shrink-0" aria-hidden="true" />
-              ) : syncStatusBanner.phase === 'syncing' ? (
-                <RefreshCw
-                  className="h-4 w-4 shrink-0 animate-spin"
-                  aria-hidden="true"
-                />
-              ) : (
-                <Cloud className="h-4 w-4 shrink-0" aria-hidden="true" />
-              )}
-              <div className="min-w-0">
-                <p
-                  className="truncate font-bold"
-                  data-testid="cloud-sync-status-label"
-                >
-                  {syncStatusBanner.label}
-                </p>
-                <p className="truncate text-[11px] opacity-90">
-                  {syncStatusBanner.phase === 'local_mode'
-                    ? 'Masuk akun guru untuk menyimpan cadangan ke perangkat lain.'
-                    : syncStatusBanner.detail}
-                </p>
-              </div>
-            </div>
-            {syncStatusBanner.canManualSync && onTriggerManualSync && (
-              <button
-                type="button"
-                data-testid="manual-cloud-sync-btn"
-                disabled={syncStatusBanner.phase === 'syncing'}
-                onClick={() => void onTriggerManualSync()}
-                className="inline-flex min-h-[32px] shrink-0 items-center gap-1.5 rounded-lg border border-current/25 bg-white/85 px-2.5 text-xs font-bold hover:bg-white disabled:opacity-60"
-              >
-                <RefreshCw
-                  className={`h-3.5 w-3.5 ${syncStatusBanner.phase === 'syncing' ? 'animate-spin' : ''}`}
-                  aria-hidden="true"
-                />
-                <span>Sinkronkan</span>
-              </button>
-            )}
-          </div>
-        )}
-
-        <div
-          data-testid="curation-transparency-notice"
-          className={`flex items-center gap-2 rounded-xl border border-[#DFDCD4] bg-white px-3 py-2 text-xs text-[#3D4756] ${
-            syncStatusBanner ? 'lg:col-span-6' : 'lg:col-span-12'
-          }`}
-        >
-          <Info className="h-4 w-4 shrink-0 text-[#1B4FD8]" aria-hidden="true" />
-          <p className="leading-snug">
-            <strong className="font-bold text-[#151B26]">
-              Berbagi Materi:
-            </strong>{' '}
-            Paket tersimpan dapat dipilih untuk dibagikan di{' '}
-            <em>Perpustakaan</em>.
-          </p>
-        </div>
-      </div>
-
+      {/* Floating Auto-Dismiss Toast (4.5s) */}
       {actionNotice && (
         <div
           role="status"
+          aria-live="polite"
           data-testid="bank-soal-action-notice"
-          className={`flex items-center justify-between gap-3 rounded-xl border px-3.5 py-2.5 text-xs font-bold ${
+          className={`fixed bottom-20 right-4 z-40 flex max-w-[calc(100vw-2rem)] items-start gap-2.5 rounded-xl border px-3.5 py-2.5 text-xs font-bold shadow-lg sm:max-w-sm md:bottom-5 ${
             actionNotice.type === 'error'
               ? 'border-[#FECACA] bg-[#FEF2F2] text-[#991B1B]'
-              : 'border-[#BFDBFE] bg-[#EFF6FF] text-[#1E3A8A]'
+              : 'border-[#A7F3D0] bg-[#ECFDF5] text-[#065F46]'
           }`}
         >
-          <span>{actionNotice.text}</span>
+          <span className="min-w-0 flex-1 leading-snug">{actionNotice.text}</span>
           <button
             type="button"
+            data-testid="bank-soal-toast-close"
+            aria-label="Tutup notifikasi"
             onClick={() => setActionNotice(null)}
-            className="shrink-0 underline"
+            className="shrink-0 rounded-md p-0.5 opacity-75 hover:bg-black/5 hover:opacity-100"
           >
-            Tutup
+            <X className="h-3.5 w-3.5" aria-hidden="true" />
           </button>
         </div>
       )}
@@ -1567,83 +1647,49 @@ export const BankSoalManager: React.FC<BankSoalManagerProps> = ({
         />
       )}
 
-      {/* VIEW 3: Buat Soal via AI */}
+      {/* VIEW 3: Buat Soal (Focus on 7 Dropdowns + Live Prompt, Collapsible Paste/Import Box) */}
       {workspaceView === 'ai_builder' && (
         <div className="space-y-4">
-          <div className="grid grid-cols-1 gap-2 rounded-2xl border border-[#DFDCD4] bg-white p-2 sm:grid-cols-2">
+          <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-[#DFDCD4] bg-white px-4 py-2.5">
+            <div className="min-w-0">
+              <p className="text-xs font-extrabold text-[#151B26]">
+                {aiSubStep === 'import' || pendingAiTextFiles
+                  ? 'Pratinjau & Simpan Paket Soal AI'
+                  : 'Susun Prompt & Salin ke AI Pilihan Anda'}
+              </p>
+              <p className="text-[11px] text-[#5F6A7B]">
+                {aiSubStep === 'import' || pendingAiTextFiles
+                  ? 'Periksa soal secara visual sebelum disimpan ke Bank Soal.'
+                  : 'Isian form tersimpan otomatis jika halaman dimuat ulang.'}
+              </p>
+            </div>
+
             <button
               type="button"
-              data-testid="ai-step-prompt-btn"
-              onClick={() => setAiSubStep('prompt')}
-              className={`sdp-pressable flex min-h-[52px] items-center gap-3 rounded-xl px-4 py-2 text-left ${
-                aiSubStep === 'prompt'
-                  ? 'bg-[#1B4FD8] text-white'
-                  : 'bg-[#F9F8F5] text-[#3D4756] hover:bg-[#EFECE6]'
+              data-testid="toggle-paste-ai-panel-btn"
+              onClick={() => {
+                if (aiSubStep === 'import' || pendingAiTextFiles) {
+                  setPendingAiTextFiles(null);
+                  setAiSubStep('prompt');
+                } else {
+                  setAiSubStep('import');
+                }
+              }}
+              className={`sdp-pressable inline-flex min-h-[38px] shrink-0 items-center gap-1.5 rounded-xl border px-3.5 text-xs font-bold whitespace-nowrap ${
+                aiSubStep === 'import' || pendingAiTextFiles
+                  ? 'border-[#DFDCD4] bg-[#F9F8F5] text-[#151B26] hover:bg-[#EFECE6]'
+                  : 'border-[#C7D7FE] bg-[#EEF3FF] text-[#1B4FD8] hover:bg-[#1B4FD8] hover:text-white'
               }`}
             >
-              <span
-                className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-xs font-extrabold tabular-nums ${
-                  aiSubStep === 'prompt'
-                    ? 'bg-white/20 text-white'
-                    : 'bg-[#EFECE6] text-[#151B26]'
-                }`}
-              >
-                1
-              </span>
-              <span className="min-w-0">
-                <span className="block text-sm font-extrabold">
-                  Susun &amp; Salin Prompt AI
-                </span>
-                <span
-                  className={`block truncate text-[11px] font-medium ${
-                    aiSubStep === 'prompt' ? 'text-white/85' : 'text-[#5F6A7B]'
-                  }`}
-                >
-                  Pilih materi, lalu tempel ke ChatGPT / Gemini
-                </span>
-              </span>
-            </button>
-            <button
-              type="button"
-              data-testid="ai-step-import-btn"
-              onClick={() => setAiSubStep('import')}
-              className={`sdp-pressable flex min-h-[52px] items-center gap-3 rounded-xl px-4 py-2 text-left ${
-                aiSubStep === 'import'
-                  ? 'bg-[#1B4FD8] text-white'
-                  : 'bg-[#F9F8F5] text-[#3D4756] hover:bg-[#EFECE6]'
-              }`}
-            >
-              <span
-                className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-xs font-extrabold tabular-nums ${
-                  aiSubStep === 'import'
-                    ? 'bg-white/20 text-white'
-                    : 'bg-[#EFECE6] text-[#151B26]'
-                }`}
-              >
-                2
-              </span>
-              <span className="min-w-0">
-                <span className="block text-sm font-extrabold">
-                  Unggah / Tempel Hasil AI
-                </span>
-                <span
-                  className={`block truncate text-[11px] font-medium ${
-                    aiSubStep === 'import' ? 'text-white/85' : 'text-[#5F6A7B]'
-                  }`}
-                >
-                  Unggah file (.json/.txt/.md) atau tempel jawaban AI &amp; simpan
-                </span>
-              </span>
+              {aiSubStep === 'import' || pendingAiTextFiles ? (
+                <span>← Kembali ke Susun Prompt</span>
+              ) : (
+                <span>Tempel Teks Hasil AI</span>
+              )}
             </button>
           </div>
 
-          {aiSubStep === 'prompt' ? (
-            <PromptBuilderPanel
-              onProceedToImport={() => setAiSubStep('import')}
-              customBlockBTemplate={customBlockBTemplate}
-              isOnline={isOnline}
-            />
-          ) : (
+          {aiSubStep === 'import' || pendingAiTextFiles ? (
             <JsonImportSanitizerPanel
               isOnline={isOnline}
               existingUserCustomTitles={packs
@@ -1653,12 +1699,21 @@ export const BankSoalManager: React.FC<BankSoalManagerProps> = ({
               onDropFilesToDispatcher={(files) => {
                 void handleUnifiedImportFiles(files);
               }}
+              onEnterTeachingMode={(packId) => {
+                handleLaunchPack(packId);
+              }}
+              onBackToPackList={() => {
+                setPendingAiTextFiles(null);
+                setAiSubStep('prompt');
+                setWorkspaceView('list');
+              }}
               onPackSaved={async (savedPack) => {
                 await queuePackForCloudSync(savedPack);
                 await onPacksMutated();
+                setSelectedPackId(savedPack.id);
                 setActionNotice({
                   type: 'info',
-                  text: `Paket AI "${savedPack.title}" (${savedPack.itemCount} soal) siap dipakai di Layar Mengajar IFP & masuk antrean sinkronisasi.`,
+                  text: `Paket "${savedPack.title}" (${savedPack.itemCount} soal) tersimpan & masuk antrean sinkronisasi.`,
                 });
               }}
               onBatchPacksSaved={async (savedPacks) => {
@@ -1675,6 +1730,15 @@ export const BankSoalManager: React.FC<BankSoalManagerProps> = ({
                   text: `${savedPacks.length} paket AI (${totalItems} soal) tersimpan lokal & masuk antrean sinkronisasi cloud otomatis.`,
                 });
               }}
+            />
+          ) : (
+            <PromptBuilderPanel
+              onProceedToImport={() => {
+                setAiSubStep('import');
+                window.scrollTo({top: 0, behavior: 'smooth'});
+              }}
+              customBlockBTemplate={customBlockBTemplate}
+              isOnline={isOnline}
             />
           )}
         </div>

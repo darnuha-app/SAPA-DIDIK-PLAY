@@ -53,6 +53,11 @@ import {
   type PromptTemplateRecord,
 } from '../promptTemplateLogic';
 import {
+  clearPromptBuilderDraft,
+  loadPromptBuilderDraft,
+  savePromptBuilderDraft,
+} from '../../../shell/navigationState';
+import {
   deletePromptTemplateLocally,
   duplicatePromptTemplateLocally,
   loadLocalPromptTemplates,
@@ -98,10 +103,15 @@ export const PromptBuilderPanel: React.FC<PromptBuilderPanelProps> = ({
   customBlockBTemplate,
   isOnline = true,
 }) => {
-  const [config, setConfig] = useState<PromptBuilderConfig>(() =>
-    normalizePromptBuilderConfig(DEFAULT_PROMPT_CONFIG),
+  const [initialDraft] = useState(() => loadPromptBuilderDraft());
+  const [config, setConfig] = useState<PromptBuilderConfig>(
+    () =>
+      initialDraft?.config ??
+      normalizePromptBuilderConfig(DEFAULT_PROMPT_CONFIG),
   );
-  const [customBlockA, setCustomBlockA] = useState<string | null>(null);
+  const [customBlockA, setCustomBlockA] = useState<string | null>(
+    () => initialDraft?.customBlockA ?? null,
+  );
   const [showAdvancedBlockA, setShowAdvancedBlockA] = useState(false);
   const [showLockedBlockB, setShowLockedBlockB] = useState(false);
 
@@ -113,9 +123,22 @@ export const PromptBuilderPanel: React.FC<PromptBuilderPanelProps> = ({
 
   // Multi-Template Manager & Sync state
   const [allTemplates, setAllTemplates] = useState<PromptTemplateRecord[]>([]);
-  const [activeTemplateId, setActiveTemplateId] = useState<string | null>(null);
-  const [templateName, setTemplateName] = useState('');
+  const [activeTemplateId, setActiveTemplateId] = useState<string | null>(
+    () => initialDraft?.activeTemplateId ?? null,
+  );
+  const [templateName, setTemplateName] = useState(
+    () => initialDraft?.templateName ?? '',
+  );
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+
+  useEffect(() => {
+    savePromptBuilderDraft({
+      config,
+      customBlockA,
+      templateName,
+      activeTemplateId,
+    });
+  }, [config, customBlockA, templateName, activeTemplateId]);
   const [templateNotice, setTemplateNotice] = useState<{
     type: 'success' | 'error' | 'info';
     text: string;
@@ -439,6 +462,7 @@ export const PromptBuilderPanel: React.FC<PromptBuilderPanelProps> = ({
   };
 
   const handleResetForm = () => {
+    clearPromptBuilderDraft();
     setConfig(normalizePromptBuilderConfig(DEFAULT_PROMPT_CONFIG));
     setCustomBlockA(null);
     setActiveTemplateId(null);
@@ -1286,7 +1310,7 @@ export const PromptBuilderPanel: React.FC<PromptBuilderPanelProps> = ({
               onClick={onProceedToImport}
               className="inline-flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl border border-[#CBD5E1] bg-white px-4 py-2.5 text-sm font-bold text-[#151B26] transition-colors hover:bg-[#EFECE6] whitespace-nowrap sm:w-auto"
             >
-              <span>Lanjut Tempel JSON</span>
+              <span>Tempel Teks Hasil AI</span>
               <ArrowRight className="h-4 w-4 shrink-0" aria-hidden="true" />
             </button>
           </div>

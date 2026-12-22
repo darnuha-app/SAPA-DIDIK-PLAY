@@ -1,22 +1,22 @@
 import React, {useCallback, useEffect, useRef, useState} from 'react';
 import {
   AlertTriangle,
+  ArrowLeft,
   Check,
   CheckCircle2,
   ClipboardPaste,
   Copy,
   FileText,
+  MonitorPlay,
+  RotateCcw,
   Save,
   ShieldCheck,
   Trash2,
   Upload,
 } from 'lucide-react';
-import {MathTextRenderer} from '../../media/MathTextRenderer';
-import {VisualMediaRenderer} from '../../media/VisualMediaRenderer';
 import {savePackWithUniversalItems} from '../../storage/indexedDb';
 import {
   PHASE_LABELS,
-  QUESTION_TYPE_LABELS,
   type EducationPhase,
   type QuestionPackRecord,
 } from '../../storage/schema';
@@ -42,18 +42,22 @@ import {
   defaultKelasForPhase,
   inferLevelFromPhase,
   type UniversalPackMetadata,
+  type UniversalQuestionItem,
 } from '../universalSchema';
 import {
   AI_TEXT_ONLY_ACCEPT,
   hasDraggedFiles,
 } from '../importFileDispatcher';
 import {BatchImportQueuePanel} from './BatchImportQueuePanel';
+import {UniversalItemPreviewCard} from './UniversalItemPreviewCard';
 
 interface JsonImportSanitizerPanelProps {
   isOnline: boolean;
   existingUserCustomTitles?: string[];
   incomingTextFiles?: {files: File[]; nonce: number} | null;
   onDropFilesToDispatcher?: (files: File[]) => void;
+  onEnterTeachingMode?: (packId: string) => void;
+  onBackToPackList?: () => void;
   onPackSaved: (pack: QuestionPackRecord) => Promise<void> | void;
   onBatchPacksSaved?: (packs: QuestionPackRecord[]) => Promise<void> | void;
 }
@@ -90,6 +94,8 @@ export const JsonImportSanitizerPanel: React.FC<
   existingUserCustomTitles = [],
   incomingTextFiles = null,
   onDropFilesToDispatcher,
+  onEnterTeachingMode,
+  onBackToPackList,
   onPackSaved,
   onBatchPacksSaved,
 }) => {
@@ -100,6 +106,8 @@ export const JsonImportSanitizerPanel: React.FC<
   const [copiedRepair, setCopiedRepair] = useState(false);
   const [saving, setSaving] = useState(false);
   const [saveFeedback, setSaveFeedback] = useState<string | null>(null);
+  const [savedPackReceipt, setSavedPackReceipt] =
+    useState<QuestionPackRecord | null>(null);
   const [uploadedFileName, setUploadedFileName] = useState<string | null>(null);
   const [fileUploadError, setFileUploadError] = useState<string | null>(null);
   const [isBoxDragging, setIsBoxDragging] = useState(false);
@@ -132,6 +140,7 @@ export const JsonImportSanitizerPanel: React.FC<
 
   const handleAnalyze = () => {
     setSaveFeedback(null);
+    setSavedPackReceipt(null);
     setFileUploadError(null);
     setBatchQueue([]);
     setBatchLimitNotice(null);
@@ -145,6 +154,7 @@ export const JsonImportSanitizerPanel: React.FC<
       if (pickedFiles.length === 0) return;
 
       setSaveFeedback(null);
+      setSavedPackReceipt(null);
       setFileUploadError(null);
 
       // 1 File selected -> preserve smooth familiar single-file preview flow!
@@ -282,11 +292,33 @@ export const JsonImportSanitizerPanel: React.FC<
     setResult(null);
     setEditableMeta(null);
     setSaveFeedback(null);
+    setSavedPackReceipt(null);
     setUploadedFileName(null);
     setFileUploadError(null);
     setBatchQueue([]);
     setBatchLimitNotice(null);
   };
+
+  const handleUpdatePreviewItem = useCallback(
+    (itemIndex: number, updated: UniversalQuestionItem) => {
+      setResult((prev) => {
+        if (!prev) return prev;
+        const nextItems = prev.validItems.map((entry, idx) =>
+          idx === itemIndex ? updated : entry,
+        );
+        return {...prev, validItems: nextItems};
+      });
+    },
+    [],
+  );
+
+  const handleDeletePreviewItem = useCallback((itemIndex: number) => {
+    setResult((prev) => {
+      if (!prev || prev.validItems.length <= 1) return prev;
+      const nextItems = prev.validItems.filter((_, idx) => idx !== itemIndex);
+      return {...prev, validItems: nextItems};
+    });
+  }, []);
 
   const handleCopyRepair = async () => {
     if (!result?.repairPrompt) return;
@@ -311,8 +343,9 @@ export const JsonImportSanitizerPanel: React.FC<
         items: result.validItems,
       });
       await onPackSaved(savedPack);
+      setSavedPackReceipt(savedPack);
       setSaveFeedback(
-        `Berhasil! Paket "${savedPack.title}" (${savedPack.itemCount} soal valid) tersimpan aman di Bank Soal lokal.`,
+        `Paket "${savedPack.title}" (${savedPack.itemCount} soal valid) tersimpan di Bank Soal.`,
       );
       setRawInput('');
       setResult(null);
@@ -421,172 +454,218 @@ export const JsonImportSanitizerPanel: React.FC<
     setBatchSavingProgress(null);
   };
 
-  return (
-    <div className="space-y-6" data-testid="json-import-sanitizer-panel">
-      {/* Paste or Upload (.json / .txt / .md) Box */}
-      <section className="rounded-2xl border border-[#CBD5E1] bg-white p-4 sm:p-6">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="min-w-0">
-            <p className="text-xs font-bold tracking-wide text-[#1B4FD8]">
-              Pemeriksa Otomatis Soal AI · Siap Rapikan Teks &amp; Rumus
-            </p>
-            <h3 className="mt-1 text-lg font-extrabold text-[#151B26]">
-              Unggah File (.json, .txt, .md) atau Tempel Hasil AI
-            </h3>
-            <p className="mt-1 text-sm text-[#5F6A7B]">
-              Unggah 1 file atau banyak file sekaligus dari ChatGPT / Gemini /
-              AI Studio (.json, .txt, atau .md — maks. {MAX_BATCH_IMPORT_FILES}{' '}
-              file/batch &amp; 2 MB/file), atau tempel teksnya di bawah ini.
-              Teks pengantar, blok markdown, dan rumus matematika dirapikan
-              otomatis.
-            </p>
-          </div>
-          {(rawInput.trim().length > 0 || batchQueue.length > 0) && (
-            <button
-              type="button"
-              onClick={handleClear}
-              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-[#CBD5E1] bg-[#F8FAFC] px-3 py-2 text-xs font-bold text-[#475569] hover:text-[#0B1324]"
-            >
-              <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Bersihkan</span>
-            </button>
-          )}
-        </div>
+  const showInputBox =
+    result === null &&
+    batchQueue.length === 0 &&
+    batchProcessingProgress === null &&
+    savedPackReceipt === null;
 
-        {/* Direct File Upload Bar (.json / .txt / .md — Single or Multi-File Batch + Drag & Drop) */}
-        <div
-          data-testid="ai-text-drop-zone"
-          onDragEnter={(e) => {
-            if (!hasDraggedFiles(e.dataTransfer)) return;
-            e.preventDefault();
-            boxDragDepthRef.current += 1;
-            setIsBoxDragging(true);
-          }}
-          onDragOver={(e) => {
-            if (!hasDraggedFiles(e.dataTransfer)) return;
-            e.preventDefault();
-            e.dataTransfer.dropEffect = 'copy';
-          }}
-          onDragLeave={(e) => {
-            if (!hasDraggedFiles(e.dataTransfer)) return;
-            e.preventDefault();
-            boxDragDepthRef.current = Math.max(0, boxDragDepthRef.current - 1);
-            if (boxDragDepthRef.current === 0) {
-              setIsBoxDragging(false);
-            }
-          }}
-          onDrop={(e) => {
-            if (!hasDraggedFiles(e.dataTransfer)) return;
-            e.preventDefault();
-            e.stopPropagation();
-            boxDragDepthRef.current = 0;
-            setIsBoxDragging(false);
-            const dropped = Array.from(e.dataTransfer.files ?? []);
-            if (dropped.length === 0) return;
-            if (onDropFilesToDispatcher) {
-              onDropFilesToDispatcher(dropped);
-            } else {
-              void processPickedTextFiles(dropped);
-            }
-          }}
-          className={`mt-4 flex flex-col gap-2.5 rounded-xl border-2 border-dashed p-3.5 transition-colors sm:flex-row sm:items-center sm:justify-between ${
-            isBoxDragging
-              ? 'border-[#1B4FD8] bg-[#DBEAFE]/70 ring-2 ring-[#1B4FD8]/25'
-              : 'border-[#93C5FD] bg-[#F5F8FF]'
-          }`}
-        >
-          <div className="flex min-w-0 items-start gap-2.5">
-            <FileText
-              className="mt-0.5 h-4 w-4 shrink-0 text-[#1B4FD8]"
-              aria-hidden="true"
-            />
+  return (
+    <div className="space-y-5" data-testid="json-import-sanitizer-panel">
+      {/* Paste or Upload Box — strictly hidden once output/preview/batch is ready so raw JSON script is never exposed */}
+      {showInputBox && (
+        <section className="rounded-2xl border border-[#CBD5E1] bg-white p-4 sm:p-6">
+          <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="min-w-0">
-              <p className="text-xs font-extrabold text-[#151B26]">
-                {isBoxDragging
-                  ? 'Lepaskan file soal di sini (.json, .txt, .md)'
-                  : 'Unggah atau seret 1 maupun banyak file (.json, .txt, .md)'}
+              <p className="text-xs font-bold tracking-wide text-[#1B4FD8]">
+                Pemeriksa Otomatis Soal AI · Bebas Ribet
               </p>
-              <p className="mt-0.5 text-[11px] text-[#475569]">
-                {uploadedFileName
-                  ? `File dimuat & langsung diperiksa: ${uploadedFileName}`
-                  : batchQueue.length > 0
-                    ? `${batchQueue.length} file berada di antrean Impor Massal di bawah.`
-                    : `Pilih atau seret file sekaligus (Ctrl+A didukung, maks. ${MAX_BATCH_IMPORT_FILES} file/batch & 2 MB/file).`}
+              <h3 className="mt-1 text-lg font-extrabold text-[#151B26]">
+                Tempel Teks Hasil AI atau Unggah File
+              </h3>
+              <p className="mt-1 text-sm text-[#5F6A7B]">
+                Tempelkan jawaban yang Anda salin dari ChatGPT / Gemini / Claude
+                di bawah ini, atau unggah file (.json, .txt, .md — maks.{' '}
+                {MAX_BATCH_IMPORT_FILES} file/batch). Semua soal akan langsung
+                tampil rapi secara visual.
               </p>
+            </div>
+            {rawInput.trim().length > 0 && (
+              <button
+                type="button"
+                onClick={handleClear}
+                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-[#CBD5E1] bg-[#F8FAFC] px-3 py-2 text-xs font-bold text-[#475569] hover:text-[#0B1324]"
+              >
+                <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Bersihkan</span>
+              </button>
+            )}
+          </div>
+
+          {/* Direct File Upload Bar (.json / .txt / .md — Single or Multi-File Batch + Drag & Drop) */}
+          <div
+            data-testid="ai-text-drop-zone"
+            onDragEnter={(e) => {
+              if (!hasDraggedFiles(e.dataTransfer)) return;
+              e.preventDefault();
+              boxDragDepthRef.current += 1;
+              setIsBoxDragging(true);
+            }}
+            onDragOver={(e) => {
+              if (!hasDraggedFiles(e.dataTransfer)) return;
+              e.preventDefault();
+              e.dataTransfer.dropEffect = 'copy';
+            }}
+            onDragLeave={(e) => {
+              if (!hasDraggedFiles(e.dataTransfer)) return;
+              e.preventDefault();
+              boxDragDepthRef.current = Math.max(0, boxDragDepthRef.current - 1);
+              if (boxDragDepthRef.current === 0) {
+                setIsBoxDragging(false);
+              }
+            }}
+            onDrop={(e) => {
+              if (!hasDraggedFiles(e.dataTransfer)) return;
+              e.preventDefault();
+              e.stopPropagation();
+              boxDragDepthRef.current = 0;
+              setIsBoxDragging(false);
+              const dropped = Array.from(e.dataTransfer.files ?? []);
+              if (dropped.length === 0) return;
+              if (onDropFilesToDispatcher) {
+                onDropFilesToDispatcher(dropped);
+              } else {
+                void processPickedTextFiles(dropped);
+              }
+            }}
+            className={`mt-4 flex flex-col gap-2.5 rounded-xl border-2 border-dashed p-3.5 transition-colors sm:flex-row sm:items-center sm:justify-between ${
+              isBoxDragging
+                ? 'border-[#1B4FD8] bg-[#DBEAFE]/70 ring-2 ring-[#1B4FD8]/25'
+                : 'border-[#93C5FD] bg-[#F5F8FF]'
+            }`}
+          >
+            <div className="flex min-w-0 items-start gap-2.5">
+              <FileText
+                className="mt-0.5 h-4 w-4 shrink-0 text-[#1B4FD8]"
+                aria-hidden="true"
+              />
+              <div className="min-w-0">
+                <p className="text-xs font-extrabold text-[#151B26]">
+                  {isBoxDragging
+                    ? 'Lepaskan file soal di sini (.json, .txt, .md)'
+                    : 'Unggah atau seret 1 maupun banyak file (.json, .txt, .md)'}
+                </p>
+                <p className="mt-0.5 text-[11px] text-[#475569]">
+                  Mendukung pilih banyak file sekaligus (maks.{' '}
+                  {MAX_BATCH_IMPORT_FILES} file/batch &amp; 2 MB/file).
+                </p>
+              </div>
+            </div>
+
+            <div className="shrink-0">
+              <input
+                ref={fileInputRef}
+                type="file"
+                multiple
+                data-testid="ai-text-file-input"
+                accept={AI_TEXT_ONLY_ACCEPT}
+                onChange={(e) => void handleUploadTextFiles(e)}
+                className="hidden"
+              />
+              <button
+                type="button"
+                data-testid="upload-ai-text-file-btn"
+                onClick={() => fileInputRef.current?.click()}
+                className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl border border-[#1B4FD8] bg-white px-4 py-2 text-xs font-extrabold text-[#1B4FD8] transition-colors hover:bg-[#1B4FD8] hover:text-white whitespace-nowrap sm:w-auto"
+              >
+                <Upload className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span>Pilih File (.json / .txt / .md)</span>
+              </button>
             </div>
           </div>
 
-          <div className="shrink-0">
-            <input
-              ref={fileInputRef}
-              type="file"
-              multiple
-              data-testid="ai-text-file-input"
-              accept={AI_TEXT_ONLY_ACCEPT}
-              onChange={(e) => void handleUploadTextFiles(e)}
-              className="hidden"
-            />
+          {fileUploadError && (
+            <div
+              role="alert"
+              data-testid="ai-file-upload-error"
+              className="mt-3 flex items-start gap-2.5 rounded-xl border border-[#FECACA] bg-[#FEF2F2] px-3.5 py-2.5 text-xs font-bold text-[#991B1B]"
+            >
+              <AlertTriangle
+                className="mt-0.5 h-4 w-4 shrink-0"
+                aria-hidden="true"
+              />
+              <span>{fileUploadError}</span>
+            </div>
+          )}
+
+          <textarea
+            aria-label="Kolom tempel teks hasil AI"
+            data-testid="ai-json-paste-textarea"
+            rows={7}
+            value={rawInput}
+            onChange={(e) => setRawInput(e.target.value)}
+            placeholder="Tempelkan jawaban yang baru saja Anda salin dari ChatGPT / Gemini / Claude di sini..."
+            className="mt-3.5 w-full rounded-xl border border-[#CBD5E1] bg-[#F8FAFC] p-3.5 text-xs leading-relaxed text-[#0B1324] focus:border-[#1B4FD8] focus:bg-white focus:outline-none"
+          />
+
+          <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+            <p className="text-xs text-[#5F6A7B]">
+              Setelah klik Periksa, Anda bisa langsung mengedit atau menghapus
+              butir soal sebelum menyimpannya.
+            </p>
             <button
               type="button"
-              data-testid="upload-ai-text-file-btn"
-              onClick={() => fileInputRef.current?.click()}
-              className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl border border-[#1B4FD8] bg-white px-4 py-2 text-xs font-extrabold text-[#1B4FD8] transition-colors hover:bg-[#1B4FD8] hover:text-white whitespace-nowrap sm:w-auto"
+              data-testid="validate-ai-json-btn"
+              onClick={handleAnalyze}
+              className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-[#1B4FD8] px-5 py-2.5 text-sm font-bold text-white transition-colors hover:bg-[#163FB0] whitespace-nowrap sm:w-auto"
             >
-              <Upload className="h-4 w-4 shrink-0" aria-hidden="true" />
-              <span>Pilih File (.json / .txt / .md)</span>
+              <ClipboardPaste className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span>Periksa &amp; Tampilkan Pratinjau</span>
             </button>
           </div>
-        </div>
+        </section>
+      )}
 
-        {fileUploadError && (
-          <div
-            role="alert"
-            data-testid="ai-file-upload-error"
-            className="mt-3 flex items-start gap-2.5 rounded-xl border border-[#FECACA] bg-[#FEF2F2] px-3.5 py-2.5 text-xs font-bold text-[#991B1B]"
-          >
-            <AlertTriangle
-              className="mt-0.5 h-4 w-4 shrink-0"
-              aria-hidden="true"
-            />
-            <span>{fileUploadError}</span>
-          </div>
-        )}
-
-        <textarea
-          aria-label="Kolom tempel JSON dari AI"
-          data-testid="ai-json-paste-textarea"
-          rows={9}
-          value={rawInput}
-          onChange={(e) => setRawInput(e.target.value)}
-          placeholder='Unggah file (.json, .txt, .md) di atas atau tempel teks jawaban dari AI di sini (contoh: ```json { "metadata": ..., "soal": [...] } ```)'
-          className="mt-3.5 w-full rounded-xl border border-[#CBD5E1] bg-[#F8FAFC] p-3.5 font-mono-data text-xs leading-relaxed text-[#0B1324]"
-        />
-
-        <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
-          <p className="text-xs text-[#5F6A7B]">
-            Jika ada soal yang kurang lengkap, soal lainnya yang sudah benar
-            tetap bisa disimpan (Partial Save).
-          </p>
-          <button
-            type="button"
-            data-testid="validate-ai-json-btn"
-            onClick={handleAnalyze}
-            className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-[#1B4FD8] px-5 py-2.5 text-sm font-bold text-white transition-colors hover:bg-[#163FB0] whitespace-nowrap sm:w-auto"
-          >
-            <ClipboardPaste className="h-4 w-4 shrink-0" aria-hidden="true" />
-            <span>Periksa &amp; Rapikan Hasil AI</span>
-          </button>
-        </div>
-      </section>
-
+      {/* Post-Save Quick Actions Receipt (Simpan & Tampilkan) */}
       {saveFeedback && (
         <div
           role="status"
           data-testid="sanitizer-save-feedback"
-          className="flex items-start gap-3 rounded-2xl border border-[#A7F3D0] bg-[#ECFDF5] p-4 text-sm font-semibold text-[#065F46]"
+          className="rounded-2xl border border-[#A7F3D0] bg-[#ECFDF5] p-5 text-[#065F46]"
         >
-          <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
-          <span>{saveFeedback}</span>
+          <div className="flex items-start gap-3">
+            <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
+            <div className="min-w-0 flex-1">
+              <p className="text-sm font-extrabold">{saveFeedback}</p>
+              {savedPackReceipt && (
+                <div
+                  data-testid="sanitizer-post-save-actions"
+                  className="mt-3.5 flex flex-wrap items-center gap-2.5"
+                >
+                  {onEnterTeachingMode && (
+                    <button
+                      type="button"
+                      data-testid="post-save-teach-btn"
+                      onClick={() => onEnterTeachingMode(savedPackReceipt.id)}
+                      className="sdp-pressable inline-flex min-h-[42px] items-center gap-2 rounded-xl bg-[#1B4FD8] px-4 text-xs font-extrabold text-white hover:bg-[#163FB0]"
+                    >
+                      <MonitorPlay className="h-4 w-4 shrink-0" aria-hidden="true" />
+                      <span>Tampilkan ke Layar Kelas</span>
+                    </button>
+                  )}
+                  {onBackToPackList && (
+                    <button
+                      type="button"
+                      data-testid="post-save-back-list-btn"
+                      onClick={onBackToPackList}
+                      className="sdp-pressable inline-flex min-h-[42px] items-center gap-2 rounded-xl border border-[#065F46]/25 bg-white px-4 text-xs font-bold text-[#065F46] hover:bg-[#F9F8F5]"
+                    >
+                      <ArrowLeft className="h-4 w-4 shrink-0" aria-hidden="true" />
+                      <span>Kembali ke Daftar Paket</span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    data-testid="post-save-import-another-btn"
+                    onClick={handleClear}
+                    className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl px-3 text-xs font-bold text-[#065F46] underline underline-offset-2 hover:opacity-80"
+                  >
+                    <span>Impor Paket Lain</span>
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
         </div>
       )}
 
@@ -619,12 +698,35 @@ export const JsonImportSanitizerPanel: React.FC<
         />
       )}
 
-      {/* Single-File / Paste Sanitization & Validation Output */}
+      {/* Single-File / Paste Sanitization & Human-Friendly Visual Preview Output */}
       {result && batchQueue.length === 0 && (
         <section
           data-testid="sanitizer-result-panel"
           className="space-y-5 rounded-2xl border border-[#CBD5E1] bg-white p-5 md:p-6"
         >
+          {/* Top Action Bar: Source Label + Friendly Replace Button */}
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#EFECE6] pb-3">
+            <div className="min-w-0">
+              <h3 className="font-display text-base font-extrabold text-[#151B26]">
+                Pratinjau Visual Paket Soal
+              </h3>
+              <p className="text-xs text-[#5F6A7B]">
+                {uploadedFileName
+                  ? `Sumber: ${uploadedFileName}`
+                  : 'Diperiksa otomatis dari teks hasil AI'}
+              </p>
+            </div>
+            <button
+              type="button"
+              data-testid="sanitizer-reimport-btn"
+              onClick={handleClear}
+              className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl border border-[#DFDCD4] bg-[#F9F8F5] px-3 text-xs font-bold text-[#3D4756] hover:bg-[#EFECE6] hover:text-[#151B26]"
+            >
+              <RotateCcw className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <span>Tempel Ulang / Ganti File</span>
+            </button>
+          </div>
+
           {/* Status Banner */}
           <div
             className={`rounded-xl border p-4 ${
@@ -694,7 +796,7 @@ export const JsonImportSanitizerPanel: React.FC<
                 </p>
                 <p className="mt-0.5 text-xs text-[#475569]">
                   Klik tombol ini lalu tempel langsung ke chat AI Anda agar AI
-                  mengirim ulang JSON yang rapi.
+                  mengirim ulang jawaban yang rapi.
                 </p>
               </div>
               <button
@@ -718,7 +820,7 @@ export const JsonImportSanitizerPanel: React.FC<
             </div>
           )}
 
-          {/* Metadata Review + Valid Items Preview & Save */}
+          {/* Metadata Review + Human-Friendly Cards Preview & Edit */}
           {result.validItems.length > 0 && editableMeta && (
             <>
               <div className="rounded-xl border border-[#CBD5E1] bg-[#F8FAFC] p-4">
@@ -825,68 +927,28 @@ export const JsonImportSanitizerPanel: React.FC<
                 </div>
               </div>
 
-              {/* Preview of valid items */}
-              <div className="space-y-2.5">
-                <h4 className="text-sm font-extrabold text-[#0B1324]">
-                  Pratinjau Soal Valid ({result.validItems.length} butir)
-                </h4>
-                <div className="max-h-72 space-y-2 overflow-y-auto pr-1">
+              {/* Human-Friendly Visual Item Cards (No raw script, inline edit & delete) */}
+              <div className="space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h4 className="text-sm font-extrabold text-[#0B1324]">
+                    Daftar Soal Siap Simpan ({result.validItems.length} butir)
+                  </h4>
+                  <span className="text-xs font-medium text-[#5F6A7B]">
+                    Klik <strong>Edit</strong> pada tiap kartu bila perlu koreksi cepat.
+                  </span>
+                </div>
+
+                <div className="space-y-3">
                   {result.validItems.map((item, idx) => (
-                    <div
+                    <UniversalItemPreviewCard
                       key={item.id}
-                      className="flex items-start gap-3 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3.5"
-                    >
-                      <VisualMediaRenderer
-                        visualType={item.visual_type}
-                        visualContent={item.visual_content}
-                        isOnline={isOnline}
-                        size="sm"
-                      />
-                      <div className="min-w-0 flex-1">
-                        <p className="text-xs font-semibold text-[#475569]">
-                          No. {idx + 1} · {QUESTION_TYPE_LABELS[item.tipe]}
-                          {item.tipe === 'pilihan_ganda' &&
-                          item.kunci_ganda &&
-                          item.kunci_ganda.length >= 2
-                            ? ' · PG Kompleks (Multi-Centang)'
-                            : ''}
-                          {item.visual_type !== 'none' && item.visual_content
-                            ? ` · Visual (${item.visual_type})`
-                            : ''}
-                          {item.enable_tts ? ' · TTS Siap' : ''}
-                        </p>
-                        <div className="mt-1 text-sm font-bold text-[#0B1324]">
-                          <MathTextRenderer text={item.pertanyaan} />
-                        </div>
-                        <p className="mt-1 text-xs text-[#334155]">
-                          {item.tipe === 'pilihan_ganda' &&
-                            (item.kunci_ganda && item.kunci_ganda.length >= 2 ? (
-                              <>
-                                Kunci Ganda ({item.kunci_ganda.length}):{' '}
-                                <MathTextRenderer
-                                  text={item.kunci_ganda.join(' · ')}
-                                />{' '}
-                                ({item.opsi.length} opsi)
-                              </>
-                            ) : (
-                              <>
-                                Kunci: <MathTextRenderer text={item.kunci} /> (
-                                {item.opsi.length} opsi)
-                              </>
-                            ))}
-                          {item.tipe === 'pair' &&
-                            `${item.pasangan.length} pasangan cocokkan`}
-                          {item.tipe === 'sequence' &&
-                            `Urutan (${item.urutan.length} langkah): ${item.urutan.join(' → ')}`}
-                          {item.tipe === 'boolean' &&
-                            `Kunci: ${item.kunci} (${item.label_benar} / ${item.label_salah})`}
-                          {item.tipe === 'group' &&
-                            `${item.kategori.length} kategori · ${item.item_kategori.length} item`}
-                          {item.tipe === 'media_clue' &&
-                            `Jawaban: ${item.jawaban} (${item.petunjuk.length} petunjuk)`}
-                        </p>
-                      </div>
-                    </div>
+                      item={item}
+                      index={idx}
+                      totalItems={result.validItems.length}
+                      isOnline={isOnline}
+                      onUpdate={(updated) => handleUpdatePreviewItem(idx, updated)}
+                      onDelete={() => handleDeletePreviewItem(idx)}
+                    />
                   ))}
                 </div>
               </div>
@@ -904,7 +966,7 @@ export const JsonImportSanitizerPanel: React.FC<
                   <span>
                     {saving
                       ? 'Menyimpan paket soal...'
-                      : `Simpan ${result.validItems.length} Soal Valid ke Bank Soal`}
+                      : `Simpan Paket (${result.validItems.length} Soal)`}
                   </span>
                 </button>
               </div>

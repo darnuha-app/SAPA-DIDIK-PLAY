@@ -64,6 +64,15 @@ import {
   type StoreCounts,
 } from '../core/storage/schema';
 import {InspectorPanel, type InspectorState} from './InspectorPanel';
+import {
+  TEACHER_NAV_MENU_ITEMS,
+  getVisibleSidebarAdminMenus,
+  loadSidebarPreference,
+  saveSidebarPreference,
+  type AiSubStep,
+  type BankSoalView,
+  type SidebarMode,
+} from './navigationState';
 
 export type PrepTab =
   | 'beranda'
@@ -74,11 +83,15 @@ export type PrepTab =
   | 'pengaturan'
   | 'root_admin';
 
-type SidebarMode = 'expanded' | 'mini' | 'hidden';
-
 interface TeacherPrepShellProps {
   activeTab: PrepTab;
   onChangeTab: (tab: PrepTab) => void;
+  adminSubTab?: AdminSubTab;
+  onChangeAdminSubTab?: (tab: AdminSubTab) => void;
+  bankSoalView?: BankSoalView;
+  onChangeBankSoalView?: (view: BankSoalView) => void;
+  aiSubStep?: AiSubStep;
+  onChangeAiSubStep?: (step: AiSubStep) => void;
   onEnterTeachingMode: (initialPackId?: string) => void;
   onOpenConnectIFP: () => void;
   onBackToGateway?: () => void;
@@ -126,17 +139,25 @@ interface TeacherPrepShellProps {
   onOpenDiagnosticSandbox?: () => void;
 }
 
-const ADMIN_SUB_MENUS: Array<{
-  id: AdminSubTab;
-  label: string;
-  icon: React.ComponentType<{className?: string; 'aria-hidden'?: boolean}>;
-}> = [
-  {id: 'daily_cs', label: 'Lisensi & Guru', icon: KeyRound},
-  {id: 'curation', label: 'Kurasi Soal', icon: BookOpenCheck},
-  {id: 'catalog_promo', label: 'Katalog Game', icon: Gamepad2},
-  {id: 'core_branding', label: 'Sistem & Merek', icon: Palette},
-  {id: 'prompt_vault', label: 'Pusat Prompt', icon: FileCode2},
-];
+const TEACHER_NAV_ICONS: Record<
+  'beranda' | 'bank_soal' | 'perpustakaan',
+  React.ComponentType<{className?: string; 'aria-hidden'?: boolean}>
+> = {
+  beranda: Home,
+  bank_soal: BookOpen,
+  perpustakaan: Library,
+};
+
+const ADMIN_SUB_ICONS: Record<
+  AdminSubTab,
+  React.ComponentType<{className?: string; 'aria-hidden'?: boolean}>
+> = {
+  daily_cs: KeyRound,
+  curation: BookOpenCheck,
+  catalog_promo: Gamepad2,
+  core_branding: Palette,
+  prompt_vault: FileCode2,
+};
 
 function getTeacherInitials(name: string, isLoggedIn: boolean): string {
   if (!isLoggedIn) return 'TM';
@@ -152,6 +173,12 @@ function getTeacherInitials(name: string, isLoggedIn: boolean): string {
 export const TeacherPrepShell: React.FC<TeacherPrepShellProps> = ({
   activeTab,
   onChangeTab,
+  adminSubTab: controlledAdminSubTab,
+  onChangeAdminSubTab: onControlledAdminSubTabChange,
+  bankSoalView,
+  onChangeBankSoalView,
+  aiSubStep,
+  onChangeAiSubStep,
   onEnterTeachingMode,
   onOpenConnectIFP,
   onBackToGateway,
@@ -190,14 +217,23 @@ export const TeacherPrepShell: React.FC<TeacherPrepShellProps> = ({
   const [logoImgFailed, setLogoImgFailed] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [signOutBusy, setSignOutBusy] = useState(false);
-  const [adminSubTab, setAdminSubTab] = useState<AdminSubTab>('daily_cs');
+  const [internalAdminSubTab, setInternalAdminSubTab] =
+    useState<AdminSubTab>('daily_cs');
+  const adminSubTab = controlledAdminSubTab ?? internalAdminSubTab;
 
-  // 3-Mode Dapodik Left Sidebar (default: expanded)
-  const [sidebarMode, setSidebarMode] = useState<SidebarMode>('expanded');
+  // 3-Mode Dapodik Left Sidebar (expanded / mini / hidden, persisted cleanly)
+  const initialSidebarPref = useMemo(() => loadSidebarPreference(), []);
+  const [sidebarMode, setSidebarMode] = useState<SidebarMode>(
+    initialSidebarPref.mode,
+  );
   const [lastVisibleMode, setLastVisibleMode] = useState<'expanded' | 'mini'>(
-    'expanded',
+    initialSidebarPref.lastVisibleMode,
   );
   const [isDraggingSidebar, setIsDraggingSidebar] = useState(false);
+
+  useEffect(() => {
+    saveSidebarPreference({mode: sidebarMode, lastVisibleMode});
+  }, [sidebarMode, lastVisibleMode]);
 
   // Header Teacher Avatar Dropdown
   const [avatarMenuOpen, setAvatarMenuOpen] = useState(false);
@@ -296,14 +332,18 @@ export const TeacherPrepShell: React.FC<TeacherPrepShellProps> = ({
     (tab: PrepTab, nextAdminSubTab?: AdminSubTab) => {
       onChangeTab(tab);
       if (nextAdminSubTab) {
-        setAdminSubTab(nextAdminSubTab);
+        if (onControlledAdminSubTabChange) {
+          onControlledAdminSubTabChange(nextAdminSubTab);
+        } else {
+          setInternalAdminSubTab(nextAdminSubTab);
+        }
       }
       setInspector(null);
       setInspectorOpen(false);
       setMobileMenuOpen(false);
       setAvatarMenuOpen(false);
     },
-    [onChangeTab],
+    [onChangeTab, onControlledAdminSubTabChange],
   );
 
   const handleHeaderHamburger = () => {
@@ -378,6 +418,11 @@ export const TeacherPrepShell: React.FC<TeacherPrepShellProps> = ({
         ? 'Penyimpanan standar perangkat'
         : 'Penyimpanan siap digunakan';
 
+  const visibleAdminSubMenus = useMemo(
+    () => getVisibleSidebarAdminMenus(isRootAdmin),
+    [isRootAdmin],
+  );
+
   const pageTitle = useMemo(() => {
     switch (activeTab) {
       case 'beranda':
@@ -394,14 +439,14 @@ export const TeacherPrepShell: React.FC<TeacherPrepShellProps> = ({
         return 'Pengaturan';
       case 'root_admin': {
         const sub =
-          ADMIN_SUB_MENUS.find((item) => item.id === adminSubTab)?.label ??
+          visibleAdminSubMenus.find((item) => item.id === adminSubTab)?.label ??
           'Lisensi & Guru';
         return `Root Admin · ${sub}`;
       }
       default:
         return 'Beranda';
     }
-  }, [activeTab, adminSubTab]);
+  }, [activeTab, adminSubTab, visibleAdminSubMenus]);
 
   const headerStatus = useMemo(() => {
     if (!isOnline) {
@@ -446,31 +491,6 @@ export const TeacherPrepShell: React.FC<TeacherPrepShellProps> = ({
       </span>
     );
   };
-
-  const teacherNavItems = useMemo(
-    () =>
-      [
-        {
-          id: 'beranda' as const,
-          label: 'Beranda',
-          icon: Home,
-          testId: 'nav-beranda',
-        },
-        {
-          id: 'bank_soal' as const,
-          label: 'Bank Soal',
-          icon: BookOpen,
-          testId: 'nav-bank-soal',
-        },
-        {
-          id: 'perpustakaan' as const,
-          label: 'Perpustakaan',
-          icon: Library,
-          testId: 'nav-perpustakaan',
-        },
-      ] as const,
-    [],
-  );
 
   const renderSidebarBody = (isMobileDrawer: boolean) => {
     const isMini = !isMobileDrawer && sidebarMode === 'mini';
@@ -543,7 +563,7 @@ export const TeacherPrepShell: React.FC<TeacherPrepShellProps> = ({
           </div>
         )}
 
-        {/* Sidebar Navigation (Dapodik Frequency Order) */}
+        {/* Sidebar Navigation (Dapodik Frequency Order, strictly unique non-overlapping rows) */}
         <div
           className={`flex-1 overflow-y-auto py-3 ${isMini ? 'px-2' : 'px-2.5'}`}
         >
@@ -551,10 +571,13 @@ export const TeacherPrepShell: React.FC<TeacherPrepShellProps> = ({
             aria-label={
               isMobileDrawer ? 'Navigasi menu seluler' : 'Navigasi utama'
             }
-            className="space-y-1"
+            className="flex flex-col gap-1"
           >
-            {teacherNavItems.map((item) => {
-              const Icon = item.icon;
+            {TEACHER_NAV_MENU_ITEMS.map((item) => {
+              const Icon =
+                TEACHER_NAV_ICONS[
+                  item.id as 'beranda' | 'bank_soal' | 'perpustakaan'
+                ];
               const isActive = activeTab === item.id;
               return (
                 <button
@@ -567,7 +590,7 @@ export const TeacherPrepShell: React.FC<TeacherPrepShellProps> = ({
                   aria-current={isActive ? 'page' : undefined}
                   aria-label={isMini ? item.label : undefined}
                   title={isMini ? item.label : undefined}
-                  className={`flex min-h-[40px] w-full items-center rounded-xl text-xs font-bold transition-colors ${
+                  className={`flex min-h-[40px] w-full shrink-0 items-center rounded-xl text-xs font-bold transition-colors ${
                     isMini ? 'justify-center px-0' : 'gap-2.5 px-3 text-left'
                   } ${
                     isActive
@@ -575,15 +598,15 @@ export const TeacherPrepShell: React.FC<TeacherPrepShellProps> = ({
                       : 'text-[#3D4756] hover:bg-[#F9F8F5] hover:text-[#151B26]'
                   }`}
                 >
-                  <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <Icon className="h-4 w-4 shrink-0" aria-hidden={true} />
                   {!isMini && <span className="truncate">{item.label}</span>}
                 </button>
               );
             })}
           </nav>
 
-          {/* Thin Divider + Root Admin (STRICTLY ONLY for root_admin) */}
-          {isRootAdmin && (
+          {/* Thin Divider + Root Admin (STRICTLY ONLY 5 unique items for root_admin) */}
+          {visibleAdminSubMenus.length > 0 && (
             <div className="mt-3 border-t border-[#EFECE6] pt-3">
               {!isMini && (
                 <p className="flex items-center gap-1.5 px-3 pb-1.5 text-[11px] font-bold text-[#0F766E]">
@@ -596,10 +619,15 @@ export const TeacherPrepShell: React.FC<TeacherPrepShellProps> = ({
               )}
               <nav
                 aria-label="Sub-menu Root Admin"
-                className="space-y-1"
+                data-testid={
+                  isMobileDrawer
+                    ? 'drawer-root-admin-nav'
+                    : 'sidebar-root-admin-nav'
+                }
+                className="flex flex-col gap-1"
               >
-                {ADMIN_SUB_MENUS.map((sub) => {
-                  const Icon = sub.icon;
+                {visibleAdminSubMenus.map((sub) => {
+                  const Icon = ADMIN_SUB_ICONS[sub.id];
                   const isActive =
                     activeTab === 'root_admin' && adminSubTab === sub.id;
                   return (
@@ -615,7 +643,7 @@ export const TeacherPrepShell: React.FC<TeacherPrepShellProps> = ({
                       aria-current={isActive ? 'page' : undefined}
                       aria-label={isMini ? `Root Admin: ${sub.label}` : undefined}
                       title={isMini ? `Root Admin · ${sub.label}` : undefined}
-                      className={`flex min-h-[38px] w-full items-center rounded-xl text-xs font-bold transition-colors ${
+                      className={`flex min-h-[38px] w-full shrink-0 items-center rounded-xl text-xs font-bold transition-colors ${
                         isMini ? 'justify-center px-0' : 'gap-2.5 px-3 text-left'
                       } ${
                         isActive
@@ -677,7 +705,7 @@ export const TeacherPrepShell: React.FC<TeacherPrepShellProps> = ({
         <aside
           data-testid="dashboard-sidebar"
           data-sidebar-mode={sidebarMode}
-          className={`relative hidden md:flex md:sticky md:top-0 md:h-dvh md:shrink-0 md:flex-col border-r border-[#DFDCD4] bg-white transition-[width] duration-150 ${
+          className={`relative hidden overflow-hidden md:flex md:sticky md:top-0 md:h-dvh md:shrink-0 md:flex-col border-r border-[#DFDCD4] bg-white transition-[width] duration-150 ${
             sidebarMode === 'mini' ? 'md:w-[64px]' : 'md:w-[232px]'
           }`}
         >
@@ -1054,7 +1082,7 @@ export const TeacherPrepShell: React.FC<TeacherPrepShellProps> = ({
                       />
                       <div className="min-w-0">
                         <span className="block text-sm font-extrabold">
-                          Buat Soal AI
+                          Buat Soal
                         </span>
                         <span className="block truncate text-[11px] font-medium text-[#5F6A7B]">
                           Susun soal baru dengan bantuan AI
@@ -1235,6 +1263,10 @@ export const TeacherPrepShell: React.FC<TeacherPrepShellProps> = ({
               onEnterTeachingMode={onEnterTeachingMode}
               customBlockBTemplate={remoteConfig.promptBlockBOverride}
               requestedView={bankSoalNavRequest}
+              controlledView={bankSoalView}
+              onChangeView={onChangeBankSoalView}
+              controlledAiStep={aiSubStep}
+              onChangeAiStep={onChangeAiSubStep}
               hideLibraryTab
               onInspect={handleInspect}
             />
@@ -1322,7 +1354,7 @@ export const TeacherPrepShell: React.FC<TeacherPrepShellProps> = ({
             />
           )}
 
-          {/* PAGE 6: ROOT ADMIN (4 Frequency-Ordered Sub-Menus, 1 Active at a Time) */}
+          {/* PAGE 6: ROOT ADMIN (5 Frequency-Ordered Sub-Menus, 1 Active at a Time) */}
           {activeTab === 'root_admin' && isRootAdmin && (
             <RootAdminDashboard
               isRootAdmin={isRootAdmin}
@@ -1331,9 +1363,11 @@ export const TeacherPrepShell: React.FC<TeacherPrepShellProps> = ({
               onSaveRemoteConfig={onSaveRemoteConfig}
               activeSubTab={adminSubTab}
               onChangeSubTab={handleChangeAdminSubTab}
+              hideHorizontalTabsOnDesktop={sidebarMode === 'expanded'}
               onInspect={handleInspect}
               onOpenPromptBuilder={() => {
                 setBankSoalNavRequest({view: 'ai_builder', nonce: Date.now()});
+                onChangeBankSoalView?.('ai_builder');
                 handleSwitchTab('bank_soal');
               }}
             />

@@ -7,6 +7,7 @@ import {
   Palette,
   ShieldCheck,
 } from 'lucide-react';
+import {ROOT_ADMIN_SUB_MENUS} from '../../shell/navigationState';
 import type {InspectorState} from '../../shell/InspectorPanel';
 import {isSupabaseConfigured} from '../auth/supabaseClient';
 import type {AppRemoteConfig} from '../config/remoteConfig';
@@ -32,21 +33,21 @@ interface RootAdminDashboardProps {
   ) => Promise<{ok: boolean; error?: string; savedToServer?: boolean}>;
   activeSubTab?: AdminSubTab;
   onChangeSubTab?: (tab: AdminSubTab) => void;
+  hideHorizontalTabsOnDesktop?: boolean;
   onInspect?: (inspector: InspectorState | null, openPanel?: boolean) => void;
   onOpenPromptBuilder?: () => void;
 }
 
-const ADMIN_TABS: Array<{
-  id: AdminSubTab;
-  label: string;
-  icon: React.ComponentType<{className?: string; 'aria-hidden'?: boolean}>;
-}> = [
-  {id: 'daily_cs', label: 'Lisensi & Guru', icon: KeyRound},
-  {id: 'curation', label: 'Kurasi Soal', icon: BookOpenCheck},
-  {id: 'catalog_promo', label: 'Katalog Game', icon: Gamepad2},
-  {id: 'core_branding', label: 'Sistem & Merek', icon: Palette},
-  {id: 'prompt_vault', label: 'Pusat Prompt', icon: FileCode2},
-];
+const ADMIN_TAB_ICONS: Record<
+  AdminSubTab,
+  React.ComponentType<{className?: string; 'aria-hidden'?: boolean}>
+> = {
+  daily_cs: KeyRound,
+  curation: BookOpenCheck,
+  catalog_promo: Gamepad2,
+  core_branding: Palette,
+  prompt_vault: FileCode2,
+};
 
 /**
  * Self-Service Root Admin Dashboard (Pure Single-Tab Viewport inside 3-Column Shell).
@@ -59,6 +60,7 @@ export const RootAdminDashboard: React.FC<RootAdminDashboardProps> = ({
   onSaveRemoteConfig,
   activeSubTab,
   onChangeSubTab,
+  hideHorizontalTabsOnDesktop = false,
   onInspect,
   onOpenPromptBuilder,
 }) => {
@@ -81,8 +83,13 @@ export const RootAdminDashboard: React.FC<RootAdminDashboardProps> = ({
 
   return (
     <div className="space-y-4" data-testid="root-admin-dashboard">
-      {/* Compact Admin Context Header + Pure Sub-Tab Bar (Zero Clipping even with Right Inspector Open) */}
-      <section className="flex flex-col justify-between gap-2.5 rounded-2xl border border-[#DFDCD4] bg-white px-4 py-3 2xl:flex-row 2xl:items-center">
+      {/* Compact Admin Context Header + Sub-Tab Bar: hidden on lg+ when desktop sidebar is expanded */}
+      <section
+        data-testid="root-admin-horizontal-tabs-bar"
+        className={`flex-col justify-between gap-2.5 rounded-2xl border border-[#DFDCD4] bg-white px-4 py-3 2xl:flex-row 2xl:items-center ${
+          hideHorizontalTabsOnDesktop ? 'flex lg:hidden' : 'flex'
+        }`}
+      >
         <div className="flex min-w-0 items-center gap-2.5">
           <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#ECFAF8] text-[#0F766E]">
             <ShieldCheck className="h-5 w-5" aria-hidden="true" />
@@ -105,8 +112,8 @@ export const RootAdminDashboard: React.FC<RootAdminDashboardProps> = ({
           aria-label="Tab Dashboard Root Admin"
           className="flex max-w-full flex-wrap items-center gap-1 rounded-xl bg-[#EFECE6] p-1"
         >
-          {ADMIN_TABS.map((tab) => {
-            const Icon = tab.icon;
+          {ROOT_ADMIN_SUB_MENUS.map((tab) => {
+            const Icon = ADMIN_TAB_ICONS[tab.id];
             const active = currentTab === tab.id;
             return (
               <button
