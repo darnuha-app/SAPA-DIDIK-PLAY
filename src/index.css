@@ -55,6 +55,10 @@
     font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
     font-variant-numeric: tabular-nums;
   }
+
+  .font-arabic {
+    font-family: 'Noto Naskh Arabic', 'Amiri', 'Scheherazade New', 'Traditional Arabic', 'Geeza Pro', 'DejaVu Sans', serif;
+  }
 }
 
 /* IFP Teaching Mode strict viewport lock (prevents accidental student scroll & pinch-zoom) */

@@ -238,7 +238,11 @@ export const MonopolyQuestionPanel: React.FC<MonopolyQuestionPanelProps> = ({
                 visualContent={question.visualContent ?? ''}
                 isOnline={isOnline}
                 alt={question.pertanyaan}
-                className="max-h-20 rounded-xl sm:max-h-28 lg:max-h-36"
+                className={
+                  question.visualType === 'emoji'
+                    ? 'rounded-xl'
+                    : 'max-h-20 rounded-xl sm:max-h-28 lg:max-h-36'
+                }
               />
             </div>
           )}
