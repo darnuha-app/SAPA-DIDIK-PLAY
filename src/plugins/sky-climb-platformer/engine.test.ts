@@ -7,9 +7,12 @@ import {
   JUMP_BUFFER_SEC,
   MAX_GENERATED_EDGE_DX,
   MAX_GENERATED_STEP_DY,
+  QUESTIONS_PER_CHECKPOINT_GATE,
   STAMINA_JUMP_COST,
   STAMINA_LOW_THRESHOLD,
   STAMINA_MAX,
+  STAMINA_WRONG_RECOVERY_CAP,
+  SUMMIT_INTERVAL_M,
   UNITS_PER_METER,
   acknowledgeTeamHandover,
   applySkyBotQuestionOutcome,
@@ -22,6 +25,7 @@ import {
   resumeClimbAfterQuestion,
   stepSkySimulationInPlace,
   verifyReachabilityInvariant,
+  worldYFromAltitude,
   type SkyClimbInput,
   type SkyQuestion,
 } from './engine';
@@ -247,7 +251,7 @@ test('All 5 question types evaluate accurately and Cyclic Mastery Deck prevents 
     startInLobby: false,
   });
 
-  // Trigger 1st question with drained stamina (10%): wrong first, then retry right -> firstSeen must stay false
+  // Trigger 1st question with drained stamina (10%): wrong first must NOT boost stamina to 85%
   state.phase = 'question';
   state.activeQuestionIndex = 0; // q1 (42)
   state.player.stamina = 10;
@@ -258,7 +262,7 @@ test('All 5 question types evaluate accurately and Cyclic Mastery Deck prevents 
   state = wrongRes.nextState;
   assert.equal(wrongRes.outcome.isCorrect, false);
   assert.equal(state.firstSeenOutcomes.q1, false);
-  assert.equal(state.player.stamina, 85);
+  assert.equal(state.player.stamina, 10, 'Wrong attempt must NOT grant free 85% stamina');
 
   const retryRes = evaluateSkyQuestionAnswer(state, {
     kind: 'choice',
@@ -423,7 +427,7 @@ test('vs_bot advances rival climber & local_teams rotates relay teams cleanly af
   botState = applySkyBotQuestionOutcome(botState, true, 1200);
   assert.equal(botState.rival!.correctCount, 1);
 
-  // local_teams relay handover
+  // local_teams relay handover after clearing 2-question Checkpoint Gate
   let teamState = createSkyClimbState({
     questions: SAMPLE_QUESTIONS,
     config: {
@@ -440,16 +444,37 @@ test('vs_bot advances rival climber & local_teams rotates relay teams cleanly af
   teamState.phase = 'question';
   teamState.activeQuestionIndex = 0;
   teamState.pendingQuestionFromCheckpoint = true;
-  teamState.unlockedSummitIndex = 1;
+  teamState.player.pendingCheckpointSummit = 1;
+  teamState.checkpointGateTotal = QUESTIONS_PER_CHECKPOINT_GATE;
+  teamState.checkpointGateRemaining = QUESTIONS_PER_CHECKPOINT_GATE;
+
   teamState = evaluateSkyQuestionAnswer(teamState, {
     kind: 'choice',
     selectedTexts: ['42'],
   }).nextState;
+  assert.equal(teamState.checkpointGateRemaining, 1);
+  teamState = resumeClimbAfterQuestion(teamState);
+  assert.equal(
+    teamState.phase,
+    'question',
+    'Gate must advance to 2nd question before resuming climb',
+  );
+  assert.equal(teamState.pendingTeamHandover, false);
+
+  // Solve 2nd gate question -> unlocks summit & triggers handover
+  teamState.activeQuestionIndex = 0;
+  teamState = evaluateSkyQuestionAnswer(teamState, {
+    kind: 'choice',
+    selectedTexts: ['42'],
+  }).nextState;
+  assert.equal(teamState.checkpointGateRemaining, 0);
+  assert.equal(teamState.unlockedSummitIndex, 1);
   teamState = resumeClimbAfterQuestion(teamState);
 
+  assert.equal(teamState.phase, 'climbing');
   assert.equal(teamState.pendingTeamHandover, true);
   assert.equal(teamState.activeTeamIndex, 1, 'Active team should advance to Regu 2');
-  assert.ok(teamState.relayTeams[0].score >= 300);
+  assert.ok(teamState.relayTeams[0].score >= 250);
 
   teamState = acknowledgeTeamHandover(teamState);
   assert.equal(teamState.pendingTeamHandover, false);
@@ -476,5 +501,130 @@ test('vs_bot advances rival climber & local_teams rotates relay teams cleanly af
   });
   assert.equal(payload.game_mode, 'local_teams');
   assert.equal(payload.team_size, 3);
+});
+
+test('Mandatory Checkpoint Gate blocks jetpack bypass, requires Final Summit Quiz, and emergency skip caps stamina at 30%', () => {
+  let state = createSkyClimbState({
+    questions: SAMPLE_QUESTIONS,
+    config: {...DEFAULT_SKY_CONFIG, expeditionScope: 'kilat_2', controlStyle: 'manual'},
+    startInLobby: false,
+  });
+
+  // Attempt to rocket/overshoot past Pos 1 (250m) directly!
+  const pos1Y = worldYFromAltitude(SUMMIT_INTERVAL_M);
+  state.player.y = pos1Y - 180;
+  state.player.vy = -800;
+  state.player.grounded = false;
+  state.player.groundedPlatformId = null;
+
+  const evGate = stepSkySimulationInPlace(state, IDLE_INPUT, 0.016);
+  assert.equal(evGate.enteredQuestion, true);
+  assert.equal(state.phase, 'question');
+  assert.equal(state.pendingQuestionFromCheckpoint, true);
+  assert.equal(state.checkpointGateRemaining, QUESTIONS_PER_CHECKPOINT_GATE);
+  assert.equal(state.unlockedSummitIndex, 0, 'Summit must stay locked until gate quiz is solved');
+  assert.ok(state.maxAltitudeM <= SUMMIT_INTERVAL_M);
+
+  // Wrong answer at checkpoint cannot bypass gate via resumeClimbAfterQuestion
+  state.activeQuestionIndex = 0;
+  const wrongGate = evaluateSkyQuestionAnswer(state, {
+    kind: 'choice',
+    selectedTexts: ['36'],
+  });
+  state = wrongGate.nextState;
+  assert.equal(wrongGate.outcome.isCorrect, false);
+  assert.equal(state.checkpointGateRemaining, QUESTIONS_PER_CHECKPOINT_GATE);
+
+  state = resumeClimbAfterQuestion(state);
+  assert.equal(state.phase, 'question', 'Offline wrong attempt must keep player inside Checkpoint Gate');
+
+  // Answer 2 gate questions correctly at Pos 1
+  for (let step = 0; step < QUESTIONS_PER_CHECKPOINT_GATE; step += 1) {
+    state.activeQuestionIndex = 0;
+    state = evaluateSkyQuestionAnswer(state, {
+      kind: 'choice',
+      selectedTexts: ['42'],
+    }).nextState;
+    state = resumeClimbAfterQuestion(state);
+  }
+  assert.equal(state.phase, 'climbing');
+  assert.equal(state.unlockedSummitIndex, 1);
+  assert.equal(state.relicsUnlocked, 1);
+
+  // Reach Final Summit (Pos 2 = 500m) -> MUST trigger Final Gate Quiz, NOT finish immediately!
+  const finalPlat = state.platforms.find((p) => p.isCheckpoint && p.checkpointSummitIndex === 2)!;
+  state.player.x = finalPlat.x;
+  state.player.y = finalPlat.y + 4;
+  state.player.vy = 220;
+  state.player.grounded = false;
+  state.player.groundedPlatformId = null;
+
+  const evFinalLanding = stepSkySimulationInPlace(state, IDLE_INPUT, 0.03);
+  assert.equal(evFinalLanding.enteredQuestion, true);
+  assert.equal(state.phase, 'question', 'Final summit must require Final Gate quiz before finishing');
+  assert.equal(state.pendingFinalSummitCompletion, true);
+
+  for (let step = 0; step < QUESTIONS_PER_CHECKPOINT_GATE; step += 1) {
+    state.activeQuestionIndex = 1;
+    state = evaluateSkyQuestionAnswer(state, {
+      kind: 'choice',
+      selectedTexts: ['Benar'],
+    }).nextState;
+    state = resumeClimbAfterQuestion(state);
+  }
+  assert.equal(state.phase, 'finished');
+  assert.equal(state.finalGateCleared, true);
+  assert.equal(state.relicsUnlocked, 2);
+
+  // Stamina Quiz emergency skip gives at most STAMINA_WRONG_RECOVERY_CAP (30%)
+  let staminaState = createSkyClimbState({
+    questions: SAMPLE_QUESTIONS,
+    config: DEFAULT_SKY_CONFIG,
+    startInLobby: false,
+  });
+  staminaState.phase = 'question';
+  staminaState.activeQuestionIndex = 0;
+  staminaState.pendingQuestionFromCheckpoint = false;
+  staminaState.player.stamina = 12;
+  staminaState = evaluateSkyQuestionAnswer(staminaState, {
+    kind: 'choice',
+    selectedTexts: ['36'],
+  }).nextState;
+  staminaState = resumeClimbAfterQuestion(staminaState);
+  assert.equal(staminaState.phase, 'climbing');
+  assert.equal(staminaState.player.stamina, STAMINA_WRONG_RECOVERY_CAP);
+});
+
+test('Large 20-question pack still awards 3 stars when student answers 4/4 encountered questions right on 1st try', () => {
+  const bigPack: SkyQuestion[] = Array.from({length: 20}, (_, idx) => ({
+    ...SAMPLE_QUESTIONS[0],
+    id: `big-q-${idx + 1}`,
+  }));
+
+  let state = createSkyClimbState({
+    questions: bigPack,
+    config: {...DEFAULT_SKY_CONFIG, expeditionScope: 'kilat_2'},
+    startInLobby: false,
+  });
+
+  state.maxAltitudeM = state.targetAltitudeM;
+  state.finalGateCleared = true;
+  state.unlockedSummitIndex = 2;
+  state.relicsUnlocked = 2;
+
+  for (let i = 0; i < 4; i += 1) {
+    state.phase = 'question';
+    state.activeQuestionIndex = i;
+    state = evaluateSkyQuestionAnswer(state, {
+      kind: 'choice',
+      selectedTexts: ['42'],
+    }).nextState;
+  }
+
+  const summary = computeSkyResultSummary(state);
+  assert.equal(summary.attemptedUniqueQuestions, 4);
+  assert.equal(summary.uniqueFirstTryCorrect, 4);
+  assert.equal(summary.accuracyRatio, 1);
+  assert.equal(summary.stars, 3);
 });
 

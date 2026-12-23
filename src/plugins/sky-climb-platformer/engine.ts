@@ -67,8 +67,8 @@ export const GRAVITY = 1520;
 export const JUMP_VY = -760;
 export const DOUBLE_JUMP_VY = -690;
 export const SPRING_VY = -1140;
-export const JETPACK_VY = -940;
-export const JETPACK_DURATION_SEC = 2.4;
+export const JETPACK_VY = -820;
+export const JETPACK_DURATION_SEC = 1.35;
 export const MOVE_SPEED = 420;
 export const MAX_FALL_SPEED = 980;
 
@@ -82,9 +82,22 @@ export const JUMP_BUFFER_SEC = 0.12;
 export const LEDGE_ASSIST_PX = 18;
 
 export const STAMINA_MAX = 100;
-export const STAMINA_JUMP_COST = 5;
+export const STAMINA_JUMP_COST = 7;
+export const STAMINA_DOUBLE_JUMP_COST = 10;
 export const STAMINA_LOW_THRESHOLD = 15;
-export const STAMINA_CRYSTAL_GAIN = 15;
+export const STAMINA_CRYSTAL_GAIN = 8;
+export const STAMINA_CRYSTAL_CLEAR_QUIZ_THRESHOLD = 35;
+export const STAMINA_WRONG_RECOVERY_CAP = 30;
+export const QUESTIONS_PER_CHECKPOINT_GATE = 2;
+
+export const SCORE_QUESTION_FIRST_TRY_BASE = 100;
+export const SCORE_QUESTION_STREAK_STEP = 10;
+export const SCORE_QUESTION_STREAK_CAP = 40;
+export const SCORE_QUESTION_RETRY = 45;
+export const SCORE_RELIC_BONUS = 60;
+export const SCORE_STAR_BONUS = 15;
+export const SCORE_ALTITUDE_PER_METER = 0.5;
+export const SCORE_FINAL_SUMMIT_BONUS = 150;
 
 export type SkyPlatformKind =
   | 'island_3d'
@@ -160,6 +173,9 @@ export interface SkyAnswerOutcome {
   staminaRestoredTo: number;
   jetpackAwarded: boolean;
   pembahasan: string;
+  checkpointGateTotal: number;
+  checkpointGateRemaining: number;
+  checkpointCleared: boolean;
 }
 
 export interface SkyQuizConfig {
@@ -296,12 +312,17 @@ export interface SkyClimbState {
   activeTeamIndex: number;
   pendingTeamHandover: boolean;
   pendingQuestionFromCheckpoint: boolean;
+  checkpointGateTotal: number;
+  checkpointGateRemaining: number;
+  pendingFinalSummitCompletion: boolean;
+  finalGateCleared: boolean;
   // Cyclic Mastery Deck & Anti-Inflation Stats
   questions: SkyQuestion[];
   deckQueue: number[];
   priorityRetryQueue: number[];
   activeQuestionIndex: number | null;
   activeQuestionWrongAttempted: boolean;
+  activeQuestionSolved: boolean;
   firstSeenOutcomes: Record<string, boolean>;
   questionsCycled: number;
   questionPoints: number;
@@ -851,11 +872,16 @@ export function createSkyClimbState(params: {
     activeTeamIndex: 0,
     pendingTeamHandover: false,
     pendingQuestionFromCheckpoint: false,
+    checkpointGateTotal: 0,
+    checkpointGateRemaining: 0,
+    pendingFinalSummitCompletion: false,
+    finalGateCleared: false,
     questions: params.questions,
     deckQueue,
     priorityRetryQueue: [],
     activeQuestionIndex: null,
     activeQuestionWrongAttempted: false,
+    activeQuestionSolved: false,
     firstSeenOutcomes: {},
     questionsCycled: 0,
     questionPoints: 0,
@@ -916,11 +942,11 @@ export function stepSkyBotRivalInPlace(
   }
 
   const paceByDifficulty: Record<BotDifficulty, number> = {
-    easy: 7.4,
-    medium: 10.6,
-    hard: 14.2,
+    easy: 6.2,
+    medium: 9.0,
+    hard: 12.0,
   };
-  const climbPace = paceByDifficulty[rival.difficulty] ?? 10.6;
+  const climbPace = paceByDifficulty[rival.difficulty] ?? 9.0;
   const nextAlt = Math.min(state.targetAltitudeM, rival.altitudeM + climbPace * dt);
   rival.altitudeM = nextAlt;
 
@@ -930,7 +956,6 @@ export function stepSkyBotRivalInPlace(
   );
   if (newRelics > rival.relicsUnlocked) {
     rival.relicsUnlocked = newRelics;
-    rival.score += 150;
     rival.statusText = `${rival.displayName} mencapai Pos ${newRelics}!`;
   }
 
@@ -964,11 +989,11 @@ export function computeBotGhostTotalScore(
 ): number {
   const reachedFinal = rival.altitudeM >= targetAltitudeM - 0.5;
   return (
-    rival.correctCount * 150 +
-    Math.round(rival.altitudeM) * 2 +
-    rival.starsCollected * 25 +
-    rival.relicsUnlocked * 150 +
-    (reachedFinal ? 600 : 0)
+    rival.correctCount * (SCORE_QUESTION_FIRST_TRY_BASE + SCORE_QUESTION_STREAK_STEP) +
+    Math.round(rival.altitudeM * SCORE_ALTITUDE_PER_METER) +
+    rival.starsCollected * SCORE_STAR_BONUS +
+    rival.relicsUnlocked * SCORE_RELIC_BONUS +
+    (reachedFinal ? SCORE_FINAL_SUMMIT_BONUS : 0)
   );
 }
 
@@ -978,7 +1003,7 @@ export function applySkyBotQuestionOutcome(
   responseTimeMs = 1500,
 ): SkyClimbState {
   if (!state.rival || state.rival.kind !== 'bot') return state;
-  const speedBonus = isCorrect && responseTimeMs < 3000 ? 25 : 0;
+  const speedBonus = isCorrect && responseTimeMs < 3000 ? SCORE_QUESTION_STREAK_STEP : 0;
   const nextRival: SkyRivalState = {
     ...state.rival,
     correctCount: state.rival.correctCount + (isCorrect ? 1 : 0),
@@ -986,10 +1011,10 @@ export function applySkyBotQuestionOutcome(
     starsCollected: state.rival.starsCollected + (isCorrect ? 1 : 0),
     altitudeM: Math.min(
       state.targetAltitudeM,
-      state.rival.altitudeM + (isCorrect ? 18 : 6),
+      state.rival.altitudeM + (isCorrect ? 12 : 3),
     ),
     statusText: isCorrect
-      ? `${state.rival.displayName} melesat (+${150 + speedBonus})!`
+      ? `${state.rival.displayName} melesat (+${SCORE_QUESTION_FIRST_TRY_BASE + speedBonus})!`
       : `${state.rival.displayName} terus mendaki!`,
   };
   nextRival.score = computeBotGhostTotalScore(nextRival, state.targetAltitudeM);
@@ -1015,7 +1040,7 @@ export function syncOnlineOpponentSnapshot(
     state.targetAltitudeM,
     Math.max(
       state.rival.altitudeM,
-      params.correctCount * 65 + Math.round(params.score * 0.25),
+      params.correctCount * 55 + Math.round(params.score * 0.35),
     ),
   );
   const relics = Math.min(
@@ -1204,9 +1229,9 @@ export function stepSkySimulationInPlace(
   }
 
   // 5. Execute Jump (or Auto-Bounce!)
-  const consumeJumpStamina = () => {
+  const consumeJumpStamina = (cost = STAMINA_JUMP_COST) => {
     if (p.jetpackRemainingSec > 0) return;
-    p.stamina = Math.max(0, p.stamina - STAMINA_JUMP_COST);
+    p.stamina = Math.max(0, p.stamina - cost);
     if (p.stamina <= STAMINA_LOW_THRESHOLD && !p.pendingStaminaQuiz) {
       p.pendingStaminaQuiz = true;
       state.bannerText = '⚡ Stamina menipis! Mendarat di pijakan untuk isi ulang';
@@ -1228,7 +1253,7 @@ export function stepSkySimulationInPlace(
       p.jumpBufferTimerSec = 0;
       p.squashX = 0.84;
       p.squashY = 1.2;
-      consumeJumpStamina();
+      consumeJumpStamina(STAMINA_JUMP_COST);
       events.jumped = true;
     }
   } else {
@@ -1241,7 +1266,7 @@ export function stepSkySimulationInPlace(
       p.jumpBufferTimerSec = 0;
       p.squashX = 0.85;
       p.squashY = 1.18;
-      consumeJumpStamina();
+      consumeJumpStamina(STAMINA_JUMP_COST);
       events.jumped = true;
     } else if (
       input.jumpJustPressed &&
@@ -1254,7 +1279,7 @@ export function stepSkySimulationInPlace(
       p.jumpBufferTimerSec = 0;
       p.squashX = 0.84;
       p.squashY = 1.18;
-      consumeJumpStamina();
+      consumeJumpStamina(STAMINA_DOUBLE_JUMP_COST);
       events.doubleJumped = true;
     }
 
@@ -1329,6 +1354,48 @@ export function stepSkySimulationInPlace(
     }
   }
 
+  const nextLockedSummitIdx =
+    state.unlockedSummitIndex < state.summitCount
+      ? state.unlockedSummitIndex + 1
+      : null;
+  const nextGatePlat =
+    nextLockedSummitIdx !== null
+      ? state.platforms.find(
+          (pl) => pl.isCheckpoint && pl.checkpointSummitIndex === nextLockedSummitIdx,
+        ) ?? null
+      : null;
+
+  const activateCheckpointGate = (summitIdx: number) => {
+    const gateQuota = Math.max(1, QUESTIONS_PER_CHECKPOINT_GATE);
+    const gateAltM = (summitIdx - 1) * SUMMIT_INTERVAL_M;
+    state.safetyFloorAltitudeM = Math.max(state.safetyFloorAltitudeM, gateAltM);
+    state.maxAltitudeM = Math.max(
+      state.maxAltitudeM,
+      Math.min(altitudeFromWorldY(p.y), summitIdx * SUMMIT_INTERVAL_M),
+    );
+    events.unlockedCheckpointSummit = summitIdx;
+
+    if (state.questions.length === 0) {
+      state.unlockedSummitIndex = summitIdx;
+      state.relicsUnlocked = Math.min(state.summitCount, summitIdx);
+      state.safetyFloorAltitudeM = summitIdx * SUMMIT_INTERVAL_M;
+      if (summitIdx >= state.summitCount) {
+        state.maxAltitudeM = state.targetAltitudeM;
+        state.finalGateCleared = true;
+        state.phase = 'finished';
+        state.bannerText = '👑 Singgasana Puncak Tercapai!';
+        state.bannerTimerSec = 3.0;
+        events.reachedFinalSummit = true;
+      }
+      return;
+    }
+
+    p.pendingCheckpointSummit = summitIdx;
+    state.checkpointGateTotal = gateQuota;
+    state.checkpointGateRemaining = gateQuota;
+    state.pendingFinalSummitCompletion = summitIdx >= state.summitCount;
+  };
+
   if (landedPlatform) {
     landedPlatform.visited = true;
     p.doubleJumpAvailable = true;
@@ -1347,41 +1414,35 @@ export function stepSkySimulationInPlace(
       p.squashX = 0.8;
       p.squashY = 1.26;
       events.springLaunched = true;
-      // Never interrupt mid-spring launch; still allow checkpoint below if checkpoint platform
     } else {
       p.vy = 0;
       p.grounded = true;
       p.groundedPlatformId = landedPlatform.id;
     }
 
-    // Check Summit Checkpoint unlock!
+    // Trigger Mandatory Checkpoint Gate when landing on checkpoint OR any platform at/above locked gate height!
     if (
       landedPlatform.isCheckpoint &&
       landedPlatform.checkpointSummitIndex > state.unlockedSummitIndex
     ) {
-      const summitIdx = landedPlatform.checkpointSummitIndex;
-      state.unlockedSummitIndex = summitIdx;
-      state.relicsUnlocked = Math.min(state.summitCount, summitIdx);
-      state.safetyFloorAltitudeM = landedPlatform.checkpointSummitIndex * SUMMIT_INTERVAL_M - SUMMIT_INTERVAL_M;
-      events.unlockedCheckpointSummit = summitIdx;
+      p.vy = 0;
+      p.grounded = true;
+      p.groundedPlatformId = landedPlatform.id;
+      p.jetpackRemainingSec = 0;
+      activateCheckpointGate(landedPlatform.checkpointSummitIndex);
+    } else if (nextGatePlat && landedPlatform.y <= nextGatePlat.y + 1) {
+      p.x = nextGatePlat.x;
+      p.y = nextGatePlat.y;
+      p.vx = 0;
+      p.vy = 0;
+      p.grounded = true;
+      p.groundedPlatformId = nextGatePlat.id;
+      p.jetpackRemainingSec = 0;
+      activateCheckpointGate(nextGatePlat.checkpointSummitIndex);
+    }
 
-      const altM = altitudeFromWorldY(p.y);
-      state.maxAltitudeM = Math.max(state.maxAltitudeM, altM);
-
-      if (summitIdx >= state.summitCount) {
-        // Reached the Grand Final Summit!
-        state.safetyFloorAltitudeM = state.targetAltitudeM;
-        state.maxAltitudeM = state.targetAltitudeM;
-        state.phase = 'finished';
-        state.bannerText = '👑 Singgasana Puncak Tercapai!';
-        state.bannerTimerSec = 3.0;
-        events.reachedFinalSummit = true;
-        return events;
-      } else {
-        // Checkpoint Pos Puncak unlocks Relic & triggers Stamina/Relic Question
-        state.safetyFloorAltitudeM = summitIdx * SUMMIT_INTERVAL_M;
-        p.pendingCheckpointSummit = summitIdx;
-      }
+    if (events.reachedFinalSummit) {
+      return events;
     }
 
     // Land-Safe Question Trigger: ONLY fires when grounded on a non-spring platform!
@@ -1395,10 +1456,40 @@ export function stepSkySimulationInPlace(
       state.priorityRetryQueue = draw.priorityRetryQueue;
       state.activeQuestionIndex = draw.nextIdx;
       state.activeQuestionWrongAttempted = false;
+      state.activeQuestionSolved = false;
       state.pendingQuestionFromCheckpoint = p.pendingCheckpointSummit !== null;
       p.pendingStaminaQuiz = false;
       state.phase = 'question';
       events.enteredQuestion = true;
+    }
+  } else if (
+    nextGatePlat &&
+    p.y < nextGatePlat.y - 150 &&
+    state.unlockedSummitIndex < nextGatePlat.checkpointSummitIndex
+  ) {
+    // Anti-Bypass Cloud Barrier: prevent Jetpack/Spring/Geyser from flying past a locked Pos Checkpoint
+    p.x = nextGatePlat.x;
+    p.y = nextGatePlat.y;
+    p.vx = 0;
+    p.vy = 0;
+    p.grounded = true;
+    p.groundedPlatformId = nextGatePlat.id;
+    p.jetpackRemainingSec = 0;
+    activateCheckpointGate(nextGatePlat.checkpointSummitIndex);
+
+    if (!events.reachedFinalSummit && state.questions.length > 0) {
+      const draw = drawNextQuestionIndex(state);
+      state.deckQueue = draw.deckQueue;
+      state.priorityRetryQueue = draw.priorityRetryQueue;
+      state.activeQuestionIndex = draw.nextIdx;
+      state.activeQuestionWrongAttempted = false;
+      state.activeQuestionSolved = false;
+      state.pendingQuestionFromCheckpoint = true;
+      p.pendingStaminaQuiz = false;
+      state.phase = 'question';
+      events.enteredQuestion = true;
+    } else if (events.reachedFinalSummit) {
+      return events;
     }
   }
 
@@ -1423,6 +1514,7 @@ export function stepSkySimulationInPlace(
       state.priorityRetryQueue = draw.priorityRetryQueue;
       state.activeQuestionIndex = draw.nextIdx;
       state.activeQuestionWrongAttempted = false;
+      state.activeQuestionSolved = false;
       state.pendingQuestionFromCheckpoint = false;
       p.pendingStaminaQuiz = false;
       state.phase = 'question';
@@ -1440,7 +1532,7 @@ export function stepSkySimulationInPlace(
       pk.collected = true;
       if (pk.kind === 'wind_crystal') {
         p.stamina = Math.min(STAMINA_MAX, p.stamina + STAMINA_CRYSTAL_GAIN);
-        if (p.stamina > STAMINA_LOW_THRESHOLD) {
+        if (p.stamina >= STAMINA_CRYSTAL_CLEAR_QUIZ_THRESHOLD) {
           p.pendingStaminaQuiz = false;
         }
         state.crystalsCollected += 1;
@@ -1449,7 +1541,7 @@ export function stepSkySimulationInPlace(
         state.starsCollected += 1;
         if (state.config.playMode === 'local_teams' && state.relayTeams[state.activeTeamIndex]) {
           state.relayTeams[state.activeTeamIndex].starsCollected += 1;
-          state.relayTeams[state.activeTeamIndex].score += 25;
+          state.relayTeams[state.activeTeamIndex].score += SCORE_STAR_BONUS;
         }
         events.collectedStar = true;
       }
@@ -1461,8 +1553,12 @@ export function stepSkySimulationInPlace(
   p.squashX += (1 - p.squashX) * relax;
   p.squashY += (1 - p.squashY) * relax;
 
-  // 11. Track Max Altitude & Look-Ahead Camera (smooth damping)
-  const currentAltM = altitudeFromWorldY(p.y);
+  // 11. Track Max Altitude (capped at next locked gate altitude) & Look-Ahead Camera
+  const gateCapAltM =
+    state.unlockedSummitIndex < state.summitCount
+      ? (state.unlockedSummitIndex + 1) * SUMMIT_INTERVAL_M
+      : state.targetAltitudeM;
+  const currentAltM = Math.min(gateCapAltM, altitudeFromWorldY(p.y));
   if (currentAltM > state.maxAltitudeM) {
     state.maxAltitudeM = currentAltM;
   }
@@ -1549,9 +1645,12 @@ export function evaluateSkyQuestionAnswer(
         isCorrect: false,
         isFirstTry: false,
         pointsAwarded: 0,
-        staminaRestoredTo: STAMINA_MAX,
+        staminaRestoredTo: state.player.stamina,
         jetpackAwarded: false,
         pembahasan: '',
+        checkpointGateTotal: state.checkpointGateTotal,
+        checkpointGateRemaining: state.checkpointGateRemaining,
+        checkpointCleared: false,
       },
     };
   }
@@ -1569,18 +1668,41 @@ export function evaluateSkyQuestionAnswer(
   if (isCorrect) {
     const streak = state.currentStreak + 1;
     const pointsAwarded = isFirstTry
-      ? 150 + Math.min(100, (streak - 1) * 25)
-      : 75;
+      ? SCORE_QUESTION_FIRST_TRY_BASE +
+        Math.min(SCORE_QUESTION_STREAK_CAP, (streak - 1) * SCORE_QUESTION_STREAK_STEP)
+      : SCORE_QUESTION_RETRY;
     const jetpackAwarded = isFirstTry;
+
+    const isCheckpoint = state.pendingQuestionFromCheckpoint;
+    const nextGateRemaining = isCheckpoint
+      ? Math.max(0, state.checkpointGateRemaining - 1)
+      : state.checkpointGateRemaining;
+    const gateCleared = isCheckpoint && nextGateRemaining === 0;
+
+    let nextUnlockedSummit = state.unlockedSummitIndex;
+    let nextRelicsUnlocked = state.relicsUnlocked;
+    let nextSafetyFloorM = state.safetyFloorAltitudeM;
+    let nextFinalGateCleared = state.finalGateCleared;
+
+    if (gateCleared && state.player.pendingCheckpointSummit !== null) {
+      nextUnlockedSummit = Math.max(
+        state.unlockedSummitIndex,
+        state.player.pendingCheckpointSummit,
+      );
+      nextRelicsUnlocked = Math.min(state.summitCount, nextUnlockedSummit);
+      nextSafetyFloorM = nextUnlockedSummit * SUMMIT_INTERVAL_M;
+      if (state.pendingFinalSummitCompletion) {
+        nextFinalGateCleared = true;
+      }
+    }
 
     const nextRelayTeams = state.relayTeams.map((team, idx) =>
       idx === state.activeTeamIndex
         ? {
             ...team,
-            score: team.score + pointsAwarded + (state.pendingQuestionFromCheckpoint ? 150 : 0),
+            score: team.score + pointsAwarded + (gateCleared ? SCORE_RELIC_BONUS : 0),
             correctCount: team.correctCount + 1,
-            summitsCleared:
-              team.summitsCleared + (state.pendingQuestionFromCheckpoint ? 1 : 0),
+            summitsCleared: team.summitsCleared + (gateCleared ? 1 : 0),
           }
         : team,
     );
@@ -1590,15 +1712,20 @@ export function evaluateSkyQuestionAnswer(
       firstSeenOutcomes: nextFirstSeen,
       questionsCycled: state.questionsCycled + 1,
       activeQuestionWrongAttempted: false,
+      activeQuestionSolved: true,
       questionPoints: state.questionPoints + pointsAwarded,
       currentStreak: streak,
       bestStreak: Math.max(state.bestStreak, streak),
+      checkpointGateRemaining: nextGateRemaining,
+      unlockedSummitIndex: nextUnlockedSummit,
+      relicsUnlocked: nextRelicsUnlocked,
+      safetyFloorAltitudeM: nextSafetyFloorM,
+      finalGateCleared: nextFinalGateCleared,
       relayTeams: nextRelayTeams,
       player: {
         ...state.player,
         stamina: STAMINA_MAX,
         pendingStaminaQuiz: false,
-        pendingCheckpointSummit: null,
         jetpackCharges: state.player.jetpackCharges + (jetpackAwarded ? 1 : 0),
       },
     };
@@ -1612,11 +1739,14 @@ export function evaluateSkyQuestionAnswer(
         staminaRestoredTo: STAMINA_MAX,
         jetpackAwarded,
         pembahasan: question.pembahasan,
+        checkpointGateTotal: state.checkpointGateTotal,
+        checkpointGateRemaining: nextGateRemaining,
+        checkpointCleared: gateCleared,
       },
     };
   }
 
-  // Wrong attempt: 0 penalty, queue for Cyclic Mastery Deck retry, still restore 85% stamina if student continues!
+  // Wrong attempt: no free 85% stamina! Queue for Cyclic Mastery Deck retry and require retry / gate mastery.
   const retryQueue = state.priorityRetryQueue.includes(state.activeQuestionIndex)
     ? [...state.priorityRetryQueue]
     : [...state.priorityRetryQueue, state.activeQuestionIndex];
@@ -1627,19 +1757,16 @@ export function evaluateSkyQuestionAnswer(
       : team,
   );
 
+  const preservedStamina = Math.round(state.player.stamina);
   const nextState: SkyClimbState = {
     ...state,
     firstSeenOutcomes: nextFirstSeen,
     priorityRetryQueue: retryQueue,
     activeQuestionWrongAttempted: true,
+    activeQuestionSolved: false,
     wrongAttempts: state.wrongAttempts + 1,
     currentStreak: 0,
     relayTeams: nextRelayTeamsOnWrong,
-    player: {
-      ...state.player,
-      stamina: Math.max(state.player.stamina, 85),
-      pendingStaminaQuiz: false,
-    },
   };
 
   return {
@@ -1648,38 +1775,175 @@ export function evaluateSkyQuestionAnswer(
       isCorrect: false,
       isFirstTry: false,
       pointsAwarded: 0,
-      staminaRestoredTo: 85,
+      staminaRestoredTo: preservedStamina,
       jetpackAwarded: false,
       pembahasan: question.pembahasan,
+      checkpointGateTotal: state.checkpointGateTotal,
+      checkpointGateRemaining: state.checkpointGateRemaining,
+      checkpointCleared: false,
     },
   };
 }
 
-export function resumeClimbAfterQuestion(state: SkyClimbState): SkyClimbState {
+export function resumeClimbAfterQuestion(
+  state: SkyClimbState,
+  options?: {fromTimeout?: boolean},
+): SkyClimbState {
   if (state.phase !== 'question') return state;
-  const wasWrong = state.activeQuestionWrongAttempted;
-  const shouldRotateTeam =
-    state.config.playMode === 'local_teams' &&
-    state.pendingQuestionFromCheckpoint &&
-    state.relayTeams.length > 1 &&
-    state.unlockedSummitIndex < state.summitCount;
+  const fromTimeout = Boolean(options?.fromTimeout);
 
-  const nextTeamIndex = shouldRotateTeam
-    ? (state.activeTeamIndex + 1) % state.relayTeams.length
-    : state.activeTeamIndex;
+  if (state.activeQuestionSolved) {
+    // More questions remaining in this Pos Checkpoint Gate -> advance immediately to next gate question!
+    if (
+      state.pendingQuestionFromCheckpoint &&
+      state.checkpointGateRemaining > 0 &&
+      state.questions.length > 0 &&
+      !fromTimeout
+    ) {
+      const draw = drawNextQuestionIndex(state);
+      return {
+        ...state,
+        phase: 'question',
+        deckQueue: draw.deckQueue,
+        priorityRetryQueue: draw.priorityRetryQueue,
+        activeQuestionIndex: draw.nextIdx,
+        activeQuestionWrongAttempted: false,
+        activeQuestionSolved: false,
+        pendingQuestionFromCheckpoint: true,
+      };
+    }
+
+    // Final Summit Gate cleared -> Victory Podium!
+    if (state.pendingFinalSummitCompletion && state.checkpointGateRemaining === 0) {
+      return {
+        ...state,
+        phase: 'finished',
+        activeQuestionIndex: null,
+        activeQuestionWrongAttempted: false,
+        activeQuestionSolved: false,
+        pendingQuestionFromCheckpoint: false,
+        pendingFinalSummitCompletion: false,
+        checkpointGateTotal: 0,
+        checkpointGateRemaining: 0,
+        unlockedSummitIndex: state.summitCount,
+        relicsUnlocked: state.summitCount,
+        safetyFloorAltitudeM: state.targetAltitudeM,
+        maxAltitudeM: state.targetAltitudeM,
+        finalGateCleared: true,
+        bannerText: '👑 Singgasana Puncak Tercapai!',
+        bannerTimerSec: 3.0,
+        player: {
+          ...state.player,
+          stamina: STAMINA_MAX,
+          pendingStaminaQuiz: false,
+          pendingCheckpointSummit: null,
+        },
+      };
+    }
+
+    // Gate cleared (or Stamina Quiz solved) -> resume climb!
+    const shouldRotateTeam =
+      state.config.playMode === 'local_teams' &&
+      state.pendingQuestionFromCheckpoint &&
+      state.checkpointGateRemaining === 0 &&
+      state.relayTeams.length > 1 &&
+      state.unlockedSummitIndex < state.summitCount;
+
+    const nextTeamIndex = shouldRotateTeam
+      ? (state.activeTeamIndex + 1) % state.relayTeams.length
+      : state.activeTeamIndex;
+
+    return {
+      ...state,
+      phase: 'climbing',
+      activeQuestionIndex: null,
+      activeQuestionWrongAttempted: false,
+      activeQuestionSolved: false,
+      pendingQuestionFromCheckpoint: false,
+      checkpointGateTotal: 0,
+      checkpointGateRemaining: 0,
+      activeTeamIndex: nextTeamIndex,
+      pendingTeamHandover: shouldRotateTeam,
+      player: {
+        ...state.player,
+        stamina: STAMINA_MAX,
+        pendingStaminaQuiz: false,
+        pendingCheckpointSummit: null,
+      },
+    };
+  }
+
+  // Question NOT solved yet (wrong attempt or online timeout):
+  // Mandatory Checkpoint Gate cannot be bypassed in solo/bot/local modes!
+  if (
+    state.pendingQuestionFromCheckpoint &&
+    !fromTimeout &&
+    state.questions.length > 0
+  ) {
+    const draw = drawNextQuestionIndex(state);
+    return {
+      ...state,
+      phase: 'question',
+      deckQueue: draw.deckQueue,
+      priorityRetryQueue: draw.priorityRetryQueue,
+      activeQuestionIndex: draw.nextIdx,
+      activeQuestionWrongAttempted: false,
+      activeQuestionSolved: false,
+      questionsCycled: state.questionsCycled + 1,
+      pendingQuestionFromCheckpoint: true,
+    };
+  }
+
+  // Online timeout OR Stamina Quiz emergency exit: only 30% emergency stamina, 0 relic/gate reward!
+  let nextUnlockedSummit = state.unlockedSummitIndex;
+  let nextSafetyFloorM = state.safetyFloorAltitudeM;
+  if (fromTimeout && state.pendingQuestionFromCheckpoint && state.player.pendingCheckpointSummit !== null) {
+    nextUnlockedSummit = Math.max(
+      state.unlockedSummitIndex,
+      state.player.pendingCheckpointSummit,
+    );
+    nextSafetyFloorM = nextUnlockedSummit * SUMMIT_INTERVAL_M;
+    if (state.pendingFinalSummitCompletion) {
+      return {
+        ...state,
+        phase: 'finished',
+        activeQuestionIndex: null,
+        activeQuestionWrongAttempted: false,
+        activeQuestionSolved: false,
+        pendingQuestionFromCheckpoint: false,
+        pendingFinalSummitCompletion: false,
+        checkpointGateTotal: 0,
+        checkpointGateRemaining: 0,
+        unlockedSummitIndex: state.summitCount,
+        safetyFloorAltitudeM: state.targetAltitudeM,
+        maxAltitudeM: state.targetAltitudeM,
+        questionsCycled: state.questionsCycled + 1,
+        player: {
+          ...state.player,
+          stamina: Math.max(state.player.stamina, STAMINA_WRONG_RECOVERY_CAP),
+          pendingStaminaQuiz: false,
+          pendingCheckpointSummit: null,
+        },
+      };
+    }
+  }
 
   return {
     ...state,
     phase: 'climbing',
     activeQuestionIndex: null,
     activeQuestionWrongAttempted: false,
+    activeQuestionSolved: false,
     pendingQuestionFromCheckpoint: false,
-    questionsCycled: wasWrong ? state.questionsCycled + 1 : state.questionsCycled,
-    activeTeamIndex: nextTeamIndex,
-    pendingTeamHandover: shouldRotateTeam,
+    pendingFinalSummitCompletion: false,
+    checkpointGateTotal: 0,
+    checkpointGateRemaining: 0,
+    unlockedSummitIndex: nextUnlockedSummit,
+    safetyFloorAltitudeM: nextSafetyFloorM,
+    questionsCycled: state.questionsCycled + 1,
     player: {
       ...state.player,
-      stamina: Math.max(state.player.stamina, 85),
+      stamina: Math.max(state.player.stamina, STAMINA_WRONG_RECOVERY_CAP),
       pendingStaminaQuiz: false,
       pendingCheckpointSummit: null,
     },
@@ -1687,13 +1951,15 @@ export function resumeClimbAfterQuestion(state: SkyClimbState): SkyClimbState {
 }
 
 export function computeSkyTotalScore(state: SkyClimbState): number {
-  const reachedFinal = state.maxAltitudeM >= state.targetAltitudeM - 0.5;
+  const reachedFinalWithGate =
+    state.finalGateCleared ||
+    (state.questions.length === 0 && state.maxAltitudeM >= state.targetAltitudeM - 0.5);
   return (
     state.questionPoints +
-    Math.round(state.maxAltitudeM) * 2 +
-    state.starsCollected * 25 +
-    state.relicsUnlocked * 150 +
-    (reachedFinal ? 600 : 0)
+    Math.round(state.maxAltitudeM * SCORE_ALTITUDE_PER_METER) +
+    state.starsCollected * SCORE_STAR_BONUS +
+    state.relicsUnlocked * SCORE_RELIC_BONUS +
+    (reachedFinalWithGate ? SCORE_FINAL_SUMMIT_BONUS : 0)
   );
 }
 
@@ -1702,17 +1968,28 @@ export function computeSkyResultSummary(state: SkyClimbState): {
   stars: 1 | 2 | 3;
   uniqueFirstTryCorrect: number;
   totalUniqueQuestions: number;
+  attemptedUniqueQuestions: number;
   accuracyRatio: number;
   summitProgressRatio: number;
   reachedSummit: boolean;
 } {
-  const totalUniqueQuestions = Math.max(1, state.questions.length);
+  const totalPackQuestions = Math.max(1, state.questions.length);
   const outcomes = Object.values(state.firstSeenOutcomes);
+  const attemptedUniqueQuestions = outcomes.length;
+  const minExpectedQuestions = Math.min(
+    totalPackQuestions,
+    state.summitCount * QUESTIONS_PER_CHECKPOINT_GATE,
+  );
+  const evaluationDenominator = Math.max(
+    1,
+    attemptedUniqueQuestions,
+    minExpectedQuestions,
+  );
   const uniqueFirstTryCorrect = Math.min(
-    totalUniqueQuestions,
+    evaluationDenominator,
     outcomes.filter(Boolean).length,
   );
-  const accuracyRatio = uniqueFirstTryCorrect / totalUniqueQuestions;
+  const accuracyRatio = uniqueFirstTryCorrect / evaluationDenominator;
   const summitProgressRatio = Math.min(
     1,
     state.maxAltitudeM / Math.max(1, state.targetAltitudeM),
@@ -1724,7 +2001,8 @@ export function computeSkyResultSummary(state: SkyClimbState): {
     totalScore: computeSkyTotalScore(state),
     stars,
     uniqueFirstTryCorrect,
-    totalUniqueQuestions,
+    totalUniqueQuestions: totalPackQuestions,
+    attemptedUniqueQuestions,
     accuracyRatio,
     summitProgressRatio,
     reachedSummit: state.maxAltitudeM >= state.targetAltitudeM - 0.5,

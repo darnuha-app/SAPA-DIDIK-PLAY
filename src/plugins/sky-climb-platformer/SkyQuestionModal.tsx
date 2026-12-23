@@ -28,7 +28,11 @@ export interface SkyQuestionModalProps {
   questionNumber: number;
   biomeName: string;
   altitudeM: number;
+  stamina?: number;
   checkpointSummit: number | null;
+  checkpointGateTotal?: number;
+  checkpointGateRemaining?: number;
+  isFinalSummitGate?: boolean;
   childTouchZone: boolean;
   isOnline: boolean;
   onlineSecondsLeft?: number | null;
@@ -60,7 +64,11 @@ export const SkyQuestionModal: React.FC<SkyQuestionModalProps> = ({
   questionNumber,
   biomeName,
   altitudeM,
+  stamina,
   checkpointSummit,
+  checkpointGateTotal = 0,
+  checkpointGateRemaining = 0,
+  isFinalSummitGate = false,
   childTouchZone,
   isOnline,
   onlineSecondsLeft = null,
@@ -261,6 +269,16 @@ export const SkyQuestionModal: React.FC<SkyQuestionModalProps> = ({
     question.sourceType === 'pair' &&
     question.pairEntries.every((p) => Boolean(pairMap[p.kiri]));
 
+  const effectiveGateTotal = Math.max(1, checkpointGateTotal || 1);
+  const effectiveGateRemaining = Math.max(
+    0,
+    outcome?.isCorrect ? outcome.checkpointGateRemaining : checkpointGateRemaining,
+  );
+  const gateCurrentStep = Math.min(
+    effectiveGateTotal,
+    effectiveGateTotal - effectiveGateRemaining + (outcome?.isCorrect ? 0 : 1),
+  );
+
   return (
     <div
       data-testid="sky-question-modal"
@@ -270,11 +288,16 @@ export const SkyQuestionModal: React.FC<SkyQuestionModalProps> = ({
         {/* Top Modal Header */}
         <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[#E2E8F0] bg-[#F8FAFC] px-4 py-2.5 phone-landscape:px-3! phone-landscape:py-1.5!">
           <div className="flex flex-wrap items-center gap-2 text-xs font-bold text-[#334155]">
-            <span className="inline-flex items-center gap-1 font-black text-[#0369A1]">
+            <span
+              data-testid="sky-modal-badge"
+              className={`inline-flex items-center gap-1 font-black ${
+                checkpointSummit !== null ? 'text-[#B45309]' : 'text-[#0369A1]'
+              }`}
+            >
               <Zap className="h-3.5 w-3.5 text-[#F59E0B]" />
               {checkpointSummit !== null
-                ? `Pos Puncak ${checkpointSummit}`
-                : 'Isi Stamina Sayap'}
+                ? `${isFinalSummitGate ? '👑 Gerbang Puncak Final' : `🛡️ Gerbang Pos ${checkpointSummit}`} · Soal ${gateCurrentStep}/${effectiveGateTotal}`
+                : `⚡ Isi Stamina Sayap${typeof stamina === 'number' ? ` (${stamina}%)` : ''}`}
             </span>
             <span aria-hidden="true">·</span>
             <span>Soal #{questionNumber}</span>
@@ -315,9 +338,10 @@ export const SkyQuestionModal: React.FC<SkyQuestionModalProps> = ({
               textToSpeak={question.prompt}
               isOnline={isOnline}
               ifpSize={false}
+              iconOnly={true}
               companionModeActive={companionSpeakerActive}
               onCompanionDispatch={onCompanionAudioDispatch}
-              label="Bacakan"
+              label="Bacakan Soal"
             />
           )}
         </div>
@@ -677,11 +701,20 @@ export const SkyQuestionModal: React.FC<SkyQuestionModalProps> = ({
                       <>
                         <XCircle className="h-4 w-4 shrink-0 text-[#EA580C]" />
                         <span>
-                          Belum tepat (0 minus) — Stamina tetap pulih 85%!
+                          {checkpointSummit !== null
+                            ? 'Belum tepat — Jawab benar untuk membuka Gerbang Pos ini!'
+                            : 'Belum tepat — Coba lagi agar Stamina penuh 100% & Roket!'}
                         </span>
                       </>
                     )}
                   </div>
+                  {outcome.isCorrect &&
+                    checkpointSummit !== null &&
+                    outcome.checkpointGateRemaining > 0 && (
+                      <div className="text-[11px] font-bold text-[#0369A1]">
+                        Selesaikan {outcome.checkpointGateRemaining} soal lagi untuk membuka gerbang!
+                      </div>
+                    )}
                   {outcome.pembahasan && (
                     <div className="text-[11px] font-medium opacity-90">
                       <MathTextRenderer text={outcome.pembahasan} />
@@ -690,25 +723,46 @@ export const SkyQuestionModal: React.FC<SkyQuestionModalProps> = ({
                 </div>
 
                 <div className="flex shrink-0 items-center gap-1.5">
-                  {!outcome.isCorrect && (
+                  {!outcome.isCorrect ? (
+                    <>
+                      <button
+                        type="button"
+                        data-testid="sky-question-retry"
+                        onClick={handleRetry}
+                        className="inline-flex items-center gap-1 rounded-xl bg-[#EA580C] px-3 py-1.5 text-xs font-black text-white shadow-xs hover:bg-[#C2410C]"
+                      >
+                        <RefreshCw className="h-3.5 w-3.5" />
+                        <span>Coba Lagi</span>
+                      </button>
+                      {checkpointSummit === null && (
+                        <button
+                          type="button"
+                          data-testid="sky-question-emergency-skip"
+                          onClick={onContinueClimb}
+                          className="inline-flex items-center gap-1 rounded-xl border border-[#FDBA74] bg-white px-2.5 py-1.5 text-[11px] font-bold text-[#9A3412] hover:bg-[#FFEDD5]"
+                        >
+                          <span>Lewati (30%)</span>
+                          <ArrowRight className="h-3 w-3" />
+                        </button>
+                      )}
+                    </>
+                  ) : (
                     <button
                       type="button"
-                      onClick={handleRetry}
-                      className="inline-flex items-center gap-1 rounded-xl border border-[#FDBA74] bg-white px-2.5 py-1.5 text-xs font-black text-[#C2410C] hover:bg-[#FFEDD5]"
+                      data-testid="sky-question-continue"
+                      onClick={onContinueClimb}
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-[#0284C7] px-3.5 py-1.5 text-xs font-black text-white shadow-xs hover:bg-[#0369A1]"
                     >
-                      <RefreshCw className="h-3.5 w-3.5" />
-                      <span>Coba Lagi</span>
+                      <span>
+                        {outcome.checkpointGateRemaining > 0
+                          ? `Soal Gerbang Berikutnya`
+                          : isFinalSummitGate && outcome.checkpointCleared
+                            ? 'Klaim Singgasana Puncak!'
+                            : 'Lanjut Mendaki!'}
+                      </span>
+                      <ArrowRight className="h-3.5 w-3.5" />
                     </button>
                   )}
-                  <button
-                    type="button"
-                    data-testid="sky-question-continue"
-                    onClick={onContinueClimb}
-                    className="inline-flex items-center gap-1.5 rounded-xl bg-[#0284C7] px-3.5 py-1.5 text-xs font-black text-white shadow-xs hover:bg-[#0369A1]"
-                  >
-                    <span>Lanjut Mendaki!</span>
-                    <ArrowRight className="h-3.5 w-3.5" />
-                  </button>
                 </div>
               </div>
             )}

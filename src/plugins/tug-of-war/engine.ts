@@ -616,7 +616,19 @@ export function submitTugAnswer(
     };
   }
 
-  // WRONG ANSWER: Position stays IDENTICAL, opponent receives 0 steps/points, neutral non-shaming copy
+  // WRONG ANSWER: Active/answering team loses grip — rope gets pulled 1 step toward opponent
+  const pullDelta = effectiveTeam === 'left' ? 1 : -1;
+  const nextPosition = Math.max(
+    -state.config.targetSteps,
+    Math.min(state.config.targetSteps, state.position + pullDelta),
+  );
+  const reachedTarget = Math.abs(nextPosition) >= state.config.targetSteps;
+  const oppTeam = getOppositeTeam(effectiveTeam);
+  const oppName =
+    oppTeam === 'left'
+      ? state.config.leftTeamName
+      : state.config.rightTeamName;
+
   const nextStats: TugStats = {
     ...state.stats,
     incorrectCount: state.stats.incorrectCount + 1,
@@ -628,11 +640,29 @@ export function submitTugAnswer(
     team: effectiveTeam,
     selectedValue,
     correctValue: currentQuestion.correctValue,
-    feedbackText:
-      state.config.turnMode === 'buzz'
-        ? `Belum tepat untuk ${teamName}, tetap semangat! Tali tetap di posisi semula.`
-        : 'Belum tepat, tetap semangat! Tali tetap di posisi semula dan giliran berpindah.',
+    feedbackText: `Belum tepat untuk ${teamName}! ${oppName} menarik tali 1 langkah.`,
   };
+
+  if (reachedTarget) {
+    const winner: SessionWinnerSide =
+      nextPosition <= -state.config.targetSteps ? 'left' : 'right';
+    return {
+      accepted: true,
+      isCorrect: false,
+      reachedTarget: true,
+      nextState: {
+        ...state,
+        phase: 'finished',
+        activeTeam: effectiveTeam,
+        position: nextPosition,
+        questionLocked: true,
+        lastOutcome: outcome,
+        stats: nextStats,
+        winner,
+        elapsedMs: computeElapsedMs(state, nowMs),
+      },
+    };
+  }
 
   return {
     accepted: true,
@@ -642,7 +672,7 @@ export function submitTugAnswer(
       ...state,
       phase: 'feedback_lock',
       activeTeam: effectiveTeam,
-      position: state.position,
+      position: nextPosition,
       questionLocked: true,
       lastOutcome: outcome,
       stats: nextStats,
@@ -652,11 +682,17 @@ export function submitTugAnswer(
 
 /**
  * Deterministic timeout handler when question timer hits 0:
- * - Records timeout_count + 1, NEVER moves rope, NEVER rewards opponent.
+ * - Records timeout_count + 1.
+ * - In alternating / teacher_select modes, active team loses grip so rope pulls 1 step toward opponent
+ *   (triggering victory if ±targetSteps is reached).
+ * - In buzz mode (shared question, nobody buzzed), rope stays neutral.
  * - Opens corrective explanation immediately if showExplanation is enabled,
  *   otherwise enters brief feedback_lock before advancing.
  */
-export function handleQuestionTimeout(state: TugGameState): TugGameState {
+export function handleQuestionTimeout(
+  state: TugGameState,
+  nowMs: number = Date.now(),
+): TugGameState {
   if (state.phase !== 'playing' || state.questionLocked) {
     return state;
   }
@@ -665,6 +701,25 @@ export function handleQuestionTimeout(state: TugGameState): TugGameState {
   if (!currentQuestion) {
     return {...state, phase: 'pack_exhausted', questionLocked: true};
   }
+
+  const isBuzzTimeout = state.config.turnMode === 'buzz';
+  const pullDelta = isBuzzTimeout ? 0 : state.activeTeam === 'left' ? 1 : -1;
+  const nextPosition = Math.max(
+    -state.config.targetSteps,
+    Math.min(state.config.targetSteps, state.position + pullDelta),
+  );
+  const reachedTarget =
+    !isBuzzTimeout && Math.abs(nextPosition) >= state.config.targetSteps;
+
+  const activeTeamName =
+    state.activeTeam === 'left'
+      ? state.config.leftTeamName
+      : state.config.rightTeamName;
+  const oppTeam = getOppositeTeam(state.activeTeam);
+  const oppTeamName =
+    oppTeam === 'left'
+      ? state.config.leftTeamName
+      : state.config.rightTeamName;
 
   const nextStats: TugStats = {
     ...state.stats,
@@ -678,13 +733,31 @@ export function handleQuestionTimeout(state: TugGameState): TugGameState {
     team: state.activeTeam,
     selectedValue: '',
     correctValue: currentQuestion.correctValue,
-    feedbackText:
-      'Waktu habis! Tali tetap di posisi semula. Mari lihat jawabannya bersama.',
+    feedbackText: isBuzzTimeout
+      ? 'Waktu habis! Belum ada regu yang menekan, tali tetap di posisi semula.'
+      : `Waktu habis untuk ${activeTeamName}! ${oppTeamName} menarik tali 1 langkah.`,
   };
+
+  if (reachedTarget) {
+    const winner: SessionWinnerSide =
+      nextPosition <= -state.config.targetSteps ? 'left' : 'right';
+    return {
+      ...state,
+      phase: 'finished',
+      position: nextPosition,
+      timerRemainingMs: 0,
+      questionLocked: true,
+      lastOutcome: outcome,
+      stats: nextStats,
+      winner,
+      elapsedMs: computeElapsedMs(state, nowMs),
+    };
+  }
 
   return {
     ...state,
     phase: state.config.showExplanation ? 'review_explanation' : 'feedback_lock',
+    position: nextPosition,
     timerRemainingMs: 0,
     questionLocked: true,
     lastOutcome: outcome,
@@ -695,7 +768,11 @@ export function handleQuestionTimeout(state: TugGameState): TugGameState {
 /**
  * Pure deterministic timer tick. Only advances while `phase === 'playing'` and unlocked.
  */
-export function tickTugTimer(state: TugGameState, deltaMs: number): TugGameState {
+export function tickTugTimer(
+  state: TugGameState,
+  deltaMs: number,
+  nowMs: number = Date.now(),
+): TugGameState {
   if (
     state.phase !== 'playing' ||
     state.questionLocked ||
@@ -708,7 +785,7 @@ export function tickTugTimer(state: TugGameState, deltaMs: number): TugGameState
 
   const nextRemaining = Math.max(0, state.timerRemainingMs - deltaMs);
   if (nextRemaining <= 0) {
-    return handleQuestionTimeout({...state, timerRemainingMs: 0});
+    return handleQuestionTimeout({...state, timerRemainingMs: 0}, nowMs);
   }
 
   return {

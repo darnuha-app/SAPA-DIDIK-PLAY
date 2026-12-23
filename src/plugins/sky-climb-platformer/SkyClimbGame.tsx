@@ -40,7 +40,9 @@ import {
 import {
   DEFAULT_SKY_CONFIG,
   ONLINE_TURN_TIMEOUT_SEC,
+  SCORE_QUESTION_FIRST_TRY_BASE,
   STAMINA_LOW_THRESHOLD,
+  SUMMIT_INTERVAL_M,
   acknowledgeTeamHandover,
   altitudeFromWorldY,
   applySkyBotQuestionOutcome,
@@ -87,6 +89,12 @@ interface SkyHudSnapshot {
   biomeName: string;
   bannerText: string | null;
   pendingCheckpointSummit: number | null;
+  checkpointGateTotal: number;
+  checkpointGateRemaining: number;
+  pendingFinalSummitCompletion: boolean;
+  unlockedSummitIndex: number;
+  summitCount: number;
+  nextPosTargetM: number | null;
   questionsCycled: number;
   rivalActive: boolean;
   rivalName: string;
@@ -105,6 +113,10 @@ function buildHudSnapshot(state: SkyClimbState): SkyHudSnapshot {
     state.config.playMode === 'local_teams'
       ? (state.relayTeams[state.activeTeamIndex] ?? null)
       : null;
+  const nextPosTargetM =
+    state.unlockedSummitIndex < state.summitCount
+      ? (state.unlockedSummitIndex + 1) * SUMMIT_INTERVAL_M
+      : null;
 
   return {
     phase: state.phase,
@@ -121,6 +133,12 @@ function buildHudSnapshot(state: SkyClimbState): SkyHudSnapshot {
     biomeName: biome.name,
     bannerText: state.bannerText,
     pendingCheckpointSummit: state.player.pendingCheckpointSummit,
+    checkpointGateTotal: state.checkpointGateTotal,
+    checkpointGateRemaining: state.checkpointGateRemaining,
+    pendingFinalSummitCompletion: state.pendingFinalSummitCompletion,
+    unlockedSummitIndex: state.unlockedSummitIndex,
+    summitCount: state.summitCount,
+    nextPosTargetM,
     questionsCycled: state.questionsCycled,
     rivalActive: Boolean(state.rival?.active),
     rivalName: state.rival?.displayName ?? '',
@@ -678,18 +696,21 @@ export const SkyClimbGame: React.FC<GameStagePluginProps> = ({
     [soundMuted, syncUiFromEngine],
   );
 
-  const handleContinueClimb = useCallback(() => {
-    cancelPendingBotTurn();
-    clearAllHeldInputs();
-    gameRef.current = resumeClimbAfterQuestion(gameRef.current);
-    if (
-      gameRef.current.config.playMode === 'online_match' &&
-      onlineSessionRef.current
-    ) {
-      void onlineSessionRef.current.advanceRound(gameRef.current.questionsCycled);
-    }
-    syncUiFromEngine();
-  }, [cancelPendingBotTurn, clearAllHeldInputs, syncUiFromEngine]);
+  const handleContinueClimb = useCallback(
+    (options?: {fromTimeout?: boolean}) => {
+      cancelPendingBotTurn();
+      clearAllHeldInputs();
+      gameRef.current = resumeClimbAfterQuestion(gameRef.current, options);
+      if (
+        gameRef.current.config.playMode === 'online_match' &&
+        onlineSessionRef.current
+      ) {
+        void onlineSessionRef.current.advanceRound(gameRef.current.questionsCycled);
+      }
+      syncUiFromEngine();
+    },
+    [cancelPendingBotTurn, clearAllHeldInputs, syncUiFromEngine],
+  );
 
   // Adaptive Bot Decision + 18s Online Anti-Hang Countdown during Question Phase
   useEffect(() => {
@@ -745,7 +766,7 @@ export const SkyClimbGame: React.FC<GameStagePluginProps> = ({
               roundIndex: gameRef.current.questionsCycled,
               questionId: activeQuestion.id,
               isCorrect: res.isCorrect,
-              pointsDelta: res.isCorrect ? 150 : 0,
+              pointsDelta: res.isCorrect ? SCORE_QUESTION_FIRST_TRY_BASE : 0,
               elapsedMs: res.thinkDurationMs,
             });
           }
@@ -764,7 +785,7 @@ export const SkyClimbGame: React.FC<GameStagePluginProps> = ({
         setOnlineSecondsLeft(Math.max(0, left));
         if (left <= 0) {
           if (timerId) clearInterval(timerId);
-          handleContinueClimb();
+          handleContinueClimb({fromTimeout: true});
         }
       }, 1000);
     } else {
@@ -1129,7 +1150,7 @@ export const SkyClimbGame: React.FC<GameStagePluginProps> = ({
     let podiumHeading = summary.reachedSummit
       ? '👑 Puncak Singgasana Tercapai!'
       : 'Ekspedisi Langit Selesai!';
-    let podiumSubtext = `Kamu mendaki hingga ${hud.maxAltitudeM}m dan membuka ${unlockedBiomes.length} Relik Sayap (${unlockedBiomes.map((b) => b.relicName).join(', ')}).`;
+    let podiumSubtext = `Kamu mendaki ${hud.maxAltitudeM}m (${summary.uniqueFirstTryCorrect}/${Math.max(1, summary.attemptedUniqueQuestions)} soal tepat pertama kali) dan membuka ${unlockedBiomes.length} Relik Sayap.`;
     let leftTeamSummary = {
       name: 'Skor Ekspedisi',
       scoreLabel: `${summary.totalScore.toLocaleString('id-ID')} pts`,
@@ -1327,7 +1348,9 @@ export const SkyClimbGame: React.FC<GameStagePluginProps> = ({
             <Mountain className="h-3.5 w-3.5 shrink-0 text-[#38BDF8]" />
             <span data-testid="sky-hud-altitude">{hud.altitudeM}m</span>
             <span className="hidden text-[10px] font-semibold text-[#94A3B8] sm:inline">
-              /{hud.targetAltitudeM}m
+              {hud.nextPosTargetM !== null
+                ? `/ Pos ${hud.nextPosTargetM}m`
+                : `/${hud.targetAltitudeM}m`}
             </span>
           </div>
 
@@ -1616,7 +1639,11 @@ export const SkyClimbGame: React.FC<GameStagePluginProps> = ({
           questionNumber={hud.questionsCycled + 1}
           biomeName={hud.biomeName}
           altitudeM={hud.altitudeM}
+          stamina={hud.stamina}
           checkpointSummit={hud.pendingCheckpointSummit}
+          checkpointGateTotal={hud.checkpointGateTotal}
+          checkpointGateRemaining={hud.checkpointGateRemaining}
+          isFinalSummitGate={hud.pendingFinalSummitCompletion}
           childTouchZone={childTouchZone}
           isOnline={isOnline}
           onlineSecondsLeft={onlineSecondsLeft}
@@ -1624,7 +1651,7 @@ export const SkyClimbGame: React.FC<GameStagePluginProps> = ({
           companionSpeakerActive={companionSpeakerActive}
           onCompanionAudioDispatch={onCompanionAudioDispatch}
           onSubmitAnswer={handleSubmitQuestionAnswer}
-          onContinueClimb={handleContinueClimb}
+          onContinueClimb={() => handleContinueClimb()}
         />
       )}
 

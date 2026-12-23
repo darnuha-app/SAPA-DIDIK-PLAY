@@ -488,6 +488,7 @@ function drawExtrudedIsland3D(
   plat: SkyPlatform,
   biome: SkyBiomeSpec,
   summitCount: number,
+  unlockedSummitIndex: number,
   simTimeSec: number,
   ultraMode: boolean,
   reducedMotion: boolean,
@@ -575,9 +576,14 @@ function drawExtrudedIsland3D(
   // Checkpoint Arch / Final Golden Trophy Gate on Summit Islands
   if (plat.isCheckpoint) {
     const isFinalSummit = plat.checkpointSummitIndex >= summitCount;
+    const isUnlocked = plat.checkpointSummitIndex <= unlockedSummitIndex;
     const gx = plat.x - 42;
     const gy = y - 54;
-    ctx.strokeStyle = isFinalSummit ? '#FEF08A' : '#FACC15';
+    ctx.strokeStyle = isUnlocked
+      ? '#4ADE80'
+      : isFinalSummit
+        ? '#FEF08A'
+        : '#FACC15';
     ctx.lineWidth = isFinalSummit ? 8 : 6;
     ctx.beginPath();
     ctx.arc(plat.x, gy + 54, isFinalSummit ? 52 : 42, Math.PI, 0);
@@ -585,17 +591,19 @@ function drawExtrudedIsland3D(
 
     if (isFinalSummit) {
       // Grand Golden Trophy Emblem above Final Summit Gate
-      ctx.fillStyle = '#FACC15';
+      ctx.fillStyle = isUnlocked ? '#22C55E' : '#FACC15';
       ctx.beginPath();
       ctx.arc(plat.x, gy - 8, 16, 0, Math.PI * 2);
       ctx.fill();
       ctx.font = 'bold 18px sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText('🏆', plat.x, gy - 2);
+      ctx.fillText(isUnlocked ? '👑' : '🔒', plat.x, gy - 2);
       ctx.fillStyle = '#FEF08A';
       ctx.font = 'bold 13px "Plus Jakarta Sans", sans-serif';
       ctx.fillText(
-        `GERBANG PUNCAK ${plat.checkpointSummitIndex * 250}m`,
+        isUnlocked
+          ? `PUNCAK TERBUKA ${plat.checkpointSummitIndex * 250}m`
+          : `GERBANG PUNCAK ${plat.checkpointSummitIndex * 250}m (2 SOAL)`,
         plat.x,
         gy - 30,
       );
@@ -604,11 +612,13 @@ function drawExtrudedIsland3D(
       ctx.font = 'bold 12px "Plus Jakarta Sans", sans-serif';
       ctx.textAlign = 'center';
       ctx.fillText(
-        `POS ${plat.checkpointSummitIndex} • ${plat.checkpointSummitIndex * 250}m`,
+        isUnlocked
+          ? `✓ POS ${plat.checkpointSummitIndex} TERBUKA`
+          : `🔒 POS ${plat.checkpointSummitIndex} • ${plat.checkpointSummitIndex * 250}m`,
         plat.x,
         gy + 4,
       );
-      ctx.fillStyle = '#FEF08A';
+      ctx.fillStyle = isUnlocked ? '#4ADE80' : '#FEF08A';
       ctx.beginPath();
       ctx.arc(gx + 42, gy + 18, 8, 0, Math.PI * 2);
       ctx.fill();
@@ -621,6 +631,7 @@ function drawPlatform(
   ctx: CanvasRenderingContext2D,
   plat: SkyPlatform,
   summitCount: number,
+  unlockedSummitIndex: number,
   simTimeSec: number,
   ultraMode: boolean,
   reducedMotion: boolean,
@@ -628,7 +639,16 @@ function drawPlatform(
   const biome = SKY_BIOMES[plat.biomeIndex] ?? SKY_BIOMES[0];
 
   if (plat.kind === 'island_3d') {
-    drawExtrudedIsland3D(ctx, plat, biome, summitCount, simTimeSec, ultraMode, reducedMotion);
+    drawExtrudedIsland3D(
+      ctx,
+      plat,
+      biome,
+      summitCount,
+      unlockedSummitIndex,
+      simTimeSec,
+      ultraMode,
+      reducedMotion,
+    );
     return;
   }
 
@@ -662,6 +682,7 @@ function drawPlatform(
       {...plat, kind: 'island_3d'},
       biome,
       summitCount,
+      unlockedSummitIndex,
       simTimeSec,
       false,
       reducedMotion,
@@ -690,6 +711,7 @@ function drawPlatform(
       {...plat, kind: 'island_3d'},
       biome,
       summitCount,
+      unlockedSummitIndex,
       simTimeSec,
       false,
       reducedMotion,
@@ -1090,6 +1112,22 @@ export function renderSkyClimbFrame(
     ctx.restore();
   }
 
+  // 3b. Next Locked Checkpoint Sky Gate Barrier Line
+  if (state.unlockedSummitIndex < state.summitCount) {
+    const gateY = worldYFromAltitude((state.unlockedSummitIndex + 1) * 250);
+    if (gateY >= camTopY - 80 && gateY <= camBottomY + 80) {
+      ctx.save();
+      ctx.setLineDash([14, 10]);
+      ctx.strokeStyle = 'rgba(250, 204, 21, 0.55)';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(-120, gateY);
+      ctx.lineTo(WORLD_WIDTH + 120, gateY);
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
   // 4. Visible Platforms
   for (const plat of state.platforms) {
     if (plat.y < camTopY - 120 || plat.y > camBottomY + 240) continue;
@@ -1097,6 +1135,7 @@ export function renderSkyClimbFrame(
       ctx,
       plat,
       state.summitCount,
+      state.unlockedSummitIndex,
       state.simTimeSec,
       ultraMode,
       options.reducedMotion,

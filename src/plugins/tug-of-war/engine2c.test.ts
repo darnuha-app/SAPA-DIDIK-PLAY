@@ -79,11 +79,11 @@ test('Mode Rebutan (buzz): first valid input locks immediately and rejects simul
   assert.equal(nextQ.activePlayerByTeam.right, 2);
   assert.equal(nextQ.activePlayerByTeam.left, 1);
 
-  // Wrong buzz by Left team -> position stays +1, enters feedback_lock -> review_explanation!
+  // Wrong buzz by Left team -> pulls 1 more step toward right (+2), enters feedback_lock -> review_explanation!
   const leftWrong = submitTugAnswer(nextQ, 'Salah', 3000, 'left');
   assert.equal(leftWrong.accepted, true);
   assert.equal(leftWrong.isCorrect, false);
-  assert.equal(leftWrong.nextState.position, 1, 'Wrong buzz must NEVER move rope');
+  assert.equal(leftWrong.nextState.position, 2, 'Wrong buzz must pull rope 1 step toward opponent');
   assert.equal(leftWrong.nextState.stats.rightCorrect, 1);
 
   const review = advanceAfterFeedback(leftWrong.nextState);
@@ -186,11 +186,11 @@ test('Deterministic Timer: Fase A defaults Nonaktif, Pause freezes exact ms, +10
   assert.equal(state.phase, 'playing');
   assert.equal(state.timerRemainingMs, 14_000);
 
-  // Tick full 14s -> hits 0 -> deterministic timeout (position unchanged, timeoutCount + 1, opens explanation)
-  state = tickTugTimer(state, 14_000);
+  // Tick full 14s -> hits 0 -> deterministic timeout (Left active team pulled +1 toward right, timeoutCount + 1, opens explanation)
+  state = tickTugTimer(state, 14_000, 26_000);
   assert.equal(state.timerRemainingMs, 0);
   assert.equal(state.stats.timeoutCount, 1);
-  assert.equal(state.position, 0);
+  assert.equal(state.position, 1);
   assert.equal(state.phase, 'review_explanation');
   assert.equal(state.lastOutcome?.isTimeout, true);
 
@@ -210,6 +210,29 @@ test('Deterministic Timer: Fase A defaults Nonaktif, Pause freezes exact ms, +10
   assert.equal(noExp.timerRemainingMs, 10_000);
 });
 
+test('timeout at targetSteps - 1 finishes match for opponent cleanly', () => {
+  const qs = makeSampleQuestions(4);
+  let state = createInitialTugState(
+    {turnMode: 'alternating', timerSeconds: 10, targetSteps: 3, showExplanation: true},
+    qs,
+    1000,
+  );
+  // Left wrong -> +1, Right correct -> +2, Left turn times out -> +3 -> Right wins immediately!
+  state = advanceFromExplanation(
+    advanceAfterFeedback(submitTugAnswer(state, 'SALAH', 2000).nextState),
+  );
+  state = advanceAfterFeedback(
+    submitTugAnswer(state, qs[1].correctValue, 3000).nextState,
+  );
+  assert.equal(state.position, 2);
+  assert.equal(state.activeTeam, 'left');
+
+  const finishedByTimeout = tickTugTimer(state, 10_000, 13_000);
+  assert.equal(finishedByTimeout.position, 3);
+  assert.equal(finishedByTimeout.phase, 'finished');
+  assert.equal(finishedByTimeout.winner, 'right');
+});
+
 test('session_scores records buzz and teacher_select turn_mode and timeout_count accurately', () => {
   const qs = makeSampleQuestions(2);
   let state = createInitialTugState(
@@ -217,7 +240,7 @@ test('session_scores records buzz and teacher_select turn_mode and timeout_count
     qs,
     5000,
   );
-  state = tickTugTimer(state, 10_000); // timeout #1
+  state = tickTugTimer(state, 10_000, 15_000); // shared buzz timeout #1 -> position stays 0
   state = advanceAfterFeedback(state);
 
   const payload = buildSessionScorePayload(

@@ -87,30 +87,36 @@ test('extractPlayableQuestions supports only pilihan_ganda & boolean from Univer
   assert.equal(extracted[1].correctValue, 'Benar');
 });
 
-test('wrong answer NEVER moves rope and NEVER gives points to opponent, and turn still alternates', () => {
+test('wrong answer pulls rope 1 step toward opponent without giving correct count, and turn still alternates', () => {
   const questions = makeSampleQuestions(6);
   let state = createInitialTugState({targetSteps: 5}, questions, 1000);
 
   assert.equal(state.position, 0);
   assert.equal(state.activeTeam, 'left');
 
-  // Left team answers WRONG
+  // Left team answers WRONG -> pulled 1 step toward right (+1)
   const res1 = submitTugAnswer(state, 'WRONG_VALUE', 2000);
   assert.equal(res1.accepted, true);
   assert.equal(res1.isCorrect, false);
   assert.equal(res1.reachedTarget, false);
-  assert.equal(res1.nextState.position, 0, 'Position must stay unchanged on wrong answer');
+  assert.equal(res1.nextState.position, 1, 'Rope must pull 1 step toward right opponent on left wrong answer');
   assert.equal(res1.nextState.stats.incorrectCount, 1);
-  assert.equal(res1.nextState.stats.rightCorrect, 0, 'Opponent must NOT receive points');
+  assert.equal(res1.nextState.stats.rightCorrect, 0, 'Opponent correct count does not increment on wrong answer');
   assert.equal(res1.nextState.phase, 'feedback_lock');
   assert.equal(res1.nextState.questionLocked, true);
 
-  // Advance after 2s feedback lock -> turn strictly switches to Right Team
+  // Advance after feedback lock -> turn switches to Right Team
   state = advanceAfterFeedback(res1.nextState);
   assert.equal(state.phase, 'playing');
   assert.equal(state.activeTeam, 'right');
-  assert.equal(state.position, 0);
+  assert.equal(state.position, 1);
   assert.equal(state.currentQuestionIndex, 1);
+
+  // Right team answers WRONG -> pulled back 1 step toward left (0)
+  const res2 = submitTugAnswer(state, 'WRONG_VALUE_2', 3000);
+  assert.equal(res2.accepted, true);
+  assert.equal(res2.isCorrect, false);
+  assert.equal(res2.nextState.position, 0);
 });
 
 test('rapid-tap / duplicate answer during feedback_lock or pause is strictly rejected', () => {
@@ -137,57 +143,62 @@ test('rapid-tap / duplicate answer during feedback_lock or pause is strictly rej
   assert.equal(tapWhilePaused.nextState.position, -1);
 });
 
-test('win conditions trigger accurately at targetSteps T = 3, 5, and 7 on both sides', () => {
+test('win conditions trigger accurately at targetSteps T = 3, 5, and 7 including win via opponent wrong answer', () => {
   for (const target of [3, 5, 7] as const) {
-    // Test Left Team reaching -T (Left answers correct, Right answers wrong on alternate turns)
+    // Test Left Team reaching -T via Left correct (-1) and Right wrong (-1 toward Left)
     const questions = makeSampleQuestions(target * 2 + 2);
     let state = createInitialTugState({targetSteps: target}, questions, 1000);
 
     for (let step = 0; step < target; step++) {
-      // Left turn -> correct
-      const qLeft = state.questions[state.currentQuestionIndex];
-      const leftRes = submitTugAnswer(state, qLeft.correctValue, 2000 + step * 3000);
-      state = leftRes.nextState;
-      assert.equal(state.position, -(step + 1));
-      assert.equal(
-        computeRopeNormalizedRatio(state.position, target),
-        -(step + 1) / target,
-      );
-
-      if (step + 1 === target) {
-        assert.equal(leftRes.reachedTarget, true);
-        assert.equal(state.phase, 'finished');
-        assert.equal(state.winner, 'left');
+      const isLeftTurn = step % 2 === 0;
+      if (isLeftTurn) {
+        const qLeft = state.questions[state.currentQuestionIndex];
+        const leftRes = submitTugAnswer(state, qLeft.correctValue, 2000 + step * 3000);
+        state = leftRes.nextState;
+        assert.equal(state.position, -(step + 1));
+        assert.equal(
+          computeRopeNormalizedRatio(state.position, target),
+          -(step + 1) / target,
+        );
+        if (step + 1 === target) {
+          assert.equal(leftRes.reachedTarget, true);
+          assert.equal(state.phase, 'finished');
+          assert.equal(state.winner, 'left');
+        } else {
+          state = advanceAfterFeedback(state);
+        }
       } else {
-        assert.equal(leftRes.reachedTarget, false);
-        state = advanceAfterFeedback(state);
-        // Right turn -> wrong (keeps position unchanged)
-        const rightRes = submitTugAnswer(state, 'SALAH_X', 3000 + step * 3000);
-        assert.equal(rightRes.nextState.position, -(step + 1));
-        state = advanceAfterFeedback(rightRes.nextState);
+        // Right turn -> wrong -> pulls 1 more step toward Left
+        const rightRes = submitTugAnswer(state, 'SALAH_X', 2000 + step * 3000);
+        state = rightRes.nextState;
+        assert.equal(state.position, -(step + 1));
+        if (step + 1 === target) {
+          assert.equal(rightRes.reachedTarget, true);
+          assert.equal(state.phase, 'finished');
+          assert.equal(state.winner, 'left');
+        } else {
+          state = advanceAfterFeedback(state);
+        }
       }
     }
   }
 
-  // Test Right Team winning at +3
+  // Test Right Team winning at +3 when Left answers wrong 3 times in a row (with Right correct)
   const questionsR = makeSampleQuestions(10);
   let stateR = createInitialTugState({targetSteps: 3}, questionsR, 1000);
-  for (let step = 0; step < 3; step++) {
-    // Left wrong
-    stateR = advanceAfterFeedback(submitTugAnswer(stateR, 'NOPE', 2000).nextState);
-    // Right correct
-    const qRight = stateR.questions[stateR.currentQuestionIndex];
-    const rRes = submitTugAnswer(stateR, qRight.correctValue, 3000);
-    stateR = rRes.nextState;
-    if (step < 2) {
-      stateR = advanceAfterFeedback(stateR);
-    } else {
-      assert.equal(rRes.reachedTarget, true);
-      assert.equal(stateR.position, 3);
-      assert.equal(stateR.winner, 'right');
-      assert.equal(stateR.phase, 'finished');
-    }
-  }
+  // Left wrong -> +1
+  stateR = advanceAfterFeedback(submitTugAnswer(stateR, 'NOPE', 2000).nextState);
+  // Right correct -> +2
+  const q2 = stateR.questions[stateR.currentQuestionIndex];
+  stateR = advanceAfterFeedback(submitTugAnswer(stateR, q2.correctValue, 3000).nextState);
+  // Left wrong -> +3 -> Right wins immediately!
+  const finalWrong = submitTugAnswer(stateR, 'NOPE_FINAL', 4000);
+  assert.equal(finalWrong.accepted, true);
+  assert.equal(finalWrong.isCorrect, false);
+  assert.equal(finalWrong.reachedTarget, true);
+  assert.equal(finalWrong.nextState.position, 3);
+  assert.equal(finalWrong.nextState.winner, 'right');
+  assert.equal(finalWrong.nextState.phase, 'finished');
 });
 
 test('pack exhaustion before reaching target NEVER loops silently and supports all 3 teacher actions', () => {
@@ -198,14 +209,14 @@ test('pack exhaustion before reaching target NEVER loops silently and supports a
   state = advanceAfterFeedback(
     submitTugAnswer(state, twoQuestions[0].correctValue, 2000).nextState,
   );
-  // Q2 (Right wrong -> still -1), advance hits end of pack!
+  // Q2 (Right wrong -> pulls 1 more step toward Left -> -2), advance hits end of pack!
   const afterQ2 = submitTugAnswer(state, 'WRONG', 4000).nextState;
   const exhausted = advanceAfterFeedback(afterQ2);
 
   assert.equal(exhausted.phase, 'pack_exhausted');
-  assert.equal(exhausted.position, -1);
+  assert.equal(exhausted.position, -2);
 
-  // Option A: End with current results -> Left wins (position -1)
+  // Option A: End with current results -> Left wins (position -2)
   const ended = continueAfterPackExhausted(exhausted, 'end_now', 6000);
   assert.equal(ended.phase, 'finished');
   assert.equal(ended.winner, 'left');
@@ -214,7 +225,7 @@ test('pack exhaustion before reaching target NEVER loops silently and supports a
   const repeated = continueAfterPackExhausted(exhausted, 'repeat_order', 6000);
   assert.equal(repeated.phase, 'playing');
   assert.equal(repeated.currentQuestionIndex, 0);
-  assert.equal(repeated.position, -1);
+  assert.equal(repeated.position, -2);
   assert.equal(repeated.questions[0].id, 'q-1');
 
   // Option C: Shuffle & continue -> preserves position, resets index to 0
@@ -226,7 +237,7 @@ test('pack exhaustion before reaching target NEVER loops silently and supports a
   );
   assert.equal(shuffled.phase, 'playing');
   assert.equal(shuffled.currentQuestionIndex, 0);
-  assert.equal(shuffled.position, -1);
+  assert.equal(shuffled.position, -2);
   assert.equal(shuffled.questions.length, 2);
 });
 

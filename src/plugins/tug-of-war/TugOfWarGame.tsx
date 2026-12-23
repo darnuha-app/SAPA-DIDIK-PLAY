@@ -4,6 +4,7 @@ import {
   BookOpen,
   CheckCircle2,
   Clock,
+  EyeOff,
   Flag,
   Hand,
   Moon,
@@ -13,6 +14,7 @@ import {
   RefreshCw,
   Shuffle,
   SkipForward,
+  SlidersHorizontal,
   Sparkles,
   Sun,
   Sunset,
@@ -117,6 +119,62 @@ const TURN_MODE_LABELS: Record<TugConfig['turnMode'], string> = {
   teacher_select: 'Mode Guru Memilih',
 };
 
+interface TeacherIconTooltipButtonProps
+  extends Omit<React.ButtonHTMLAttributes<HTMLButtonElement>, 'title'> {
+  tooltip: string;
+  tooltipAlign?: 'center' | 'right' | 'left';
+  tooltipPlacement?: 'top' | 'bottom';
+}
+
+const TeacherIconTooltipButton: React.FC<TeacherIconTooltipButtonProps> = ({
+  tooltip,
+  tooltipAlign = 'center',
+  tooltipPlacement = 'top',
+  className = '',
+  children,
+  ...props
+}) => {
+  const alignClass =
+    tooltipAlign === 'right'
+      ? 'right-0'
+      : tooltipAlign === 'left'
+        ? 'left-0'
+        : 'left-1/2 -translate-x-1/2';
+
+  const arrowAlignClass =
+    tooltipAlign === 'right'
+      ? 'right-3'
+      : tooltipAlign === 'left'
+        ? 'left-3'
+        : 'left-1/2 -translate-x-1/2';
+
+  const placementClass =
+    tooltipPlacement === 'bottom' ? 'top-full mt-2' : 'bottom-full mb-2';
+
+  const arrowPlacementClass =
+    tooltipPlacement === 'bottom'
+      ? 'bottom-full border-x-4 border-b-4 border-x-transparent border-b-[#0F1B2D]'
+      : 'top-full border-x-4 border-t-4 border-x-transparent border-t-[#0F1B2D]';
+
+  return (
+    <div className="group/tip relative inline-flex shrink-0">
+      <button type="button" className={className} {...props}>
+        {children}
+      </button>
+      <span
+        role="tooltip"
+        className={`pointer-events-none invisible absolute z-40 whitespace-nowrap rounded-lg bg-[#0F1B2D] px-2.5 py-1 text-[11px] font-bold text-white opacity-0 shadow-lg transition-opacity duration-150 group-hover/tip:visible group-hover/tip:opacity-100 group-focus-within/tip:visible group-focus-within/tip:opacity-100 ${placementClass} ${alignClass}`}
+      >
+        {tooltip}
+        <span
+          aria-hidden="true"
+          className={`absolute h-0 w-0 ${arrowPlacementClass} ${arrowAlignClass}`}
+        />
+      </span>
+    </div>
+  );
+};
+
 export const TugOfWarGame: React.FC<GameStagePluginProps> = ({
   activePack,
   childTouchZone,
@@ -146,6 +204,7 @@ export const TugOfWarGame: React.FC<GameStagePluginProps> = ({
   const [questionAudioMuted, setQuestionAudioMuted] = useState(false);
   const [confirmEndOpen, setConfirmEndOpen] = useState(false);
   const [spotlightPopoverOpen, setSpotlightPopoverOpen] = useState(false);
+  const [teacherControlsVisible, setTeacherControlsVisible] = useState(true);
   const [savedLocally, setSavedLocally] = useState(false);
   const [isCompactMobile, setIsCompactMobile] = useState<boolean>(() =>
     typeof window !== 'undefined' && typeof window.matchMedia === 'function'
@@ -342,7 +401,7 @@ export const TugOfWarGame: React.FC<GameStagePluginProps> = ({
       if (!current || current.phase !== 'playing' || current.questionLocked) {
         return;
       }
-      const next = tickTugTimer(current, deltaMs);
+      const next = tickTugTimer(current, deltaMs, Date.now());
       if (next === current) {
         return;
       }
@@ -351,6 +410,26 @@ export const TugOfWarGame: React.FC<GameStagePluginProps> = ({
       if (next.lastOutcome?.isTimeout) {
         hybridAudioPlayer.stop();
         gameSfx.playWrong();
+        const targetSteps = Math.max(1, next.config.targetSteps);
+        const absPos = Math.abs(next.position);
+        if (next.position !== current.position) {
+          gameSfx.playPullStep();
+          tugStadiumSfx.playRopeStrain(Math.min(1, absPos / targetSteps));
+        }
+        if (next.phase === 'finished') {
+          tugStadiumSfx.playRefereeWhistle('victory');
+          tugStadiumSfx.playCrowdCheer('victory');
+          victoryRemainingMsRef.current = getVictoryCelebrationDurationMs(
+            reducedMotionRef.current,
+          );
+          setVictoryPaused(false);
+          setCelebratingVictory(true);
+        } else if (
+          next.position !== current.position &&
+          absPos >= targetSteps - 1
+        ) {
+          tugStadiumSfx.playCrowdCheer('tension');
+        }
       }
     }, 100);
 
@@ -539,25 +618,25 @@ export const TugOfWarGame: React.FC<GameStagePluginProps> = ({
       gameStateRef.current = res.nextState;
       setGameState(res.nextState);
       hybridAudioPlayer.stop();
+      const targetSteps = Math.max(1, res.nextState.config.targetSteps);
+      const absPos = Math.abs(res.nextState.position);
       if (res.isCorrect) {
         gameSfx.playCorrect();
-        gameSfx.playPullStep();
-        const targetSteps = Math.max(1, res.nextState.config.targetSteps);
-        const absPos = Math.abs(res.nextState.position);
-        tugStadiumSfx.playRopeStrain(Math.min(1, absPos / targetSteps));
-        if (res.reachedTarget) {
-          tugStadiumSfx.playRefereeWhistle('victory');
-          tugStadiumSfx.playCrowdCheer('victory');
-          victoryRemainingMsRef.current = getVictoryCelebrationDurationMs(
-            reducedMotionRef.current,
-          );
-          setVictoryPaused(false);
-          setCelebratingVictory(true);
-        } else if (absPos >= targetSteps - 1) {
-          tugStadiumSfx.playCrowdCheer('tension');
-        }
       } else {
         gameSfx.playWrong();
+      }
+      gameSfx.playPullStep();
+      tugStadiumSfx.playRopeStrain(Math.min(1, absPos / targetSteps));
+      if (res.reachedTarget) {
+        tugStadiumSfx.playRefereeWhistle('victory');
+        tugStadiumSfx.playCrowdCheer('victory');
+        victoryRemainingMsRef.current = getVictoryCelebrationDurationMs(
+          reducedMotionRef.current,
+        );
+        setVictoryPaused(false);
+        setCelebratingVictory(true);
+      } else if (absPos >= targetSteps - 1) {
+        tugStadiumSfx.playCrowdCheer('tension');
       }
     },
     [],
@@ -984,23 +1063,42 @@ export const TugOfWarGame: React.FC<GameStagePluginProps> = ({
                       : 'Pilihan Ganda'}
                   </span>
 
-                  <span
-                    className={`hidden sm:inline phone-landscape:hidden! ${
-                      isBuzzMode
-                        ? 'text-[#0F766E]'
+                  <div className="flex items-center gap-2">
+                    <span
+                      className={`hidden sm:inline phone-landscape:hidden! ${
+                        isBuzzMode
+                          ? 'text-[#0F766E]'
+                          : isAwaitingTeacherPick
+                            ? 'text-[#1B4FD8]'
+                            : gameState.activeTeam === 'left'
+                              ? 'text-[#B91C1C]'
+                              : 'text-[#1D4ED8]'
+                      }`}
+                    >
+                      {isBuzzMode
+                        ? `Rebutan: ${gameState.config.leftTeamName} (#${gameState.activePlayerByTeam.left}) vs ${gameState.config.rightTeamName} (#${gameState.activePlayerByTeam.right})`
                         : isAwaitingTeacherPick
-                          ? 'text-[#1B4FD8]'
-                          : gameState.activeTeam === 'left'
-                            ? 'text-[#B91C1C]'
-                            : 'text-[#1D4ED8]'
-                    }`}
-                  >
-                    {isBuzzMode
-                      ? `Rebutan: ${gameState.config.leftTeamName} (#${gameState.activePlayerByTeam.left}) vs ${gameState.config.rightTeamName} (#${gameState.activePlayerByTeam.right})`
-                      : isAwaitingTeacherPick
-                        ? 'Menunggu guru memilih regu penjawab'
-                        : `Giliran: ${activeTeamName} · Peserta #${activePlayerNumber}`}
-                  </span>
+                          ? 'Menunggu guru memilih regu penjawab'
+                          : `Giliran: ${activeTeamName} · Peserta #${activePlayerNumber}`}
+                    </span>
+
+                    {!teacherControlsVisible && (
+                      <TeacherIconTooltipButton
+                        data-testid="tug-controls-toggle-btn"
+                        aria-label="Tampilkan Kontrol Guru"
+                        tooltip="Tampilkan Kontrol Guru"
+                        tooltipAlign="right"
+                        tooltipPlacement="bottom"
+                        onClick={() => setTeacherControlsVisible(true)}
+                        className="sdp-pressable inline-flex h-7 w-7 items-center justify-center rounded-lg border border-[#CBD5E1] bg-[#F8FAFC] text-[#3D4756] hover:bg-[#E8EEF5] hover:text-[#151B26] phone-landscape:h-6! phone-landscape:w-6!"
+                      >
+                        <SlidersHorizontal
+                          className="h-3.5 w-3.5"
+                          aria-hidden="true"
+                        />
+                      </TeacherIconTooltipButton>
+                    )}
+                  </div>
                 </div>
               )}
 
@@ -1344,300 +1442,295 @@ export const TugOfWarGame: React.FC<GameStagePluginProps> = ({
         )}
       </section>
 
-      {/* Separate Bottom-Right Teacher Control Dock (Single Compact Row + Upward Spotlight Popover) */}
-      <div className="relative flex shrink-0 flex-wrap items-center justify-between gap-2 px-1 phone-landscape:col-span-12! phone-landscape:px-0!">
-        <p className="hidden text-xs font-semibold text-[#5F6A7B] xl:block phone-landscape:hidden!">
-          Target: {gameState.config.targetSteps} langkah ·{' '}
-          {TURN_MODE_LABELS[gameState.config.turnMode]} ·{' '}
-          {gameState.config.teamSize}v{gameState.config.teamSize}
-        </p>
+      {/* Separate Bottom-Right Compact Icon+Tooltip Teacher Control Dock (Shown by default, hideable so question stays spacious) */}
+      {teacherControlsVisible && (
+        <div className="relative flex shrink-0 items-center justify-between gap-2 px-1 phone-landscape:col-span-12! phone-landscape:px-0!">
+          <p className="hidden text-xs font-semibold text-[#5F6A7B] xl:block phone-landscape:hidden!">
+            Target: {gameState.config.targetSteps} langkah ·{' '}
+            {TURN_MODE_LABELS[gameState.config.turnMode]} ·{' '}
+            {gameState.config.teamSize}v{gameState.config.teamSize}
+          </p>
 
-        {/* Upward Popover for Participant Spotlight (#1..#N) & Mid-Match Explanation Toggle */}
-        {spotlightPopoverOpen && (
-          <div
-            role="dialog"
-            aria-label="Pengaturan sorotan peserta dan pembahasan"
-            data-testid="tug-spotlight-popover"
-            className="absolute right-1 bottom-16 z-20 w-full max-w-md rounded-2xl border-2 border-[#CBD5E1] bg-white p-4 shadow-xl phone-landscape:bottom-11! phone-landscape:max-h-[75dvh]! phone-landscape:overflow-y-auto! phone-landscape:p-3!"
-          >
-            <div className="flex items-center justify-between gap-2 border-b border-[#E2E8F0] pb-2.5">
-              <div>
-                <p className="text-sm font-extrabold text-[#151B26]">
-                  Sorotan Nomor Peserta
-                </p>
-                <p className="text-[11px] font-semibold text-[#5F6A7B]">
-                  Penanda giliran siswa di layar (bukan pencatat absensi)
-                </p>
-              </div>
-              <button
-                type="button"
-                aria-label="Tutup panel sorotan peserta"
-                onClick={() => setSpotlightPopoverOpen(false)}
-                className="sdp-pressable flex h-9 w-9 items-center justify-center rounded-xl border border-[#CBD5E1] bg-[#F8FAFC] text-[#3D4756] hover:bg-[#E8EEF5]"
-              >
-                <X className="h-4 w-4" aria-hidden="true" />
-              </button>
-            </div>
-
-            <div className="mt-3 flex flex-col gap-3">
-              {/* Left Team Spotlight Picker */}
-              <div>
-                <div className="flex items-center justify-between gap-2">
-                  <span className="flex items-center gap-1.5 text-xs font-extrabold text-[#B91C1C]">
-                    <LeftTeamCrest className="h-4 w-4" />
-                    <span>
-                      {gameState.config.leftTeamName} (Aktif: #
-                      {gameState.activePlayerByTeam.left})
-                    </span>
-                  </span>
-                  <button
-                    type="button"
-                    data-testid="spotlight-left-skip"
-                    onClick={() => handleSkipSpotlight('left')}
-                    className="rounded-lg border border-[#FCA5A5] bg-[#FEF2F2] px-2.5 py-1 text-[11px] font-extrabold text-[#B91C1C] hover:bg-[#FEE2E2]"
-                  >
-                    Lewati # →
-                  </button>
+          {/* Upward Popover for Participant Spotlight (#1..#N) & Mid-Match Explanation Toggle */}
+          {spotlightPopoverOpen && (
+            <div
+              role="dialog"
+              aria-label="Pengaturan sorotan peserta dan pembahasan"
+              data-testid="tug-spotlight-popover"
+              className="absolute right-1 bottom-12 z-30 w-full max-w-md rounded-2xl border-2 border-[#CBD5E1] bg-white p-4 shadow-xl phone-landscape:bottom-10! phone-landscape:max-h-[75dvh]! phone-landscape:overflow-y-auto! phone-landscape:p-3!"
+            >
+              <div className="flex items-center justify-between gap-2 border-b border-[#E2E8F0] pb-2.5">
+                <div>
+                  <p className="text-sm font-extrabold text-[#151B26]">
+                    Sorotan Nomor Peserta
+                  </p>
+                  <p className="text-[11px] font-semibold text-[#5F6A7B]">
+                    Penanda giliran siswa di layar (bukan pencatat absensi)
+                  </p>
                 </div>
-                <div className="mt-1.5 flex flex-wrap gap-1.5">
-                  {playerSlotNumbers.map((num) => {
-                    const active = gameState.activePlayerByTeam.left === num;
-                    return (
-                      <button
-                        key={`spot-left-${num}`}
-                        type="button"
-                        data-testid={`spotlight-left-${num}`}
-                        aria-pressed={active}
-                        onClick={() => handlePickSpotlight('left', num)}
-                        className={`flex h-10 w-10 items-center justify-center rounded-xl border-2 text-xs font-extrabold tabular-nums ${
-                          active
-                            ? 'border-[#DC2626] bg-[#DC2626] text-white'
-                            : 'border-[#E2E8F0] bg-[#F8FAFC] text-[#151B26] hover:border-[#FCA5A5]'
-                        }`}
-                      >
-                        #{num}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              {/* Right Team Spotlight Picker */}
-              <div>
-                <div className="flex items-center justify-between gap-2">
-                  <span className="flex items-center gap-1.5 text-xs font-extrabold text-[#1D4ED8]">
-                    <RightTeamCrest className="h-4 w-4" />
-                    <span>
-                      {gameState.config.rightTeamName} (Aktif: #
-                      {gameState.activePlayerByTeam.right})
-                    </span>
-                  </span>
-                  <button
-                    type="button"
-                    data-testid="spotlight-right-skip"
-                    onClick={() => handleSkipSpotlight('right')}
-                    className="rounded-lg border border-[#93C5FD] bg-[#EFF6FF] px-2.5 py-1 text-[11px] font-extrabold text-[#1D4ED8] hover:bg-[#DBEAFE]"
-                  >
-                    Lewati # →
-                  </button>
-                </div>
-                <div className="mt-1.5 flex flex-wrap gap-1.5">
-                  {playerSlotNumbers.map((num) => {
-                    const active = gameState.activePlayerByTeam.right === num;
-                    return (
-                      <button
-                        key={`spot-right-${num}`}
-                        type="button"
-                        data-testid={`spotlight-right-${num}`}
-                        aria-pressed={active}
-                        onClick={() => handlePickSpotlight('right', num)}
-                        className={`flex h-10 w-10 items-center justify-center rounded-xl border-2 text-xs font-extrabold tabular-nums ${
-                          active
-                            ? 'border-[#1D4ED8] bg-[#1D4ED8] text-white'
-                            : 'border-[#E2E8F0] bg-[#F8FAFC] text-[#151B26] hover:border-[#93C5FD]'
-                        }`}
-                      >
-                        #{num}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              {/* Mid-Match Toggle for Corrective Explanation */}
-              <div className="border-t border-[#E2E8F0] pt-2.5">
                 <button
                   type="button"
-                  data-testid="tug-explanation-toggle-btn"
-                  aria-pressed={gameState.config.showExplanation}
-                  onClick={handleToggleMidMatchExplanation}
-                  className={`sdp-pressable flex min-h-[44px] w-full items-center justify-between gap-2 rounded-xl border-2 px-3 text-xs font-extrabold ${
-                    gameState.config.showExplanation
-                      ? 'border-[#0F766E] bg-[#F0FDFA] text-[#0F766E]'
-                      : 'border-[#D2DAE4] bg-[#F8FAFC] text-[#5F6A7B]'
-                  }`}
+                  aria-label="Tutup panel sorotan peserta"
+                  onClick={() => setSpotlightPopoverOpen(false)}
+                  className="sdp-pressable flex h-9 w-9 items-center justify-center rounded-xl border border-[#CBD5E1] bg-[#F8FAFC] text-[#3D4756] hover:bg-[#E8EEF5]"
                 >
-                  <span className="flex items-center gap-1.5">
-                    <BookOpen className="h-4 w-4 shrink-0" aria-hidden="true" />
-                    <span>Tampilkan Pembahasan Korektif</span>
-                  </span>
-                  <span>
-                    {gameState.config.showExplanation ? 'Aktif' : 'Nonaktif'}
-                  </span>
+                  <X className="h-4 w-4" aria-hidden="true" />
                 </button>
               </div>
+
+              <div className="mt-3 flex flex-col gap-3">
+                {/* Left Team Spotlight Picker */}
+                <div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="flex items-center gap-1.5 text-xs font-extrabold text-[#B91C1C]">
+                      <LeftTeamCrest className="h-4 w-4" />
+                      <span>
+                        {gameState.config.leftTeamName} (Aktif: #
+                        {gameState.activePlayerByTeam.left})
+                      </span>
+                    </span>
+                    <button
+                      type="button"
+                      data-testid="spotlight-left-skip"
+                      onClick={() => handleSkipSpotlight('left')}
+                      className="rounded-lg border border-[#FCA5A5] bg-[#FEF2F2] px-2.5 py-1 text-[11px] font-extrabold text-[#B91C1C] hover:bg-[#FEE2E2]"
+                    >
+                      Lewati # →
+                    </button>
+                  </div>
+                  <div className="mt-1.5 flex flex-wrap gap-1.5">
+                    {playerSlotNumbers.map((num) => {
+                      const active = gameState.activePlayerByTeam.left === num;
+                      return (
+                        <button
+                          key={`spot-left-${num}`}
+                          type="button"
+                          data-testid={`spotlight-left-${num}`}
+                          aria-pressed={active}
+                          onClick={() => handlePickSpotlight('left', num)}
+                          className={`flex h-10 w-10 items-center justify-center rounded-xl border-2 text-xs font-extrabold tabular-nums ${
+                            active
+                              ? 'border-[#DC2626] bg-[#DC2626] text-white'
+                              : 'border-[#E2E8F0] bg-[#F8FAFC] text-[#151B26] hover:border-[#FCA5A5]'
+                          }`}
+                        >
+                          #{num}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Right Team Spotlight Picker */}
+                <div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="flex items-center gap-1.5 text-xs font-extrabold text-[#1D4ED8]">
+                      <RightTeamCrest className="h-4 w-4" />
+                      <span>
+                        {gameState.config.rightTeamName} (Aktif: #
+                        {gameState.activePlayerByTeam.right})
+                      </span>
+                    </span>
+                    <button
+                      type="button"
+                      data-testid="spotlight-right-skip"
+                      onClick={() => handleSkipSpotlight('right')}
+                      className="rounded-lg border border-[#93C5FD] bg-[#EFF6FF] px-2.5 py-1 text-[11px] font-extrabold text-[#1D4ED8] hover:bg-[#DBEAFE]"
+                    >
+                      Lewati # →
+                    </button>
+                  </div>
+                  <div className="mt-1.5 flex flex-wrap gap-1.5">
+                    {playerSlotNumbers.map((num) => {
+                      const active = gameState.activePlayerByTeam.right === num;
+                      return (
+                        <button
+                          key={`spot-right-${num}`}
+                          type="button"
+                          data-testid={`spotlight-right-${num}`}
+                          aria-pressed={active}
+                          onClick={() => handlePickSpotlight('right', num)}
+                          className={`flex h-10 w-10 items-center justify-center rounded-xl border-2 text-xs font-extrabold tabular-nums ${
+                            active
+                              ? 'border-[#1D4ED8] bg-[#1D4ED8] text-white'
+                              : 'border-[#E2E8F0] bg-[#F8FAFC] text-[#151B26] hover:border-[#93C5FD]'
+                          }`}
+                        >
+                          #{num}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Mid-Match Toggle for Corrective Explanation */}
+                <div className="border-t border-[#E2E8F0] pt-2.5">
+                  <button
+                    type="button"
+                    data-testid="tug-explanation-toggle-btn"
+                    aria-pressed={gameState.config.showExplanation}
+                    onClick={handleToggleMidMatchExplanation}
+                    className={`sdp-pressable flex min-h-[44px] w-full items-center justify-between gap-2 rounded-xl border-2 px-3 text-xs font-extrabold ${
+                      gameState.config.showExplanation
+                        ? 'border-[#0F766E] bg-[#F0FDFA] text-[#0F766E]'
+                        : 'border-[#D2DAE4] bg-[#F8FAFC] text-[#5F6A7B]'
+                    }`}
+                  >
+                    <span className="flex items-center gap-1.5">
+                      <BookOpen className="h-4 w-4 shrink-0" aria-hidden="true" />
+                      <span>Tampilkan Pembahasan Korektif</span>
+                    </span>
+                    <span>
+                      {gameState.config.showExplanation ? 'Aktif' : 'Nonaktif'}
+                    </span>
+                  </button>
+                </div>
+              </div>
             </div>
-          </div>
-        )}
-
-        <div
-          data-testid="tug-teacher-controls"
-          className="flex w-full items-center justify-between gap-1 rounded-2xl border border-[#CBD5E1] bg-white px-1.5 py-1 sm:ml-auto sm:w-auto sm:flex-wrap sm:justify-end sm:gap-1.5 sm:px-2 sm:py-1 phone-landscape:w-full! phone-landscape:flex-nowrap! phone-landscape:justify-between! phone-landscape:gap-1! phone-landscape:rounded-xl! phone-landscape:px-2! phone-landscape:py-0.5!"
-        >
-          <span className="hidden pr-0.5 text-[11px] font-extrabold text-[#5F6A7B] xl:inline phone-landscape:text-[10px]!">
-            Kontrol Guru:
-          </span>
-
-          {/* Participant Spotlight & Explanation Menu */}
-          <button
-            type="button"
-            data-testid="tug-spotlight-menu-btn"
-            aria-expanded={spotlightPopoverOpen}
-            aria-label={`Sorotan peserta #${gameState.activePlayerByTeam.left} dan #${gameState.activePlayerByTeam.right}`}
-            title="Sorotan Nomor Peserta & Pembahasan"
-            onClick={() => setSpotlightPopoverOpen((prev) => !prev)}
-            className={`sdp-pressable inline-flex min-h-[38px] items-center justify-center gap-1 rounded-xl border px-2 text-[11px] font-extrabold whitespace-nowrap sm:min-h-[42px] sm:gap-1.5 sm:px-2.5 sm:text-xs 2xl:min-h-[48px] 2xl:px-3 2xl:text-sm phone-landscape:min-h-[32px]! phone-landscape:rounded-lg! phone-landscape:px-2! phone-landscape:text-[11px]! ${
-              spotlightPopoverOpen
-                ? 'border-[#1B4FD8] bg-[#EEF3FF] text-[#1B4FD8]'
-                : 'border-[#CBD5E1] bg-[#F8FAFC] text-[#151B26] hover:bg-[#E8EEF5]'
-            }`}
-          >
-            <Users className="h-4 w-4 shrink-0 phone-landscape:h-3.5! phone-landscape:w-3.5!" aria-hidden="true" />
-            <span className="tabular-nums">
-              <span className="hidden sm:inline phone-landscape:hidden!">Sorotan </span>#
-              {gameState.activePlayerByTeam.left}/#
-              {gameState.activePlayerByTeam.right}
-            </span>
-          </button>
-
-          {/* Extend Question Timer (+10 dtk) */}
-          {gameState.config.timerSeconds > 0 && (
-            <button
-              type="button"
-              data-testid="tug-extend-timer-btn"
-              aria-label="Tambah waktu 10 detik"
-              title="Tambah Waktu +10 detik"
-              disabled={!canExtendTimer}
-              onClick={handleExtendTimer}
-              className="sdp-pressable inline-flex min-h-[38px] items-center justify-center gap-0.5 rounded-xl border border-[#5EEAD4] bg-[#F0FDFA] px-2 text-[11px] font-extrabold text-[#0F766E] hover:bg-[#CCFBF1] disabled:opacity-50 whitespace-nowrap sm:min-h-[42px] sm:gap-1 sm:px-2.5 sm:text-xs 2xl:min-h-[48px] 2xl:px-3 2xl:text-sm phone-landscape:min-h-[32px]! phone-landscape:rounded-lg! phone-landscape:px-2! phone-landscape:text-[11px]!"
-            >
-              <Plus className="h-3.5 w-3.5 shrink-0 sm:h-4 sm:w-4 phone-landscape:h-3.5! phone-landscape:w-3.5!" aria-hidden="true" />
-              <span>
-                10<span className="hidden sm:inline phone-landscape:hidden!"> dtk</span>
-                <span className="sm:hidden phone-landscape:inline!">s</span>
-              </span>
-            </button>
           )}
 
-          {/* Mid-Match Stadium Atmosphere Theme Switch (Siang -> Sore -> Malam) — icon+tooltip below xl */}
-          <button
-            type="button"
-            data-testid="tug-atmosphere-btn"
-            aria-label={`Ubah suasana stadion (saat ini ${STADIUM_ATMOSPHERE_PRESETS[atmosphere].label})`}
-            title={`Suasana Stadion: ${STADIUM_ATMOSPHERE_PRESETS[atmosphere].label}`}
-            onClick={handleCycleAtmosphere}
-            className={`sdp-pressable inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-xl border px-2 text-xs font-extrabold whitespace-nowrap sm:min-h-[42px] sm:px-2.5 2xl:min-h-[48px] 2xl:px-3 2xl:text-sm phone-landscape:min-h-[32px]! phone-landscape:rounded-lg! phone-landscape:px-2! phone-landscape:text-[11px]! ${
-              atmosphere === 'malam'
-                ? 'border-[#1E3A8A] bg-[#0F172A] text-[#E0F2FE]'
-                : atmosphere === 'sore'
-                  ? 'border-[#F59E0B] bg-[#FFFBEB] text-[#B45309]'
-                  : 'border-[#7DD3FC] bg-[#F0F9FF] text-[#0369A1]'
-            }`}
+          <div
+            data-testid="tug-teacher-controls"
+            className="ml-auto flex w-full items-center justify-between gap-1 rounded-2xl border border-[#CBD5E1] bg-white px-1.5 py-1 sm:w-auto sm:justify-end sm:gap-1.5 sm:px-2 phone-landscape:w-full! phone-landscape:justify-between! phone-landscape:gap-1! phone-landscape:rounded-xl! phone-landscape:px-1.5! phone-landscape:py-0.5!"
           >
-            {atmosphere === 'malam' ? (
-              <Moon className="h-4 w-4 shrink-0 phone-landscape:h-3.5! phone-landscape:w-3.5!" aria-hidden="true" />
-            ) : atmosphere === 'sore' ? (
-              <Sunset className="h-4 w-4 shrink-0 phone-landscape:h-3.5! phone-landscape:w-3.5!" aria-hidden="true" />
-            ) : (
-              <Sun className="h-4 w-4 shrink-0 phone-landscape:h-3.5! phone-landscape:w-3.5!" aria-hidden="true" />
+            {/* Participant Spotlight & Explanation Menu */}
+            <TeacherIconTooltipButton
+              data-testid="tug-spotlight-menu-btn"
+              aria-expanded={spotlightPopoverOpen}
+              aria-label={`Sorotan peserta #${gameState.activePlayerByTeam.left} dan #${gameState.activePlayerByTeam.right}`}
+              tooltip={`Sorotan Peserta (#${gameState.activePlayerByTeam.left}/#${gameState.activePlayerByTeam.right}) & Pembahasan`}
+              tooltipAlign="left"
+              onClick={() => setSpotlightPopoverOpen((prev) => !prev)}
+              className={`sdp-pressable inline-flex h-8 items-center justify-center gap-1 rounded-xl border px-2 text-[11px] font-extrabold tabular-nums sm:h-9 sm:px-2.5 phone-landscape:h-7! phone-landscape:rounded-lg! phone-landscape:px-1.5! phone-landscape:text-[10px]! ${
+                spotlightPopoverOpen
+                  ? 'border-[#1B4FD8] bg-[#EEF3FF] text-[#1B4FD8]'
+                  : 'border-[#CBD5E1] bg-[#F8FAFC] text-[#151B26] hover:bg-[#E8EEF5]'
+              }`}
+            >
+              <Users className="h-4 w-4 shrink-0 phone-landscape:h-3.5! phone-landscape:w-3.5!" aria-hidden="true" />
+              <span>
+                #{gameState.activePlayerByTeam.left}/#
+                {gameState.activePlayerByTeam.right}
+              </span>
+            </TeacherIconTooltipButton>
+
+            {/* Extend Question Timer (+10 dtk) */}
+            {gameState.config.timerSeconds > 0 && (
+              <TeacherIconTooltipButton
+                data-testid="tug-extend-timer-btn"
+                aria-label="Tambah waktu 10 detik"
+                tooltip="Tambah Waktu +10 Detik"
+                disabled={!canExtendTimer}
+                onClick={handleExtendTimer}
+                className="sdp-pressable inline-flex h-8 items-center justify-center gap-0.5 rounded-xl border border-[#5EEAD4] bg-[#F0FDFA] px-2 text-[11px] font-extrabold text-[#0F766E] hover:bg-[#CCFBF1] disabled:opacity-50 sm:h-9 sm:px-2.5 phone-landscape:h-7! phone-landscape:rounded-lg! phone-landscape:px-1.5! phone-landscape:text-[10px]!"
+              >
+                <Plus className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <span>10s</span>
+              </TeacherIconTooltipButton>
             )}
-            <span className="hidden xl:inline">
-              {STADIUM_ATMOSPHERE_PRESETS[atmosphere].shortLabel}
-            </span>
-          </button>
 
-          {/* Mid-Match Reduced Motion Toggle — icon+tooltip below xl */}
-          <button
-            type="button"
-            data-testid="tug-reduce-motion-btn"
-            aria-pressed={reducedMotion}
-            aria-label={reducedMotion ? 'Animasi Hemat Aktif' : 'Kurangi Animasi'}
-            title={reducedMotion ? 'Animasi: Hemat' : 'Kurangi Animasi'}
-            onClick={handleToggleReducedMotion}
-            className={`sdp-pressable inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-xl border px-2 text-xs font-extrabold whitespace-nowrap sm:min-h-[42px] sm:px-2.5 2xl:min-h-[48px] 2xl:px-3 2xl:text-sm phone-landscape:min-h-[32px]! phone-landscape:rounded-lg! phone-landscape:px-2! phone-landscape:text-[11px]! ${
-              reducedMotion
-                ? 'border-[#1B4FD8] bg-[#EEF3FF] text-[#1B4FD8]'
-                : 'border-[#CBD5E1] bg-[#F8FAFC] text-[#151B26] hover:bg-[#E8EEF5]'
-            }`}
-          >
-            <Sparkles className="h-4 w-4 shrink-0 phone-landscape:h-3.5! phone-landscape:w-3.5!" aria-hidden="true" />
-            <span className="hidden xl:inline">
-              {reducedMotion ? 'Animasi: Hemat' : 'Animasi'}
-            </span>
-          </button>
+            {/* Mid-Match Stadium Atmosphere Theme Switch (Siang -> Sore -> Malam) */}
+            <TeacherIconTooltipButton
+              data-testid="tug-atmosphere-btn"
+              aria-label={`Ubah suasana stadion (saat ini ${STADIUM_ATMOSPHERE_PRESETS[atmosphere].label})`}
+              tooltip={`Suasana: ${STADIUM_ATMOSPHERE_PRESETS[atmosphere].label}`}
+              onClick={handleCycleAtmosphere}
+              className={`sdp-pressable inline-flex h-8 w-8 items-center justify-center rounded-xl border sm:h-9 sm:w-9 phone-landscape:h-7! phone-landscape:w-7! phone-landscape:rounded-lg! ${
+                atmosphere === 'malam'
+                  ? 'border-[#1E3A8A] bg-[#0F172A] text-[#E0F2FE]'
+                  : atmosphere === 'sore'
+                    ? 'border-[#F59E0B] bg-[#FFFBEB] text-[#B45309]'
+                    : 'border-[#7DD3FC] bg-[#F0F9FF] text-[#0369A1]'
+              }`}
+            >
+              {atmosphere === 'malam' ? (
+                <Moon className="h-4 w-4 phone-landscape:h-3.5! phone-landscape:w-3.5!" aria-hidden="true" />
+              ) : atmosphere === 'sore' ? (
+                <Sunset className="h-4 w-4 phone-landscape:h-3.5! phone-landscape:w-3.5!" aria-hidden="true" />
+              ) : (
+                <Sun className="h-4 w-4 phone-landscape:h-3.5! phone-landscape:w-3.5!" aria-hidden="true" />
+              )}
+            </TeacherIconTooltipButton>
 
-          <button
-            type="button"
-            data-testid="tug-pause-btn"
-            aria-label={isPausedOverlayVisible ? 'Lanjutkan pertandingan' : 'Jeda pertandingan'}
-            title={isPausedOverlayVisible ? 'Lanjutkan (P)' : 'Jeda (P)'}
-            onClick={handleTogglePause}
-            className="sdp-pressable inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-xl border border-[#CBD5E1] bg-[#F8FAFC] px-2 text-xs font-extrabold text-[#151B26] hover:bg-[#E8EEF5] whitespace-nowrap sm:min-h-[42px] sm:px-2.5 2xl:min-h-[48px] 2xl:px-3 2xl:text-sm phone-landscape:min-h-[32px]! phone-landscape:rounded-lg! phone-landscape:px-2! phone-landscape:text-[11px]!"
-          >
-            {isPausedOverlayVisible ? (
-              <>
-                <Play className="h-4 w-4 shrink-0 text-[#0F766E] phone-landscape:h-3.5! phone-landscape:w-3.5!" aria-hidden="true" />
-                <span className="hidden sm:inline">Lanjutkan</span>
-              </>
-            ) : (
-              <>
-                <Pause className="h-4 w-4 shrink-0 text-[#1B4FD8] phone-landscape:h-3.5! phone-landscape:w-3.5!" aria-hidden="true" />
-                <span className="hidden sm:inline">Jeda</span>
-              </>
-            )}
-          </button>
+            {/* Mid-Match Reduced Motion Toggle */}
+            <TeacherIconTooltipButton
+              data-testid="tug-reduce-motion-btn"
+              aria-pressed={reducedMotion}
+              aria-label={reducedMotion ? 'Animasi Hemat Aktif' : 'Kurangi Animasi'}
+              tooltip={reducedMotion ? 'Animasi: Hemat' : 'Animasi: Normal'}
+              onClick={handleToggleReducedMotion}
+              className={`sdp-pressable inline-flex h-8 w-8 items-center justify-center rounded-xl border sm:h-9 sm:w-9 phone-landscape:h-7! phone-landscape:w-7! phone-landscape:rounded-lg! ${
+                reducedMotion
+                  ? 'border-[#1B4FD8] bg-[#EEF3FF] text-[#1B4FD8]'
+                  : 'border-[#CBD5E1] bg-[#F8FAFC] text-[#151B26] hover:bg-[#E8EEF5]'
+              }`}
+            >
+              <Sparkles className="h-4 w-4 phone-landscape:h-3.5! phone-landscape:w-3.5!" aria-hidden="true" />
+            </TeacherIconTooltipButton>
 
-          <button
-            type="button"
-            data-testid="tug-skip-btn"
-            aria-label={celebratingVictory ? 'Lihat Podium' : 'Lewati soal'}
-            title={celebratingVictory ? 'Lihat Podium' : 'Lewati Soal'}
-            disabled={isPausedOverlayVisible || gameState.phase === 'pack_exhausted'}
-            onClick={handleSkipOrNext}
-            className="sdp-pressable inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-xl border border-[#CBD5E1] bg-[#F8FAFC] px-2 text-xs font-extrabold text-[#151B26] hover:bg-[#E8EEF5] disabled:opacity-50 whitespace-nowrap sm:min-h-[42px] sm:px-2.5 2xl:min-h-[48px] 2xl:px-3 2xl:text-sm phone-landscape:min-h-[32px]! phone-landscape:rounded-lg! phone-landscape:px-2! phone-landscape:text-[11px]!"
-          >
-            <SkipForward className="h-4 w-4 shrink-0 text-[#0F766E] phone-landscape:h-3.5! phone-landscape:w-3.5!" aria-hidden="true" />
-            <span className={celebratingVictory ? 'inline' : 'hidden sm:inline'}>
-              {celebratingVictory ? 'Lihat Podium' : 'Lewati'}
-            </span>
-          </button>
+            <TeacherIconTooltipButton
+              data-testid="tug-pause-btn"
+              aria-label={isPausedOverlayVisible ? 'Lanjutkan pertandingan' : 'Jeda pertandingan'}
+              tooltip={isPausedOverlayVisible ? 'Lanjutkan (P)' : 'Jeda (P)'}
+              onClick={handleTogglePause}
+              className="sdp-pressable inline-flex h-8 w-8 items-center justify-center rounded-xl border border-[#CBD5E1] bg-[#F8FAFC] text-[#151B26] hover:bg-[#E8EEF5] sm:h-9 sm:w-9 phone-landscape:h-7! phone-landscape:w-7! phone-landscape:rounded-lg!"
+            >
+              {isPausedOverlayVisible ? (
+                <Play className="h-4 w-4 text-[#0F766E] phone-landscape:h-3.5! phone-landscape:w-3.5!" aria-hidden="true" />
+              ) : (
+                <Pause className="h-4 w-4 text-[#1B4FD8] phone-landscape:h-3.5! phone-landscape:w-3.5!" aria-hidden="true" />
+              )}
+            </TeacherIconTooltipButton>
 
-          <button
-            type="button"
-            data-testid="tug-end-btn"
-            aria-label="Akhiri pertandingan"
-            title="Akhiri Pertandingan"
-            onClick={() => {
-              setSpotlightPopoverOpen(false);
-              setConfirmEndOpen(true);
-            }}
-            className="sdp-pressable inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-xl border border-[#FCA5A5] bg-[#FEF2F2] px-2 text-xs font-extrabold text-[#B91C1C] hover:bg-[#FEE2E2] whitespace-nowrap sm:min-h-[42px] sm:px-2.5 2xl:min-h-[48px] 2xl:px-3 2xl:text-sm phone-landscape:min-h-[32px]! phone-landscape:rounded-lg! phone-landscape:px-2! phone-landscape:text-[11px]!"
-          >
-            <Flag className="h-4 w-4 shrink-0 phone-landscape:h-3.5! phone-landscape:w-3.5!" aria-hidden="true" />
-            <span className="hidden sm:inline">Akhiri</span>
-          </button>
+            <TeacherIconTooltipButton
+              data-testid="tug-skip-btn"
+              aria-label={celebratingVictory ? 'Lihat Podium' : 'Lewati soal'}
+              tooltip={celebratingVictory ? 'Lihat Podium' : 'Lewati Soal'}
+              tooltipAlign="right"
+              disabled={isPausedOverlayVisible || gameState.phase === 'pack_exhausted'}
+              onClick={handleSkipOrNext}
+              className={`sdp-pressable inline-flex h-8 items-center justify-center gap-1 rounded-xl border border-[#CBD5E1] bg-[#F8FAFC] text-xs font-extrabold text-[#151B26] hover:bg-[#E8EEF5] disabled:opacity-50 sm:h-9 phone-landscape:h-7! phone-landscape:rounded-lg! ${
+                celebratingVictory
+                  ? 'px-2.5'
+                  : 'w-8 sm:w-9 phone-landscape:w-7!'
+              }`}
+            >
+              <SkipForward className="h-4 w-4 shrink-0 text-[#0F766E] phone-landscape:h-3.5! phone-landscape:w-3.5!" aria-hidden="true" />
+              {celebratingVictory && <span>Lihat Podium</span>}
+            </TeacherIconTooltipButton>
+
+            <TeacherIconTooltipButton
+              data-testid="tug-end-btn"
+              aria-label="Akhiri pertandingan"
+              tooltip="Akhiri Pertandingan"
+              tooltipAlign="right"
+              onClick={() => {
+                setSpotlightPopoverOpen(false);
+                setConfirmEndOpen(true);
+              }}
+              className="sdp-pressable inline-flex h-8 w-8 items-center justify-center rounded-xl border border-[#FCA5A5] bg-[#FEF2F2] text-[#B91C1C] hover:bg-[#FEE2E2] sm:h-9 sm:w-9 phone-landscape:h-7! phone-landscape:w-7! phone-landscape:rounded-lg!"
+            >
+              <Flag className="h-4 w-4 phone-landscape:h-3.5! phone-landscape:w-3.5!" aria-hidden="true" />
+            </TeacherIconTooltipButton>
+
+            <div aria-hidden="true" className="mx-0.5 h-5 w-px bg-[#E2E8F0]" />
+
+            <TeacherIconTooltipButton
+              data-testid="tug-controls-toggle-btn"
+              aria-label="Sembunyikan Kontrol Guru"
+              tooltip="Sembunyikan Kontrol Guru"
+              tooltipAlign="right"
+              onClick={() => {
+                setSpotlightPopoverOpen(false);
+                setTeacherControlsVisible(false);
+              }}
+              className="sdp-pressable inline-flex h-8 w-8 items-center justify-center rounded-xl border border-[#CBD5E1] bg-[#F8FAFC] text-[#5F6A7B] hover:bg-[#E8EEF5] hover:text-[#151B26] sm:h-9 sm:w-9 phone-landscape:h-7! phone-landscape:w-7! phone-landscape:rounded-lg!"
+            >
+              <EyeOff className="h-4 w-4 phone-landscape:h-3.5! phone-landscape:w-3.5!" aria-hidden="true" />
+            </TeacherIconTooltipButton>
+          </div>
         </div>
-      </div>
+      )}
 
       {/* OVERLAY 0: Neutral Corrective Feedback & KaTeX Explanation Card (after wrong answer / timeout) */}
       {isExplanationVisible && currentQuestion && (
@@ -1664,8 +1757,14 @@ export const TugOfWarGame: React.FC<GameStagePluginProps> = ({
                     : 'Belum Tepat — Mari Pelajari Bersama'}
                 </h2>
                 <p className="mt-1 text-xs font-semibold text-[#5F6A7B] sm:text-sm phone-landscape:mt-0.5! phone-landscape:text-[11px]! phone-landscape:leading-snug!">
-                  Tali tetap di posisi semula dan tidak mengurangi poin regu.
-                  Simak kunci jawaban berikut sebelum melanjutkan.
+                  {gameState.config.turnMode === 'buzz' &&
+                  gameState.lastOutcome?.isTimeout
+                    ? 'Tali tetap di posisi semula karena belum ada regu yang menekan jawaban. Simak kunci jawaban berikut sebelum melanjutkan.'
+                    : `Tali tertarik 1 langkah ke arah ${
+                        gameState.lastOutcome?.team === 'left'
+                          ? gameState.config.rightTeamName
+                          : gameState.config.leftTeamName
+                      }. Simak kunci jawaban berikut sebelum melanjutkan.`}
                 </p>
               </div>
             </div>
