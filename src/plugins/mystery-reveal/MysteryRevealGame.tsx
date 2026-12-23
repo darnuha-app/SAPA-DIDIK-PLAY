@@ -106,6 +106,11 @@ export const MysteryRevealGame: React.FC<GameStagePluginProps> = ({
     },
   }));
 
+  const gameStateRef = useRef<MysteryGameState | null>(gameState);
+  gameStateRef.current = gameState;
+  const configRef = useRef<MysteryConfig>(config);
+  configRef.current = config;
+
   // Cleanup all timers & audio playback on unmount
   useEffect(() => {
     return () => {
@@ -373,21 +378,22 @@ export const MysteryRevealGame: React.FC<GameStagePluginProps> = ({
 
   const handleToggleAutoReadInGame = useCallback(() => {
     userManuallySetAutoReadRef.current = true;
-    setConfig((prev) => {
-      const nextVal = !prev.stage8bSlots.autoReadCluesEnabled;
-      if (!nextVal) hybridAudioPlayer.stop();
-      return {
-        ...prev,
-        stage8bSlots: {
-          ...prev.stage8bSlots,
-          autoReadCluesEnabled: nextVal,
-        },
-      };
-    });
+    const currentVal =
+      gameStateRef.current?.config.stage8bSlots.autoReadCluesEnabled ??
+      configRef.current.stage8bSlots.autoReadCluesEnabled;
+    const nextVal = !currentVal;
+    if (!nextVal) {
+      hybridAudioPlayer.stop();
+    }
+    setConfig((prev) => ({
+      ...prev,
+      stage8bSlots: {
+        ...prev.stage8bSlots,
+        autoReadCluesEnabled: nextVal,
+      },
+    }));
     setGameState((prev) => {
       if (!prev) return prev;
-      const nextVal = !prev.config.stage8bSlots.autoReadCluesEnabled;
-      if (!nextVal) hybridAudioPlayer.stop();
       return {
         ...prev,
         config: {
@@ -472,27 +478,29 @@ export const MysteryRevealGame: React.FC<GameStagePluginProps> = ({
   const handleSubmitMcqOption = useCallback(
     (optionId: string) => {
       if (isTransitionLocked) return;
-      setGameState((prev) => {
-        if (!prev) return prev;
-        const {nextState, outcome} = submitSoloMcqAnswer(prev, optionId, Date.now());
-        if (outcome === 'correct') {
-          gameSfx.playCorrect();
-          hybridAudioPlayer.stop();
-          engageTransitionLock();
-          setShakingOptionId(null);
-        } else if (outcome === 'wrong') {
-          gameSfx.playWrong();
-          setShakingOptionId(optionId);
-          if (shakeTimerRef.current !== null) {
-            window.clearTimeout(shakeTimerRef.current);
-          }
-          shakeTimerRef.current = window.setTimeout(() => {
-            setShakingOptionId(null);
-            shakeTimerRef.current = null;
-          }, 300);
+      const current = gameStateRef.current;
+      if (!current) return;
+      const {nextState, outcome} = submitSoloMcqAnswer(current, optionId, Date.now());
+      if (nextState !== current) {
+        gameStateRef.current = nextState;
+        setGameState(nextState);
+      }
+      if (outcome === 'correct') {
+        gameSfx.playCorrect();
+        hybridAudioPlayer.stop();
+        engageTransitionLock();
+        setShakingOptionId(null);
+      } else if (outcome === 'wrong') {
+        gameSfx.playWrong();
+        setShakingOptionId(optionId);
+        if (shakeTimerRef.current !== null) {
+          window.clearTimeout(shakeTimerRef.current);
         }
-        return nextState;
-      });
+        shakeTimerRef.current = window.setTimeout(() => {
+          setShakingOptionId(null);
+          shakeTimerRef.current = null;
+        }, 300);
+      }
     },
     [isTransitionLocked, engageTransitionLock],
   );
@@ -503,18 +511,18 @@ export const MysteryRevealGame: React.FC<GameStagePluginProps> = ({
       engageTransitionLock();
       hybridAudioPlayer.stop();
       lastSpokenKeyRef.current = '';
-      setGameState((prev) => {
-        if (!prev) return prev;
-        const next = resolveRevealedMystery(prev, isCorrect, Date.now());
-        if (next.phase === 'finished') {
-          gameSfx.playPodiumFanfare();
-        } else if (isCorrect) {
-          gameSfx.playCorrect();
-        } else {
-          gameSfx.playClick();
-        }
-        return next;
-      });
+      const current = gameStateRef.current;
+      if (!current) return;
+      const next = resolveRevealedMystery(current, isCorrect, Date.now());
+      gameStateRef.current = next;
+      setGameState(next);
+      if (next.phase === 'finished') {
+        gameSfx.playPodiumFanfare();
+      } else if (isCorrect) {
+        gameSfx.playCorrect();
+      } else {
+        gameSfx.playClick();
+      }
     },
     [isTransitionLocked, engageTransitionLock],
   );
@@ -524,16 +532,16 @@ export const MysteryRevealGame: React.FC<GameStagePluginProps> = ({
     engageTransitionLock();
     hybridAudioPlayer.stop();
     lastSpokenKeyRef.current = '';
-    setGameState((prev) => {
-      if (!prev) return prev;
-      const next = advanceToNextMystery(prev, Date.now());
-      if (next.phase === 'finished') {
-        gameSfx.playPodiumFanfare();
-      } else {
-        gameSfx.playClick();
-      }
-      return next;
-    });
+    const current = gameStateRef.current;
+    if (!current) return;
+    const next = advanceToNextMystery(current, Date.now());
+    gameStateRef.current = next;
+    setGameState(next);
+    if (next.phase === 'finished') {
+      gameSfx.playPodiumFanfare();
+    } else {
+      gameSfx.playClick();
+    }
   }, [isTransitionLocked, engageTransitionLock]);
 
   const handleTogglePause = useCallback(() => {

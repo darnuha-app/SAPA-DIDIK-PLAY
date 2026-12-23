@@ -81,6 +81,10 @@ export const MatchAndConnectGame: React.FC<GameStagePluginProps> = ({
   const roundClearTimerRef = useRef<number | null>(null);
   const speechDelayTimerRef = useRef<number | null>(null);
   const lastTickTimestampRef = useRef<number>(Date.now());
+  const gameStateRef = useRef<MatchGameState | null>(gameState);
+  gameStateRef.current = gameState;
+  const isMutedRef = useRef<boolean>(isMuted);
+  isMutedRef.current = isMuted;
   const pendingFeedbackRef = useRef<{
     outcome: string;
     matchedPair?: MatchPairNode;
@@ -259,14 +263,16 @@ export const MatchAndConnectGame: React.FC<GameStagePluginProps> = ({
       const now = Date.now();
       const delta = Math.max(0, now - lastTickTimestampRef.current);
       lastTickTimestampRef.current = now;
-      setGameState((prev) => {
-        if (!prev) return prev;
-        const {nextState, timedOut} = tickRoundTimer(prev, delta, now);
-        if (timedOut) {
-          hybridAudioPlayer.stop();
-        }
-        return nextState;
-      });
+      const current = gameStateRef.current;
+      if (!current) return;
+      const {nextState, timedOut} = tickRoundTimer(current, delta, now);
+      if (nextState !== current) {
+        gameStateRef.current = nextState;
+        setGameState(nextState);
+      }
+      if (timedOut) {
+        hybridAudioPlayer.stop();
+      }
     }, 200);
 
     return () => window.clearInterval(intervalId);
@@ -418,19 +424,18 @@ export const MatchAndConnectGame: React.FC<GameStagePluginProps> = ({
   }, []);
 
   const handleToggleMute = useCallback(() => {
-    setIsMuted((prev) => {
-      const nextMuted = !prev;
-      if (nextMuted) {
-        if (speechDelayTimerRef.current !== null) {
-          window.clearTimeout(speechDelayTimerRef.current);
-          speechDelayTimerRef.current = null;
-        }
-        hybridAudioPlayer.stop();
-      } else {
-        gameSfx.playClick();
+    const nextMuted = !isMutedRef.current;
+    isMutedRef.current = nextMuted;
+    setIsMuted(nextMuted);
+    if (nextMuted) {
+      if (speechDelayTimerRef.current !== null) {
+        window.clearTimeout(speechDelayTimerRef.current);
+        speechDelayTimerRef.current = null;
       }
-      return nextMuted;
-    });
+      hybridAudioPlayer.stop();
+    } else {
+      gameSfx.playClick();
+    }
   }, []);
 
   const handleTogglePause = useCallback(() => {

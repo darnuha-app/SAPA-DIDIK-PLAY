@@ -126,6 +126,10 @@ export const SortClassifyGame: React.FC<GameStagePluginProps> = ({
   const savedSessionRef = useRef(false);
   const feedbackTimerRef = useRef<number | null>(null);
   const autoAudioTimerRef = useRef<number | null>(null);
+  const gameStateRef = useRef<SortGameState | null>(gameState);
+  gameStateRef.current = gameState;
+  const isAudioMutedRef = useRef<boolean>(isAudioMuted);
+  isAudioMutedRef.current = isAudioMuted;
   const pendingSfxRef = useRef<{
     outcome: 'correct' | 'wrong';
     streak: number;
@@ -276,14 +280,16 @@ export const SortClassifyGame: React.FC<GameStagePluginProps> = ({
       const now = Date.now();
       const delta = Math.max(0, Math.min(500, now - lastTick));
       lastTick = now;
-      setGameState((prev) => {
-        if (!prev) return prev;
-        const {nextState, timedOut} = tickSortTimer(prev, delta, now);
-        if (timedOut) {
-          hybridAudioPlayer.stop();
-        }
-        return nextState;
-      });
+      const current = gameStateRef.current;
+      if (!current) return;
+      const {nextState, timedOut} = tickSortTimer(current, delta, now);
+      if (nextState !== current) {
+        gameStateRef.current = nextState;
+        setGameState(nextState);
+      }
+      if (timedOut) {
+        hybridAudioPlayer.stop();
+      }
     }, 200);
 
     return () => window.clearInterval(intervalId);
@@ -454,13 +460,12 @@ export const SortClassifyGame: React.FC<GameStagePluginProps> = ({
 
   const handleToggleAudioMute = useCallback(() => {
     gameSfx.playClick();
-    setIsAudioMuted((prev) => {
-      const next = !prev;
-      if (next) {
-        hybridAudioPlayer.stop();
-      }
-      return next;
-    });
+    const next = !isAudioMutedRef.current;
+    isAudioMutedRef.current = next;
+    setIsAudioMuted(next);
+    if (next) {
+      hybridAudioPlayer.stop();
+    }
   }, []);
 
   const handleCancelledDragEvent = useCallback(() => {

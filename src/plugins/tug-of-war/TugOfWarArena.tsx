@@ -187,7 +187,9 @@ export const TugOfWarArena: React.FC<TugOfWarArenaProps> = ({
       {/* 1. Top Tug-of-War HUD Bar (-T .. 0 .. +T) + Circular Timer + SFX Mute */}
       <section
         data-testid="tug-hud-bar"
-        className="grid grid-cols-12 items-center gap-1.5 rounded-2xl border border-[#CBD5E1] bg-white px-2 py-1.5 shadow-xs sm:gap-2.5 sm:px-4 sm:py-2 2xl:px-5 2xl:py-2.5 phone-landscape:col-span-12! phone-landscape:gap-1.5! phone-landscape:rounded-xl! phone-landscape:px-2! phone-landscape:py-1!"
+        className={`grid grid-cols-12 items-center gap-1.5 rounded-2xl border border-[#CBD5E1] bg-white px-2 shadow-xs sm:gap-2.5 sm:px-4 2xl:px-5 2xl:py-2.5 phone-landscape:col-span-12! phone-landscape:gap-1.5! phone-landscape:rounded-xl! phone-landscape:px-2! phone-landscape:py-1! ${
+          compactField ? 'py-1 sm:py-1.5' : 'py-1.5 sm:py-2'
+        }`}
       >
         {/* Left Team Scoreboard (Harimau Merah) */}
         <div
@@ -433,8 +435,8 @@ export const TugOfWarArena: React.FC<TugOfWarArenaProps> = ({
         aria-label={`Arena tarik tambang 3D posisi ${position} dari target ${targetSteps}`}
         className={`relative w-full overflow-hidden rounded-2xl border-2 border-[#14532D] bg-[#1B823E] shadow-sm phone-landscape:h-full! phone-landscape:min-h-0! phone-landscape:rounded-xl! ${
           compactField
-            ? 'h-[clamp(142px,20dvh,184px)] sm:h-[clamp(182px,25vh,268px)] 2xl:h-[clamp(225px,28vh,330px)] phone-landscape:col-span-5!'
-            : 'h-[clamp(176px,25dvh,232px)] sm:h-[clamp(228px,32vh,332px)] 2xl:h-[clamp(290px,36vh,430px)] phone-landscape:col-span-6!'
+            ? 'h-[clamp(124px,19dvh,190px)] sm:h-[clamp(146px,22dvh,244px)] 2xl:h-[clamp(205px,27dvh,320px)] phone-landscape:col-span-5!'
+            : 'h-[clamp(144px,23dvh,224px)] sm:h-[clamp(168px,26dvh,310px)] 2xl:h-[clamp(245px,33dvh,410px)] phone-landscape:col-span-6!'
         } ${isPaused ? 'tow-paused' : ''} ${reducedMotion ? 'tow-reduced-motion' : ''}`}
       >
         {!webglFallback ? (

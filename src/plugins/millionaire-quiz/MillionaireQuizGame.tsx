@@ -70,6 +70,8 @@ export const MillionaireQuizGame: React.FC<GameStagePluginProps> = ({
 
   const revealTimerRef = useRef<number | null>(null);
   const savedSessionRef = useRef(false);
+  const gameStateRef = useRef<MillionaireGameState | null>(gameState);
+  gameStateRef.current = gameState;
   const sfxEnabled = config.sfxEnabled ?? true;
   const sfxEnabledRef = useRef(sfxEnabled);
   sfxEnabledRef.current = sfxEnabled;
@@ -180,18 +182,18 @@ export const MillionaireQuizGame: React.FC<GameStagePluginProps> = ({
     const delayMs = resolveRevealDelayMs(reducedMotion);
     revealTimerRef.current = window.setTimeout(() => {
       revealTimerRef.current = null;
-      setGameState((prev) => {
-        if (!prev || prev.phase !== 'revealing') return prev;
-        const result = resolveAnswerReveal(prev, Date.now());
-        if (result.outcome === 'winner') {
-          playSfx(() => gameSfx.playPodiumFanfare());
-        } else if (result.outcome === 'correct') {
-          playSfx(() => gameSfx.playCorrect());
-        } else if (result.outcome === 'wrong') {
-          playSfx(() => gameSfx.playWrong());
-        }
-        return result.nextState;
-      });
+      const current = gameStateRef.current;
+      if (!current || current.phase !== 'revealing') return;
+      const result = resolveAnswerReveal(current, Date.now());
+      gameStateRef.current = result.nextState;
+      setGameState(result.nextState);
+      if (result.outcome === 'winner') {
+        playSfx(() => gameSfx.playPodiumFanfare());
+      } else if (result.outcome === 'correct') {
+        playSfx(() => gameSfx.playCorrect());
+      } else if (result.outcome === 'wrong') {
+        playSfx(() => gameSfx.playWrong());
+      }
     }, delayMs);
 
     return () => {
@@ -215,22 +217,24 @@ export const MillionaireQuizGame: React.FC<GameStagePluginProps> = ({
       const deltaMs = Math.min(Math.max(now - lastTick, 0), 1000);
       lastTick = now;
 
-      setGameState((prev) => {
-        if (
-          !prev ||
-          prev.phase !== 'playing' ||
-          prev.askClassOpen ||
-          prev.remainingTimerMs === null
-        ) {
-          return prev;
-        }
-        const res = tickQuestionTimer(prev, deltaMs, now);
-        if (res.timedOut) {
-          hybridAudioPlayer.stop();
-          playSfx(() => gameSfx.playWrong());
-        }
-        return res.nextState;
-      });
+      const current = gameStateRef.current;
+      if (
+        !current ||
+        current.phase !== 'playing' ||
+        current.askClassOpen ||
+        current.remainingTimerMs === null
+      ) {
+        return;
+      }
+      const res = tickQuestionTimer(current, deltaMs, now);
+      if (res.nextState !== current) {
+        gameStateRef.current = res.nextState;
+        setGameState(res.nextState);
+      }
+      if (res.timedOut) {
+        hybridAudioPlayer.stop();
+        playSfx(() => gameSfx.playWrong());
+      }
     }, 200);
 
     return () => {
@@ -285,31 +289,35 @@ export const MillionaireQuizGame: React.FC<GameStagePluginProps> = ({
 
   const handleSelectOption = useCallback(
     (optionIndex: number) => {
-      setGameState((prev) => {
-        if (!prev) return prev;
-        const res = selectOption(prev, optionIndex);
-        if (res.action === 'selected') {
-          playSfx(() => gameSfx.playClick());
-        } else if (res.action === 'locked') {
-          hybridAudioPlayer.stop();
-          playSfx(() => gameSfx.playPullStep());
-        }
-        return res.nextState;
-      });
+      const current = gameStateRef.current;
+      if (!current) return;
+      const res = selectOption(current, optionIndex);
+      if (res.nextState !== current) {
+        gameStateRef.current = res.nextState;
+        setGameState(res.nextState);
+      }
+      if (res.action === 'selected') {
+        playSfx(() => gameSfx.playClick());
+      } else if (res.action === 'locked') {
+        hybridAudioPlayer.stop();
+        playSfx(() => gameSfx.playPullStep());
+      }
     },
     [playSfx],
   );
 
   const handleLockAnswer = useCallback(() => {
-    setGameState((prev) => {
-      if (!prev) return prev;
-      const res = lockSelectedAnswer(prev);
-      if (res.locked) {
-        hybridAudioPlayer.stop();
-        playSfx(() => gameSfx.playPullStep());
-      }
-      return res.nextState;
-    });
+    const current = gameStateRef.current;
+    if (!current) return;
+    const res = lockSelectedAnswer(current);
+    if (res.nextState !== current) {
+      gameStateRef.current = res.nextState;
+      setGameState(res.nextState);
+    }
+    if (res.locked) {
+      hybridAudioPlayer.stop();
+      playSfx(() => gameSfx.playPullStep());
+    }
   }, [playSfx]);
 
   const handleAdvanceNext = useCallback(() => {
@@ -319,26 +327,30 @@ export const MillionaireQuizGame: React.FC<GameStagePluginProps> = ({
   }, [playSfx]);
 
   const handleUseFiftyFifty = useCallback(() => {
-    setGameState((prev) => {
-      if (!prev) return prev;
-      const res = applyFiftyFifty(prev);
-      if (res.applied) {
-        playSfx(() => gameSfx.playClick());
-      }
-      return res.nextState;
-    });
+    const current = gameStateRef.current;
+    if (!current) return;
+    const res = applyFiftyFifty(current);
+    if (res.nextState !== current) {
+      gameStateRef.current = res.nextState;
+      setGameState(res.nextState);
+    }
+    if (res.applied) {
+      playSfx(() => gameSfx.playClick());
+    }
   }, [playSfx]);
 
   const handleOpenAskClass = useCallback(() => {
-    setGameState((prev) => {
-      if (!prev) return prev;
-      const res = openAskClass(prev);
-      if (res.opened) {
-        hybridAudioPlayer.stop();
-        playSfx(() => gameSfx.playClick());
-      }
-      return res.nextState;
-    });
+    const current = gameStateRef.current;
+    if (!current) return;
+    const res = openAskClass(current);
+    if (res.nextState !== current) {
+      gameStateRef.current = res.nextState;
+      setGameState(res.nextState);
+    }
+    if (res.opened) {
+      hybridAudioPlayer.stop();
+      playSfx(() => gameSfx.playClick());
+    }
   }, [playSfx]);
 
   const handleAdjustAskClassVote = useCallback(
@@ -361,28 +373,30 @@ export const MillionaireQuizGame: React.FC<GameStagePluginProps> = ({
   }, [playSfx]);
 
   const handleUseHintOrSwap = useCallback(() => {
-    setGameState((prev) => {
-      if (!prev) return prev;
-      const res = applyHintOrSwap(prev);
-      if (res.applied) {
-        if (res.mode === 'swap') {
-          hybridAudioPlayer.stop();
-        }
-        playSfx(() => gameSfx.playClick());
+    const current = gameStateRef.current;
+    if (!current) return;
+    const res = applyHintOrSwap(current);
+    if (res.nextState !== current) {
+      gameStateRef.current = res.nextState;
+      setGameState(res.nextState);
+    }
+    if (res.applied) {
+      if (res.mode === 'swap') {
+        hybridAudioPlayer.stop();
       }
-      return res.nextState;
-    });
+      playSfx(() => gameSfx.playClick());
+    }
   }, [playSfx]);
 
   const handleTogglePause = useCallback(() => {
-    setGameState((prev) => {
-      if (!prev) return prev;
-      const next = togglePauseMillionaire(prev);
-      if (next !== prev) {
-        playSfx(() => gameSfx.playClick());
-      }
-      return next;
-    });
+    const current = gameStateRef.current;
+    if (!current) return;
+    const next = togglePauseMillionaire(current);
+    if (next !== current) {
+      gameStateRef.current = next;
+      setGameState(next);
+      playSfx(() => gameSfx.playClick());
+    }
   }, [playSfx]);
 
   const handleConfirmWalkAway = useCallback(() => {
