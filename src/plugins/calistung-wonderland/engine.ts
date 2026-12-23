@@ -105,6 +105,45 @@ export interface BacaChoiceChallenge {
   enableTts: boolean;
   ttsSpeakText: string;
   pembahasan: string;
+  hints?: string[];
+  sourceLabel?: string;
+}
+
+export interface BacaPairChallenge {
+  id: string;
+  station: 'baca';
+  kind: 'pair_match';
+  prompt: string;
+  pairs: Array<{id: string; left: string; right: string; colorHex: string}>;
+  rightOrderIds: string[];
+  visualType: VisualType;
+  visualContent: string;
+  enableTts: boolean;
+  ttsSpeakText: string;
+  pembahasan?: string;
+  sourceLabel?: string;
+}
+
+export interface BacaBalloonOption {
+  id: string;
+  word: string;
+  emoji: string;
+  colorHex: string;
+  tintHex: string;
+  laneOffsetPct: number;
+  bobPhase: number;
+}
+
+export interface BacaBalloonChallenge {
+  id: string;
+  station: 'baca';
+  kind: 'balloon_pop';
+  prompt: string;
+  targetWord: string;
+  targetEmoji: string;
+  balloons: BacaBalloonOption[];
+  enableTts: boolean;
+  ttsSpeakText: string;
 }
 
 export interface TulisTraceChallenge {
@@ -112,6 +151,22 @@ export interface TulisTraceChallenge {
   station: 'tulis';
   kind: 'magic_trace';
   glyph: CalistungGlyph;
+  sourceContextLabel?: string;
+}
+
+export interface TulisDotPoint {
+  index: number;
+  x: number;
+  y: number;
+}
+
+export interface TulisConnectDotsChallenge {
+  id: string;
+  station: 'tulis';
+  kind: 'connect_dots';
+  glyph: CalistungGlyph;
+  dots: TulisDotPoint[];
+  sourceContextLabel?: string;
 }
 
 export interface HitungBasketChallenge {
@@ -123,6 +178,7 @@ export interface HitungBasketChallenge {
   item: CountingItemVisual;
   prompt: string;
   ttsSpeakText: string;
+  sourceLabel?: string;
 }
 
 export interface HitungArithmeticChallenge {
@@ -137,14 +193,32 @@ export interface HitungArithmeticChallenge {
   item: CountingItemVisual;
   prompt: string;
   ttsSpeakText: string;
+  sourceLabel?: string;
+}
+
+export interface HitungCompareChallenge {
+  id: string;
+  station: 'hitung';
+  kind: 'compare_scale';
+  goal: 'more' | 'less';
+  leftCount: number;
+  rightCount: number;
+  leftItem: CountingItemVisual;
+  rightItem: CountingItemVisual;
+  prompt: string;
+  ttsSpeakText: string;
 }
 
 export type CalistungChallenge =
   | BacaSyllableChallenge
   | BacaChoiceChallenge
+  | BacaPairChallenge
+  | BacaBalloonChallenge
   | TulisTraceChallenge
+  | TulisConnectDotsChallenge
   | HitungBasketChallenge
-  | HitungArithmeticChallenge;
+  | HitungArithmeticChallenge
+  | HitungCompareChallenge;
 
 function shuffleWithRng<T>(arr: readonly T[], rng: () => number): T[] {
   const copy = [...arr];
@@ -162,6 +236,29 @@ const TILE_PALETTE = [
   {colorHex: '#7C3AED', tintHex: '#F5F3FF'},
   {colorHex: '#DB2777', tintHex: '#FDF2F8'},
 ] as const;
+
+const CALISTUNG_COMPATIBLE_TYPE_SET = new Set<string>(CALISTUNG_SUPPORTED_TYPES);
+
+/**
+ * Returns all Bank Soal packs compatible with Calistung Wonderland (has at least one
+ * supported question type), prioritizing Fase A packs first so users can freely pick
+ * other available Bank Soal packs while keeping built-in Calistung as default.
+ */
+export function filterCompatiblePacksForCalistung(
+  packs: readonly QuestionPackRecord[],
+): QuestionPackRecord[] {
+  return packs
+    .filter(
+      (p) =>
+        p.itemCount > 0 &&
+        p.supportedTypes.some((t) => CALISTUNG_COMPATIBLE_TYPE_SET.has(t)),
+    )
+    .sort((a, b) => {
+      if (a.phase === 'A' && b.phase !== 'A') return -1;
+      if (b.phase === 'A' && a.phase !== 'A') return 1;
+      return b.updatedAt - a.updatedAt;
+    });
+}
 
 export function buildSyllableChallengeFromWord(
   wordEntry: CalistungWordEntry,
@@ -217,18 +314,230 @@ export function buildSyllableChallengeFromWord(
   };
 }
 
+export function buildBalloonChallengeFromWord(
+  wordEntry: CalistungWordEntry,
+  allWords: readonly CalistungWordEntry[],
+  rng: () => number,
+  indexSeed: number,
+): BacaBalloonChallenge {
+  const distractors = shuffleWithRng(
+    allWords.filter((w) => w.id !== wordEntry.id),
+    rng,
+  ).slice(0, 3);
+
+  const candidates = shuffleWithRng([wordEntry, ...distractors], rng);
+  const balloons: BacaBalloonOption[] = candidates.map((entry, idx) => {
+    const pal = TILE_PALETTE[(idx + indexSeed) % TILE_PALETTE.length];
+    return {
+      id: `balloon-${entry.id}-${indexSeed}-${idx}`,
+      word: entry.word,
+      emoji: entry.emoji,
+      colorHex: pal.colorHex,
+      tintHex: pal.tintHex,
+      laneOffsetPct: 14 + idx * 24,
+      bobPhase: idx * 1.4,
+    };
+  });
+
+  return {
+    id: `baca-balloon-${wordEntry.id}-${indexSeed}`,
+    station: 'baca',
+    kind: 'balloon_pop',
+    prompt: `Pecahkan balon bergambar ${wordEntry.word}!`,
+    targetWord: wordEntry.word,
+    targetEmoji: wordEntry.emoji,
+    balloons,
+    enableTts: true,
+    ttsSpeakText: `Cari dan pecahkan balon kata ${wordEntry.word.toLowerCase()}!`,
+  };
+}
+
+export function buildBuiltinPairChallenge(
+  wordPool: readonly CalistungWordEntry[],
+  rng: () => number,
+  indexSeed: number,
+): BacaPairChallenge {
+  const picked = shuffleWithRng(wordPool, rng).slice(0, 3);
+  const pairs = picked.map((w, idx) => ({
+    id: `pair-${w.id}-${idx}`,
+    left: w.emoji,
+    right: w.word,
+    colorHex: TILE_PALETTE[idx % TILE_PALETTE.length].colorHex,
+  }));
+  const rightOrderIds = shuffleWithRng(
+    pairs.map((p) => p.id),
+    rng,
+  );
+
+  return {
+    id: `baca-pair-builtin-${indexSeed}`,
+    station: 'baca',
+    kind: 'pair_match',
+    prompt: 'Pasangkan gambar ceria dengan namanya!',
+    pairs,
+    rightOrderIds,
+    visualType: 'emoji',
+    visualContent: '🧩',
+    enableTts: true,
+    ttsSpeakText: 'Yuk pasangkan gambar sebelah kiri dengan kata yang cocok!',
+  };
+}
+
+export function buildConnectDotsFromGlyph(
+  glyph: CalistungGlyph,
+  sourceContextLabel?: string,
+): TulisConnectDotsChallenge {
+  const dots: TulisDotPoint[] = [];
+  for (const stroke of glyph.strokes) {
+    if (stroke.isDot) {
+      dots.push({
+        index: dots.length + 1,
+        x: stroke.points[0][0],
+        y: stroke.points[0][1],
+      });
+      continue;
+    }
+    const pts = stroke.points;
+    const step = pts.length > 7 ? Math.ceil(pts.length / 4) : pts.length > 4 ? 2 : 1;
+    for (let idx = 0; idx < pts.length; idx += step) {
+      const [x, y] = pts[idx];
+      const tooClose = dots.some((d) => Math.hypot(d.x - x, d.y - y) < 0.09);
+      if (!tooClose) {
+        dots.push({index: dots.length + 1, x, y});
+      }
+    }
+    const lastPt = pts[pts.length - 1];
+    if (lastPt) {
+      const tooCloseEnd = dots.some(
+        (d) => Math.hypot(d.x - lastPt[0], d.y - lastPt[1]) < 0.09,
+      );
+      if (!tooCloseEnd) {
+        dots.push({index: dots.length + 1, x: lastPt[0], y: lastPt[1]});
+      }
+    }
+  }
+
+  return {
+    id: `tulis-dots-${glyph.id}-${dots.length}`,
+    station: 'tulis',
+    kind: 'connect_dots',
+    glyph,
+    dots: dots.slice(0, 9).map((d, i) => ({...d, index: i + 1})),
+    sourceContextLabel,
+  };
+}
+
+function pickCountingItemFromText(text: string, fallbackIdx = 0): CountingItemVisual {
+  const lower = text.toLowerCase();
+  for (const item of COUNTING_ITEMS) {
+    if (lower.includes(item.singular.toLowerCase()) || lower.includes(item.emoji)) {
+      return item;
+    }
+  }
+  return COUNTING_ITEMS[fallbackIdx % COUNTING_ITEMS.length];
+}
+
+/**
+ * Extracts concrete counting or simple +/- arithmetic challenges from Bank Soal items
+ * (e.g. "Ibu membeli $3$ apel merah dan $4$ apel hijau..." -> 3 + 4 = 7).
+ */
+export function tryAdaptArithmeticFromPackItem(
+  record: QuestionItemRecord,
+  rng: () => number,
+  indexSeed: number,
+): HitungArithmeticChallenge | HitungBasketChallenge | null {
+  const item = recordToUniversalItem(record);
+  if (item.tipe !== 'pilihan_ganda') return null;
+
+  const cleanQ = item.pertanyaan.replace(/\$/g, '');
+  const nums = Array.from(cleanQ.matchAll(/\b(\d{1,2})\b/g)).map((m) =>
+    Number.parseInt(m[1], 10),
+  );
+  const keyNumMatch = item.kunci.replace(/\$/g, '').match(/\b(\d{1,2})\b/);
+  if (!keyNumMatch || nums.length < 2) return null;
+
+  const left = nums[0];
+  const right = nums[1];
+  const answer = Number.parseInt(keyNumMatch[1], 10);
+  if (left < 1 || left > 12 || right < 1 || right > 12) return null;
+
+  let operator: '+' | '-' | null = null;
+  if (left + right === answer) operator = '+';
+  else if (left - right === answer) operator = '-';
+  if (!operator) return null;
+
+  const visualItem = pickCountingItemFromText(`${cleanQ} ${item.visual_content}`, indexSeed);
+
+  if (operator === '+' && answer <= 9 && rng() > 0.6) {
+    return {
+      id: `pack-hitung-basket-${item.id}`,
+      station: 'hitung',
+      kind: 'basket_count',
+      targetCount: answer,
+      shelfCount: Math.min(10, answer + 2),
+      item: visualItem,
+      prompt: cleanQ,
+      ttsSpeakText: sanitizeForIndonesianTts(cleanQ),
+      sourceLabel: 'Dari Paket Soal Guru',
+    };
+  }
+
+  const optionSet = new Set<number>([answer]);
+  for (const d of shuffleWithRng([-2, -1, 1, 2, 3], rng)) {
+    const candidate = answer + d;
+    if (candidate >= 0 && candidate <= 24) optionSet.add(candidate);
+    if (optionSet.size >= 4) break;
+  }
+
+  return {
+    id: `pack-hitung-arith-${item.id}`,
+    station: 'hitung',
+    kind: 'visual_arithmetic',
+    operator,
+    leftCount: left,
+    rightCount: right,
+    answer,
+    options: Array.from(optionSet).sort((a, b) => a - b),
+    item: visualItem,
+    prompt: cleanQ,
+    ttsSpeakText: sanitizeForIndonesianTts(cleanQ),
+    sourceLabel: 'Dari Paket Soal Guru',
+  };
+}
+
 export function adaptPackItemsToCalistungChallenges(
   records: readonly QuestionItemRecord[],
   rng: () => number,
 ): {
-  bacaChallenges: Array<BacaSyllableChallenge | BacaChoiceChallenge>;
+  bacaChallenges: Array<BacaSyllableChallenge | BacaChoiceChallenge | BacaPairChallenge>;
+  hitungChallenges: Array<HitungBasketChallenge | HitungArithmeticChallenge>;
   hintChars: string[];
+  hintSourceMap: Record<string, string>;
 } {
-  const bacaChallenges: Array<BacaSyllableChallenge | BacaChoiceChallenge> = [];
+  const bacaChallenges: Array<
+    BacaSyllableChallenge | BacaChoiceChallenge | BacaPairChallenge
+  > = [];
+  const hitungChallenges: Array<HitungBasketChallenge | HitungArithmeticChallenge> = [];
   const hintChars: string[] = [];
+  const hintSourceMap: Record<string, string> = {};
+
+  const registerHintChar = (token: string | undefined, label: string) => {
+    const ch = token?.trim().replace(/[^A-Za-z0-9]/g, '').charAt(0);
+    if (ch) {
+      hintChars.push(ch);
+      hintSourceMap[ch.toUpperCase()] = `Dari Paket: "${label}"`;
+    }
+  };
 
   for (let i = 0; i < records.length; i++) {
     const item = recordToUniversalItem(records[i]);
+
+    // Check if PG item is also an interactive Hitung concrete math problem
+    const adaptedMath = tryAdaptArithmeticFromPackItem(records[i], rng, i);
+    if (adaptedMath) {
+      hitungChallenges.push(adaptedMath);
+    }
+
     if (item.tipe === 'sequence' && item.urutan.length >= 2) {
       const steps = item.urutan.slice(0, 4);
       const tiles: SyllableTile[] = shuffleWithRng(steps, rng).map(
@@ -243,8 +552,7 @@ export function adaptPackItemsToCalistungChallenges(
           };
         },
       );
-      const firstChar = steps[0]?.trim().charAt(0);
-      if (firstChar) hintChars.push(firstChar);
+      registerHintChar(steps[0], steps[0] ?? 'Urutan');
 
       bacaChallenges.push({
         id: `pack-seq-${item.id}`,
@@ -266,9 +574,66 @@ export function adaptPackItemsToCalistungChallenges(
         accentHex: '#1B4FD8',
         tintHex: '#EEF3FF',
       });
+    } else if (item.tipe === 'pair' && item.pasangan.length >= 2) {
+      const subset = item.pasangan.slice(0, 4);
+      registerHintChar(subset[0]?.kiri, subset[0]?.kiri ?? 'Pasangan');
+      const pairs = subset.map((pair, idx) => ({
+        id: `${item.id}-p-${idx}`,
+        left: pair.kiri,
+        right: pair.kanan,
+        colorHex: TILE_PALETTE[(idx + i) % TILE_PALETTE.length].colorHex,
+      }));
+      bacaChallenges.push({
+        id: `pack-pair-${item.id}`,
+        station: 'baca',
+        kind: 'pair_match',
+        prompt: item.pertanyaan || 'Pasangkan kartu kiri dan kanan dengan tepat!',
+        pairs,
+        rightOrderIds: shuffleWithRng(
+          pairs.map((p) => p.id),
+          rng,
+        ),
+        visualType: item.visual_type,
+        visualContent: item.visual_content,
+        enableTts: item.enable_tts ?? true,
+        ttsSpeakText: sanitizeForIndonesianTts(item.pertanyaan),
+        pembahasan: item.pembahasan,
+        sourceLabel: 'Dari Paket Soal Guru',
+      });
+    } else if (item.tipe === 'media_clue' && item.jawaban.trim()) {
+      registerHintChar(item.jawaban, item.jawaban);
+      const fallbackDistractors = shuffleWithRng(CALISTUNG_WORDS, rng)
+        .filter((w) => w.word.toLowerCase() !== item.jawaban.trim().toLowerCase())
+        .slice(0, 3)
+        .map(
+          (w) =>
+            w.word.charAt(0).toUpperCase() + w.word.slice(1).toLowerCase(),
+        );
+      const options = shuffleWithRng(
+        [item.jawaban.trim(), ...fallbackDistractors],
+        rng,
+      );
+      bacaChallenges.push({
+        id: `pack-clue-${item.id}`,
+        station: 'baca',
+        kind: 'choice_card',
+        prompt: item.pertanyaan || 'Amati petunjuk lalu tebak jawabannya!',
+        options,
+        correctAnswer: item.jawaban.trim(),
+        visualType: item.visual_type,
+        visualContent: item.visual_content,
+        audioType: item.audio_type,
+        audioContent: item.audio_content,
+        enableTts: item.enable_tts ?? true,
+        ttsSpeakText: sanitizeForIndonesianTts(
+          [item.pertanyaan, ...(item.petunjuk ?? []).slice(0, 1)].join('. '),
+        ),
+        pembahasan: item.pembahasan,
+        hints: item.petunjuk ?? [],
+        sourceLabel: 'Tebak Gambar Paket Guru',
+      });
     } else if (item.tipe === 'pilihan_ganda' && item.opsi.length >= 2) {
-      const firstChar = item.kunci.trim().charAt(0);
-      if (firstChar) hintChars.push(firstChar);
+      registerHintChar(item.kunci, item.kunci);
       bacaChallenges.push({
         id: `pack-pg-${item.id}`,
         station: 'baca',
@@ -283,6 +648,7 @@ export function adaptPackItemsToCalistungChallenges(
         enableTts: item.enable_tts ?? true,
         ttsSpeakText: sanitizeForIndonesianTts(item.pertanyaan),
         pembahasan: item.pembahasan,
+        sourceLabel: 'Dari Paket Soal Guru',
       });
     } else if (item.tipe === 'boolean') {
       const opts = [item.label_benar || 'Benar', item.label_salah || 'Salah'];
@@ -302,19 +668,69 @@ export function adaptPackItemsToCalistungChallenges(
         enableTts: item.enable_tts ?? true,
         ttsSpeakText: sanitizeForIndonesianTts(item.pertanyaan),
         pembahasan: item.pembahasan,
+        sourceLabel: 'Dari Paket Soal Guru',
       });
     }
   }
 
-  return {bacaChallenges, hintChars};
+  return {bacaChallenges, hitungChallenges, hintChars, hintSourceMap};
+}
+
+export function buildCompareScaleChallenge(
+  ageTier: CalistungAgeTier,
+  rng: () => number,
+  indexSeed: number,
+): HitungCompareChallenge {
+  const maxVal = ageTier === 'paud' ? 5 : 9;
+  const leftCount = 1 + Math.floor(rng() * maxVal);
+  let rightCount = 1 + Math.floor(rng() * maxVal);
+  if (rightCount === leftCount) {
+    rightCount = leftCount >= maxVal ? leftCount - 1 : leftCount + 1;
+  }
+  const goal: 'more' | 'less' =
+    ageTier === 'paud' ? 'more' : rng() > 0.45 ? 'more' : 'less';
+
+  const leftItem = COUNTING_ITEMS[indexSeed % COUNTING_ITEMS.length];
+  const rightItem = COUNTING_ITEMS[(indexSeed + 2) % COUNTING_ITEMS.length];
+
+  const prompt =
+    goal === 'more'
+      ? 'Ketuk keranjang yang jumlahnya LEBIH BANYAK!'
+      : 'Ketuk keranjang yang jumlahnya LEBIH SEDIKIT!';
+  const ttsSpeakText =
+    goal === 'more'
+      ? 'Lihat timbangan buah! Keranjang mana yang lebih banyak?'
+      : 'Lihat timbangan buah! Keranjang mana yang lebih sedikit?';
+
+  return {
+    id: `hitung-compare-${indexSeed}-${leftCount}-${rightCount}`,
+    station: 'hitung',
+    kind: 'compare_scale',
+    goal,
+    leftCount,
+    rightCount,
+    leftItem,
+    rightItem,
+    prompt,
+    ttsSpeakText,
+  };
 }
 
 export function buildHitungChallenge(
   ageTier: CalistungAgeTier,
   rng: () => number,
   indexSeed: number,
-  forceKind?: 'basket_count' | 'visual_arithmetic',
-): HitungBasketChallenge | HitungArithmeticChallenge {
+  forceKind?: 'basket_count' | 'visual_arithmetic' | 'compare_scale',
+): HitungBasketChallenge | HitungArithmeticChallenge | HitungCompareChallenge {
+  if (forceKind === 'compare_scale') {
+    return buildCompareScaleChallenge(ageTier, rng, indexSeed);
+  }
+
+  // Rotate cleanly across Basket Count, Visual Arithmetic, & Balance Scale Comparison
+  if (!forceKind && indexSeed % 3 === 2) {
+    return buildCompareScaleChallenge(ageTier, rng, indexSeed);
+  }
+
   const item = COUNTING_ITEMS[Math.floor(rng() * COUNTING_ITEMS.length)];
   const useBasket =
     forceKind === 'basket_count'
@@ -322,7 +738,7 @@ export function buildHitungChallenge(
       : forceKind === 'visual_arithmetic'
         ? false
         : ageTier === 'paud'
-          ? indexSeed % 4 !== 3
+          ? indexSeed % 3 === 0
           : indexSeed % 2 === 0;
 
   if (useBasket) {
@@ -330,7 +746,10 @@ export function buildHitungChallenge(
     const maxTarget = ageTier === 'paud' ? 5 : 9;
     const targetCount =
       minTarget + Math.floor(rng() * (maxTarget - minTarget + 1));
-    const shelfCount = Math.min(10, Math.max(targetCount + 2, ageTier === 'paud' ? 6 : 8));
+    const shelfCount = Math.min(
+      10,
+      Math.max(targetCount + 2, ageTier === 'paud' ? 6 : 8),
+    );
     return {
       id: `hitung-basket-${indexSeed}-${targetCount}`,
       station: 'hitung',
@@ -347,7 +766,7 @@ export function buildHitungChallenge(
   const isAddition = ageTier === 'paud' ? true : rng() > 0.35;
   let leftCount = 1 + Math.floor(rng() * (ageTier === 'paud' ? 3 : 6));
   let rightCount = 1 + Math.floor(rng() * (ageTier === 'paud' ? 2 : 5));
-  let operator: '+' | '-' = isAddition ? '+' : '-';
+  const operator: '+' | '-' = isAddition ? '+' : '-';
 
   if (operator === '-' && rightCount >= leftCount) {
     leftCount = Math.max(leftCount, rightCount + 1);
@@ -393,6 +812,8 @@ export function buildHitungChallenge(
 
 /**
  * Builds the deterministic session deck for the chosen station, tier, and optional teacher pack.
+ * Built-in Calistung curriculum remains the default, while teacher packs cleanly adapt across
+ * Baca, Tulis, and Hitung when selected!
  */
 export function buildCalistungSessionDeck(params: {
   config: CalistungConfig;
@@ -410,7 +831,12 @@ export function buildCalistungSessionDeck(params: {
   const adapted =
     config.contentSource === 'pack' && packItems.length > 0
       ? adaptPackItemsToCalistungChallenges(packItems, rng)
-      : {bacaChallenges: [], hintChars: []};
+      : {
+          bacaChallenges: [],
+          hitungChallenges: [],
+          hintChars: [],
+          hintSourceMap: {},
+        };
 
   const glyphPool = shuffleWithRng(
     getGlyphsForTier(
@@ -424,6 +850,7 @@ export function buildCalistungSessionDeck(params: {
   const deck: CalistungChallenge[] = [];
   let bacaIdx = 0;
   let packBacaIdx = 0;
+  let packHitungIdx = 0;
   let tulisIdx = 0;
   let hitungIdx = 0;
 
@@ -440,21 +867,40 @@ export function buildCalistungSessionDeck(params: {
         deck.push(adapted.bacaChallenges[packBacaIdx++]);
       } else {
         const w = shuffledWords[bacaIdx % shuffledWords.length];
-        deck.push(buildSyllableChallengeFromWord(w, wordPool, rng, i));
+        if (bacaIdx % 4 === 1) {
+          deck.push(buildBalloonChallengeFromWord(w, wordPool, rng, i));
+        } else if (bacaIdx % 4 === 3) {
+          deck.push(buildBuiltinPairChallenge(wordPool, rng, i));
+        } else {
+          deck.push(buildSyllableChallengeFromWord(w, wordPool, rng, i));
+        }
         bacaIdx++;
       }
     } else if (activeStation === 'tulis') {
       const glyph =
         glyphPool[tulisIdx % glyphPool.length] ?? CALISTUNG_GLYPHS[0];
-      deck.push({
-        id: `tulis-${glyph.id}-${i}`,
-        station: 'tulis',
-        kind: 'magic_trace',
-        glyph,
-      });
+      const sourceContext =
+        config.contentSource === 'pack'
+          ? adapted.hintSourceMap[glyph.char.toUpperCase()]
+          : undefined;
+      if (tulisIdx % 3 === 2 && glyph.strokes.length >= 1) {
+        deck.push(buildConnectDotsFromGlyph(glyph, sourceContext));
+      } else {
+        deck.push({
+          id: `tulis-${glyph.id}-${i}`,
+          station: 'tulis',
+          kind: 'magic_trace',
+          glyph,
+          sourceContextLabel: sourceContext,
+        });
+      }
       tulisIdx++;
     } else {
-      deck.push(buildHitungChallenge(config.ageTier, rng, hitungIdx));
+      if (packHitungIdx < adapted.hitungChallenges.length) {
+        deck.push(adapted.hitungChallenges[packHitungIdx++]);
+      } else {
+        deck.push(buildHitungChallenge(config.ageTier, rng, hitungIdx));
+      }
       hitungIdx++;
     }
   }
@@ -579,7 +1025,11 @@ export function evaluateTracingPointerPoint(
       });
     }
     return {
-      progress: {...state, drawnPaths: nextDrawn, offPathCount: state.offPathCount + 1},
+      progress: {
+        ...state,
+        drawnPaths: nextDrawn,
+        offPathCount: state.offPathCount + 1,
+      },
       event: 'off_path',
     };
   }
@@ -604,7 +1054,6 @@ export function evaluateTracingPointerPoint(
   }
 
   if (advanced) {
-    // Consider stroke finished once child reaches the final checkpoint (or last 92% for long curves)
     if (cursor >= checkpoints.length) {
       return completeActiveStroke(glyph, {
         ...state,
@@ -622,7 +1071,6 @@ export function evaluateTracingPointerPoint(
     };
   }
 
-  // Check if pointer is still near ANY part of the current stroke corridor (e.g. dwelling on current segment)
   let minCorridorDist = Infinity;
   for (const cp of checkpoints) {
     const d = Math.hypot(point.x - cp.x, point.y - cp.y);

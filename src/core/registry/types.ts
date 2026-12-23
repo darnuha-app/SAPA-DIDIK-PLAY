@@ -75,6 +75,8 @@ export interface GamePluginDefinition {
   iconSvgId?: string;
   displayOrder?: number;
   isSandbox?: boolean;
+  /** True when the game includes a complete built-in curriculum and can run even if the currently selected Hub pack targets another phase */
+  optionalPack?: boolean;
   component: React.ComponentType<GameStagePluginProps>;
 }
 

@@ -29,5 +29,6 @@ export const calistungWonderlandPlugin: GamePluginDefinition = {
   iconEmoji: '🌈',
   displayOrder: 7,
   isSandbox: false,
+  optionalPack: true,
   component: CalistungWonderlandGame,
 };

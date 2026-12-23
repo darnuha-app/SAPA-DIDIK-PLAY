@@ -33,6 +33,7 @@ import {
   buildCalistungSessionDeck,
   buildCalistungSessionScorePayload,
   computeCalistungStars,
+  filterCompatiblePacksForCalistung,
   pickNextStickerReward,
   type CalistungChallenge,
   type CalistungConfig,
@@ -140,17 +141,19 @@ export const CalistungWonderlandGame: React.FC<GameStagePluginProps> = ({
     };
   }, [phase]);
 
-  // Compatible Phase A packs count
-  const compatiblePackCount = useMemo(
-    () =>
-      availablePacks.filter(
-        (p) =>
-          p.phase === 'A' &&
-          p.supportedTypes.some(
-            (t) => t === 'pilihan_ganda' || t === 'boolean' || t === 'sequence',
-          ),
-      ).length,
+  // Compatible Bank Soal packs (Fase A prioritized + any compatible pack)
+  const compatiblePacks = useMemo(
+    () => filterCompatiblePacksForCalistung(availablePacks),
     [availablePacks],
+  );
+  const compatiblePackCount = compatiblePacks.length;
+  const resolvedSelectedPack = useMemo(
+    () =>
+      compatiblePacks.find((p) => p.id === activePack?.id) ??
+      compatiblePacks[0] ??
+      activePack ??
+      null,
+    [activePack, compatiblePacks],
   );
 
   const speakIndonesian = useCallback(
@@ -209,9 +212,9 @@ export const CalistungWonderlandGame: React.FC<GameStagePluginProps> = ({
       setConfig(nextConfig);
 
       let packItems: Awaited<ReturnType<typeof getQuestionItemsByPack>> = [];
-      if (nextConfig.contentSource === 'pack' && activePack) {
+      if (nextConfig.contentSource === 'pack' && resolvedSelectedPack) {
         try {
-          packItems = await getQuestionItemsByPack(activePack.id);
+          packItems = await getQuestionItemsByPack(resolvedSelectedPack.id);
         } catch {
           packItems = [];
         }
@@ -235,7 +238,7 @@ export const CalistungWonderlandGame: React.FC<GameStagePluginProps> = ({
       sessionStartMsRef.current = Date.now();
       setPhase('playing');
     },
-    [activePack, config],
+    [config, resolvedSelectedPack],
   );
 
   const finalizeSession = useCallback(
@@ -252,7 +255,7 @@ export const CalistungWonderlandGame: React.FC<GameStagePluginProps> = ({
         Math.round((Date.now() - sessionStartMsRef.current) / 1000),
       );
       const payload = buildCalistungSessionScorePayload({
-        activePack: config.contentSource === 'pack' ? activePack : null,
+        activePack: config.contentSource === 'pack' ? resolvedSelectedPack : null,
         config,
         totalItems,
         correctFirstTry: finalFirstTry,
@@ -269,7 +272,7 @@ export const CalistungWonderlandGame: React.FC<GameStagePluginProps> = ({
         setSavedLocally(false);
       }
     },
-    [activePack, config, onDataMutated],
+    [config, onDataMutated, resolvedSelectedPack],
   );
 
   const advanceAfterGiftOrChallenge = useCallback(
@@ -434,8 +437,8 @@ export const CalistungWonderlandGame: React.FC<GameStagePluginProps> = ({
           <GameResultPodium
             gameTitle="Taman Pintar Calistung!"
             packTitle={
-              config.contentSource === 'pack' && activePack
-                ? activePack.title
+              config.contentSource === 'pack' && resolvedSelectedPack
+                ? resolvedSelectedPack.title
                 : 'Kurikulum Calistung'
             }
             winner={winner}

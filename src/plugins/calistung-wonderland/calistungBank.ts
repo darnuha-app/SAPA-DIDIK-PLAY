@@ -6,6 +6,8 @@ export const CALISTUNG_SUPPORTED_TYPES = [
   'pilihan_ganda',
   'boolean',
   'sequence',
+  'pair',
+  'media_clue',
 ] as const;
 
 export const CALISTUNG_SUPPORTED_PLAY_MODES = ['solo', 'local_teams'] as const;

@@ -409,7 +409,9 @@ export const IFPGameHub: React.FC<IFPGameHubProps> = ({
             : plugin.supportedPhases;
         const packPhaseOk =
           !activePack || effectivePhases.includes(activePack.phase);
-        const compatible = Boolean(baseMatch?.compatible ?? true) && packPhaseOk;
+        const packMatches =
+          Boolean(baseMatch?.compatible ?? true) && packPhaseOk;
+        const compatible = plugin.optionalPack ? true : packMatches;
 
         const resolved = resolveGameCatalogItem({
           plugin,
@@ -435,11 +437,13 @@ export const IFPGameHub: React.FC<IFPGameHubProps> = ({
           resolved,
           compatible,
           reason:
-            !packPhaseOk && activePack
-              ? `Cocok untuk ${resolved.supportedPhases.map((p) => FRIENDLY_PHASE_SHORT[p]).join(', ')}.`
-              : hasTypeMismatch
-                ? `Cocok untuk tipe ${resolved.plugin.supportedQuestionTypes.map((t) => QUESTION_TYPE_LABELS[t] ?? t).join(', ')}.`
-                : (baseMatch?.reason ?? 'Siap dimainkan bersama siswa di kelas.'),
+            plugin.optionalPack && !packMatches && activePack
+              ? 'Memakai kurikulum bawaan (atau pilih paket Fase A di lobi).'
+              : !packPhaseOk && activePack
+                ? `Cocok untuk ${resolved.supportedPhases.map((p) => FRIENDLY_PHASE_SHORT[p]).join(', ')}.`
+                : hasTypeMismatch
+                  ? `Cocok untuk tipe ${resolved.plugin.supportedQuestionTypes.map((t) => QUESTION_TYPE_LABELS[t] ?? t).join(', ')}.`
+                  : (baseMatch?.reason ?? 'Siap dimainkan bersama siswa di kelas.'),
           passesFilter: phaseOk && typeMatched,
         };
       })
