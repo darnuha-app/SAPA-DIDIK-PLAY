@@ -164,7 +164,7 @@ export const MillionaireArena: React.FC<MillionaireArenaProps> = ({
       data-testid="mq-arena"
       data-phase={gameState.phase}
       data-reduced-motion={reducedMotion ? 'true' : 'false'}
-      className="relative flex min-h-0 flex-1 flex-col overflow-hidden rounded-3xl bg-gradient-to-b from-[#091224] via-[#0F1E3A] to-[#162C52] text-white"
+      className="relative flex min-h-0 flex-1 flex-col overflow-hidden rounded-3xl bg-gradient-to-b from-[#091224] via-[#0F1E3A] to-[#162C52] text-white phone-landscape:rounded-2xl!"
     >
       {/* Subtle Mountain Horizon Vector Backdrop (Zero Glare) */}
       <svg
@@ -179,7 +179,7 @@ export const MillionaireArena: React.FC<MillionaireArenaProps> = ({
       </svg>
 
       {/* Compact Top HUD Strip */}
-      <div className="relative z-10 flex shrink-0 flex-nowrap items-center justify-between gap-1 border-b border-[#23395D] bg-[#0B152A] px-1.5 py-1.5 sm:flex-wrap sm:gap-2 sm:px-4 sm:py-2.5 min-[1440px]:px-6! min-[1440px]:py-3!">
+      <div className="relative z-10 flex shrink-0 flex-nowrap items-center justify-between gap-1 border-b border-[#23395D] bg-[#0B152A] px-1.5 py-1.5 sm:flex-wrap sm:gap-2 sm:px-4 sm:py-2.5 min-[1440px]:px-6! min-[1440px]:py-3! phone-landscape:px-2.5! phone-landscape:py-1!">
         {/* Left: Current Pos + Elevation Readout */}
         <div className="flex min-w-0 items-center gap-1.5 sm:gap-3">
           <div
@@ -299,7 +299,7 @@ export const MillionaireArena: React.FC<MillionaireArenaProps> = ({
       {/* Mobile / Tablet Compact 3-Lifeline Bar (< lg) — zero overflow & zero truncation on 375px */}
       <div
         data-testid="mq-mobile-lifelines"
-        className="relative z-10 grid shrink-0 grid-cols-3 gap-1.5 border-b border-[#1E3356] bg-[#0D1930] px-2 py-1.5 sm:gap-2 sm:px-4 sm:py-2 lg:hidden"
+        className="relative z-10 grid shrink-0 grid-cols-3 gap-1.5 border-b border-[#1E3356] bg-[#0D1930] px-2 py-1.5 sm:gap-2 sm:px-4 sm:py-2 lg:hidden phone-landscape:px-2.5! phone-landscape:py-1!"
       >
         <button
           type="button"
@@ -307,7 +307,7 @@ export const MillionaireArena: React.FC<MillionaireArenaProps> = ({
           disabled={!fiftyFifty.available}
           title={fiftyFifty.reason ?? 'Kompas 50:50 — Hapus 2 opsi salah'}
           onClick={onUseFiftyFifty}
-          className={`sdp-pressable flex min-h-[36px] items-center justify-center gap-1 rounded-xl border-2 px-1.5 text-[11px] font-extrabold sm:min-h-[42px] sm:gap-1.5 sm:px-2 sm:text-xs ${
+          className={`sdp-pressable flex min-h-[36px] items-center justify-center gap-1 rounded-xl border-2 px-1.5 text-[11px] font-extrabold sm:min-h-[42px] sm:gap-1.5 sm:px-2 sm:text-xs phone-landscape:min-h-[30px]! phone-landscape:rounded-lg! phone-landscape:py-0.5! ${
             fiftyFifty.used
               ? 'cursor-not-allowed border-[#475569] bg-[#1E293B] text-[#94A3B8] line-through'
               : !fiftyFifty.available
@@ -329,7 +329,7 @@ export const MillionaireArena: React.FC<MillionaireArenaProps> = ({
           disabled={!askClass.available}
           title={askClass.reason ?? 'Tanya Kelas — Diskusi Regu'}
           onClick={onOpenAskClass}
-          className={`sdp-pressable flex min-h-[36px] items-center justify-center gap-1 rounded-xl border-2 px-1.5 text-[11px] font-extrabold sm:min-h-[42px] sm:gap-1.5 sm:px-2 sm:text-xs ${
+          className={`sdp-pressable flex min-h-[36px] items-center justify-center gap-1 rounded-xl border-2 px-1.5 text-[11px] font-extrabold sm:min-h-[42px] sm:gap-1.5 sm:px-2 sm:text-xs phone-landscape:min-h-[30px]! phone-landscape:rounded-lg! phone-landscape:py-0.5! ${
             askClass.used
               ? 'cursor-not-allowed border-[#475569] bg-[#1E293B] text-[#94A3B8] line-through'
               : !askClass.available
@@ -352,7 +352,7 @@ export const MillionaireArena: React.FC<MillionaireArenaProps> = ({
           disabled={!hintOrSwap.available}
           title={hintButtonSubtitle}
           onClick={onUseHintOrSwap}
-          className={`sdp-pressable flex min-h-[36px] items-center justify-center gap-1 rounded-xl border-2 px-1.5 text-[11px] font-extrabold sm:min-h-[42px] sm:px-2 sm:text-xs ${
+          className={`sdp-pressable flex min-h-[36px] items-center justify-center gap-1 rounded-xl border-2 px-1.5 text-[11px] font-extrabold sm:min-h-[42px] sm:px-2 sm:text-xs phone-landscape:min-h-[30px]! phone-landscape:rounded-lg! phone-landscape:py-0.5! ${
             hintOrSwap.used
               ? 'cursor-not-allowed border-[#475569] bg-[#1E293B] text-[#94A3B8] line-through'
               : !hintOrSwap.available
@@ -386,18 +386,18 @@ export const MillionaireArena: React.FC<MillionaireArenaProps> = ({
       </div>
 
       {/* Main Split Stage: ~72% Question & Options (Left/Center) + ~28% 3 Lifelines & Mountain Ladder (Right on lg+) */}
-      <div className="relative z-10 flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto p-2 sm:gap-3 sm:overflow-hidden sm:p-4 lg:flex-row lg:gap-4 min-[1440px]:gap-6! min-[1440px]:p-6!">
+      <div className="relative z-10 flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto p-2 sm:gap-3 sm:overflow-hidden sm:p-4 lg:flex-row lg:gap-4 min-[1440px]:gap-6! min-[1440px]:p-6! phone-landscape:gap-1.5! phone-landscape:overflow-y-auto! phone-landscape:p-2!">
         {/* LEFT / CENTER STAGE (~72% on lg+) */}
         <div
           className={`flex min-h-0 flex-1 flex-col lg:w-[72%] ${
             childTouchZone ? 'justify-between sm:justify-end' : 'justify-between'
-          } gap-2 sm:gap-3 min-[1440px]:gap-4!`}
+          } gap-2 sm:gap-3 min-[1440px]:gap-4! phone-landscape:flex-none! phone-landscape:justify-start! phone-landscape:gap-1.5!`}
         >
           {/* Solid High-Contrast Question Card */}
           <section
             aria-label="Kartu Pertanyaan"
             data-testid="mq-question-card"
-            className="flex min-h-[144px] flex-1 flex-col justify-between gap-2 overflow-y-auto rounded-2xl border-2 border-[#3B5B8C] bg-[#0F1B33] p-2.5 shadow-lg sm:min-h-0 sm:gap-3 sm:p-5 min-[1440px]:rounded-3xl! min-[1440px]:p-7!"
+            className="flex min-h-[144px] flex-1 flex-col justify-between gap-2 overflow-y-auto rounded-2xl border-2 border-[#3B5B8C] bg-[#0F1B33] p-2.5 shadow-lg sm:min-h-0 sm:gap-3 sm:p-5 min-[1440px]:rounded-3xl! min-[1440px]:p-7! phone-landscape:min-h-0! phone-landscape:flex-none! phone-landscape:gap-1.5! phone-landscape:overflow-visible! phone-landscape:p-2.5!"
           >
             {/* Question Kicker + Audio Speaker Control */}
             <div className="flex shrink-0 flex-wrap items-center justify-between gap-1.5 border-b border-[#1E3356] pb-1.5 sm:gap-2 sm:pb-2">
@@ -529,7 +529,7 @@ export const MillionaireArena: React.FC<MillionaireArenaProps> = ({
           {/* Answer Options Grid: Compact 2x2 on HP (<640px) & spacious 2x2 on Tablet/Laptop/IFP */}
           <div
             data-testid="mq-options-grid"
-            className={`grid shrink-0 grid-cols-2 gap-1.5 sm:gap-3 min-[1440px]:gap-4! ${
+            className={`grid shrink-0 grid-cols-2 gap-1.5 sm:gap-3 min-[1440px]:gap-4! phone-landscape:gap-1.5! ${
               isTwoOption ? 'grid-cols-2' : 'grid-cols-2'
             }`}
           >
@@ -597,7 +597,7 @@ export const MillionaireArena: React.FC<MillionaireArenaProps> = ({
                   data-state={stateTag}
                   disabled={isEliminated || isLockedInteraction}
                   onClick={() => onSelectOption(idx)}
-                  className={`${reducedMotion ? '' : 'sdp-pressable'} flex min-h-[52px] w-full items-center justify-between gap-1.5 rounded-xl border-2 px-2 py-2 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FBBF24] sm:min-h-[64px] sm:gap-3 sm:rounded-2xl sm:px-4 sm:py-2.5 min-[1440px]:min-h-[84px]! min-[1440px]:px-5! ${cardClass}`}
+                  className={`${reducedMotion ? '' : 'sdp-pressable'} flex min-h-[52px] w-full items-center justify-between gap-1.5 rounded-xl border-2 px-2 py-2 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FBBF24] sm:min-h-[64px] sm:gap-3 sm:rounded-2xl sm:px-4 sm:py-2.5 min-[1440px]:min-h-[84px]! min-[1440px]:px-5! phone-landscape:min-h-[42px]! phone-landscape:gap-2! phone-landscape:rounded-xl! phone-landscape:px-2.5! phone-landscape:py-1.5! ${cardClass}`}
                 >
                   <div className="flex min-w-0 flex-1 items-center gap-2 sm:gap-3">
                     <span

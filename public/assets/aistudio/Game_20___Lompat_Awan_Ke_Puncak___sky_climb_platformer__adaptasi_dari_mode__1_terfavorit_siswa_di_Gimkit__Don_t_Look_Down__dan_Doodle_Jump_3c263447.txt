@@ -1,0 +1,270 @@
+==============================================================================
+SPESIFIKASI PRODUK & DESAIN GAME
+GAME 20 (PLATINUM MEWAH): LOMPAT AWAN KE PUNCAK! (SKY CLIMB PLATFORMER)
+Versi 1.1 (FINAL — 2.5D-3D Floating Islands, Landscape-Native & Game-First)
+SapaDidik Play | Target: Spek Menengah-Atas (SD Fase A - C s.d. SMA Fase F)
+Referensi Pengalaman: Gimkit "Don't Look Down" x Ori x Monument Valley Sky
+==============================================================================
+
+1. RINGKASAN EKSEKUTIF
+Lompat Awan Ke Puncak! (game_id: "sky_climb_platformer") adalah game
+*2.5D–3D Vertical Climbing Platformer* mewah berstandar studio besar:
+siswa mendaki **5 Puncak Pulau Langit (`0m -> 1.250m Singgasana Angkasa`)**
+berpijak pada pulau batu melayang ber-air terjun 3D, terowongan angin
+*Updraft*, dan jembatan pelangi—menggunakan **Stamina Sayap** yang diisi
+ulang lewat soal (`Cyclic Mastery Deck`) serta bersaing di **Balap Panjat
+Online 6-Digit**!
+
+Pembaruan Kunci Versi 1.1 (Upgrade Menuju Platinum Mewah):
+- **Dunia Langit 2.5D–3D Memanjakan Mata (`<canvas>` 60fps High-Spec):**
+  * **Pulau Melayang & Awan 3D Berkedalaman Z (`extruded islands`):**
+    Pijakan bukan garis oval 2D! Pulau memiliki permukaan atas (rumput/
+    marmer/kristal), **sisi tebing batu berbayang ke bawah (elevasi Z)**,
+    akar menggantung, serta **air terjun berkilau** yang jatuh ke lautan
+    awan pada setiap Pulau Checkpoint!
+  * **5 Bioma Langit Mewah + *Volumetric God-Rays*:**
+    1) *0–250m (Lembah Awan Pagi):* Sinar matahari miring (*god-rays*) &
+       balon udara 3D *parallax*.
+    2) *250–500m (Kepulauan Pelangi Senja):* Lengkungan pelangi bercahaya
+       & pulau batu merah keemasan.
+    3) *500–750m (Istana Awan Kristal):* Pilar kuil kuno melayang & kristal
+       Oktahedron berputar di latar.
+    4) *750–1.000m (Badai Aurora Stratosfer):* Pita **Aurora 3D Berlapis**
+       bergelombang di langit indigo-zamrud!
+    5) *1.000–1.250m (Singgasana Angkasa Nusantara):* Bintang berkelip,
+       planet bercincin, & **Gerbang Piala Emas Puncak**!
+  * **Proyeksi Bayangan Pendaratan (*Landing Shadow Guide*):** Bayangan
+    cahaya lembut selalu memproyeksikan posisi X karakter langsung ke
+    pulau terdekat di bawahnya (membesar & menajam saat mendekat) sehingga
+    mendarat presisi 100% tanpa salah tebak!
+- **Ekonomi *Stamina Sayap* Bebas Potong Tengah Udara (`Game-First`):**
+  * Menggantikan timer `15 dtk` yang memutus lompatan secara mendadak!
+    Karakter mendaki bebas memakai **⚡ Meteran Stamina Sayap (`0–100%`)**;
+    saat mendarat di Pulau Checkpoint (atau Stamina habis), karakter masuk
+    **Fase Isi Stamina & Evolusi Sayap** lewat 1–2 soal (`Cyclic Mastery
+    Deck`), mendapatkan **100% Stamina + Sayap Garuda Pelangi (`Jetpack`)**!
+- **Desain Khusus HP Mode Landscape (`16:9`, `360–390 px` tinggi) + Portrait
+  + IFP `86"`:**
+  * Di HP Landscape: **Kanvas Full-Bleed**, HUD melayang `32 px`, **Kamera
+    Look-Ahead (`65%` ke atas, zoom `0.85x`)**, tombol sudut jempol kiri-
+    kanan, serta **Modal Soal 2-Kolom Horizontal** bebas terpotong!
+
+2. PANDUAN PAKET SOAL IDEAL & PRINSIP NON-NEGOSIASI
+- **Filosofi *Game-First*:** Seluruh 5 Puncak Langit (`1.250m`) berjalan
+  penuh tanpa dipotong ukuran paket soal! Soal ditarik lewat **Cyclic
+  Mastery Deck** (putaran 1 acak semua soal unik; putaran 2+ memprioritaskan
+  soal salah, sementara `stars` murni dihitung dari tampilan pertama tiap
+  soal unik!). *(Tersedia juga Mode Mendaki Kilat 2 Puncak `500m` di Lobby).*
+- **Panduan Paket Soal Ideal untuk Guru/Creator (Tampil di Lobby):**
+  * *Mode Mendaki Kilat (2 Puncak, ~5-7 menit):* Ideal **6–10 soal**.
+  * *Mode Ekspedisi Puncak Penuh (5 Puncak `1.250m`, ~10-14 menit):* Ideal
+    **12–22 soal** (`pilihan_ganda`, `boolean`, `group`, `pair`, `sequence`).
+    *(Paket kecil >= 2 soal tetap jalan 100% via Cyclic Mastery Deck!)*
+- **Prinsip Non-Negosiasi:**
+  1. **Zero Jatuh ke Dasar & Zero Minus:** Setiap Puncak yang sudah terbuka
+     mengaktifkan **Lantai Awan Pelangi Pengaman** permanen—terpeleset hanya
+     memantul lembut kembali tanpa pernah turun ke bawah zona saat ini!
+  2. **Coyote Time (`110 ms`) + Jump Buffer (`120 ms`) + Ledge Assist:**
+     Memastikan lompatan manual terasa sehalus game konsol.
+  3. **Kontrol Ganda:** Mode **Auto-Bounce 1-Tangan (Default PAUD/Fase A)**
+     & Mode **Platformer Manual (Lompat Sendiri, Default Fase B-F)**.
+
+3. PENGATURAN PRA-MAIN (LOBBY PENDAKI CEPAT)
+- Mode Bermain        :
+  * **Ekspedisi 5 Puncak Penuh (`solo` — Default):** `0m -> 1.250m`!
+  * **Mendaki Kilat 2 Puncak (`solo` Singkat):** `0m -> 500m`.
+  * **Balap Panjat Bot AI (`vs_bot`):** Lawan bayangan Bot AI (`../../sdk`)
+    mendaki di dunia langit yang sama!
+  * **Estafet Pendaki Kelas (`local_teams` — 2-4 Regu):** Regu bergantian
+    mendaki tiap Puncak di papan IFP!
+  * **Balap Puncak Online (`online_match` — aktif bila `isOnline`):** Room
+    Privat 6-Digit, Gabung Room, atau Quick Match!
+- Gaya Kontrol        : **Auto-Bounce Mudah (1-Tangan, Default Fase A)** |
+                        **Platformer Manual (`Lompat` + `Double Jump`)**.
+- Pilih Maskot        : **👨‍🚀 Astronot Cilik** | **🦊 Rubah Terbang** |
+                        **🦅 Pendekar Garuda**.
+- Kualitas Grafis     : **Ultra 2.5D/3D (God-Rays, Air Terjun & Aurora,
+                        Default)** | **Standar Hemat Daya**.
+- Audio & SFX         : Pantulan Awan *Boing*, Angin *Updraft*, Sayap Roket,
+                        Dering Bintang, & TTS Soal (Aktif / Senyap).
+- Kurangi Animasi     : Aktif / Nonaktif (tersinkron `gameMotion` SDK).
+
+4. ARENA UI/UX MEMANJAKAN MATA & TATA LETAK (LANDSCAPE + PORTRAIT + IFP)
+A. Ragam Pijakan 2.5D–3D & Evolusi Relik Sayap:
+   * **5 Jenis Pijakan Mewah:**
+     1) **🏝️ Pulau Langit 3D:** Sisi batu ber-extrude + bunga/rumput bergerak.
+     2) **☁️ Awan Kapas *Cloud-Dip*:** Melengkung membal saat dipijak + kabut!
+     3) **🌀 Pegas Jamur/Emas:** Melontarkan `2.2x` tinggi dengan cincin kejut!
+     4) **🌪️ Geyser Angin (*Updraft Pillar*):** Pusaran angin vertikal 3D
+        berputar yang mengangkat karakter naik mulus seperti lift langit!
+     5) **🌈 Jembatan Pelangi Gerak:** Mengalirkan partikel warna sambil
+        bergeser pelan kiri-kanan (dijamin terjangkau!).
+   * **5 Relik Puncak & Evolusi Visual Karakter:** Tiap tiba di Pos Puncak
+     (`250m`, `500m`, `750m`, `1.000m`, `1.250m`), karakter mendapat Relik
+     yang **mengubah tampilan sayap/jubahnya semakin megah bercahaya**!
+
+B. Tata Letak 3 Orientasi Utama (`100dvh` & `childTouchZone`):
+   * **1) HP Landscape (`640×360` s.d. `844×390 px` — Prioritas Modern!):**
+     - **Kanvas Full-Bleed (`100vw × 100dvh`):** Tanpa dock tebal di bawah
+       agar pandangan langit vertikal maksimal!
+     - **Kamera Look-Ahead (`65%` Atas / `35%` Bawah, Zoom `0.85x`):**
+       Menjamin `3–4` tingkat pulau di atas selalu terlihat jelas!
+     - **HUD Melayang Tipis (`32 px`):** Ketinggian (`🏔️ 620m`), Bar Stamina
+       Sayap (`⚡ 78%`), Skor, Jeda, Speaker + **Penggaris Ketinggian Tipis
+       (`18 px`)** di tepi kanan! (Tanpa tombol Keluar duplikat; `IFPTeachingStage`).
+     - **Sudut Jempol Kiri-Kanan (Semi-Transparan):** Kiri Bawah = **`[◀️]`
+       `[▶️]`**; Kanan Bawah = **`[🚀 Roket]`** + **`[⬆️ LOMPAT!]`** (atau
+       hanya `[🚀 Roket]` + tombol besar `[▶️]` di kanan bila Auto-Bounce!).
+     - **Modal Soal 2-Kolom Ramping (`max-h-[86dvh]`):** Kiri (`46%`) =
+       Stimulus + Gambar + TTS; Kanan (`54%`) = Opsi rapi 0 terpotong!
+   * **2) HP Portrait (`360x640` s.d. `390x844 px`):**
+     - Header (`48 px`) -> Kanvas Langit (`flex: 1`) -> Zona Kontrol Bawah
+       (`72-84 px`, `childTouchZone` aman) dengan `pointerId` terpisah!
+   * **3) Tablet, Laptop (`1024-1440 px`), & IFP (`>= 1440 px`):**
+     - Bidang langit luas berpanorama 3D; di IFP tombol kontrol berada di
+       Zona Bawah `childTouchZone` (`min-h-[80px]`).
+     - **Keyboard Laptop:** `A/D` atau `Panah Kiri/Kanan`, `Space`/`W`/`Panah
+       Atas` (Lompat/Double Jump), `Shift`/`E` (Sayap Roket), `1-4` (Soal),
+       `P` (Jeda).
+
+5. ATURAN SELANG-SELING (`MENDAKI STAMINA -> CHECKPOINT SOAL`), ONLINE, & SKOR
+A. Siklus Pendakian Alami (`0` Pemutusan Mendadak di Udara!):
+   1) **Fase Mendaki 60fps (Berbekal `100%` Stamina Sayap):**
+      - Tiap lompatan memakai sedikit stamina (`~5%`). Selama mendaki,
+        pemain bisa mengambil **Kristal Angin Kecil (`+15% Stamina`)** &
+        **Bintang Emas (`⭐ +25`)** di udara!
+      - Ketika stamina mencapai `<= 15%` (atau saat karakter menginjak
+        **Pulau Checkpoint Puncak**): muncul pemberitahuan ramah, dan begitu
+        karakter mendarat di pijakan aman terdekat -> langsung masuk **Fase
+        Isi Stamina & Sayap**! *(Karakter tidak pernah diputus di tengah
+        lompatan menuju pegas!).*
+   2) **Fase Isi Stamina — Jawab 1–2 Soal (`Cyclic Mastery Deck`):**
+      - Mendukung `pilihan_ganda`, `boolean`, `group`, `pair`, & `sequence`!
+      - **Benar Percobaan 1:** Stamina pulih **`100%`** + dapat **`1x Sayap
+        Roket Garuda` (`🚀 Jetpack`, meluncur melewati 4-5 pulau penuh
+        cincin pelangi selama `2.4 dtk`)** + Bonus Combo!
+      - **Salah:** `0` minus, tampil `pembahasan` singkat -> tetap pulih
+        **`85%` Stamina** agar pendakian terus berlanjut gembira!
+
+B. Protokol Khusus `online_match` (Balap Puncak Online 6-Digit Bebas Desync):
+   - Cek `isOnline`; dukung `createPrivateRoom`, `joinPrivateRoom`
+     (`isValidRoomCode`), `startQuickMatch` (badge jujur **`🤖 Bot AI`**
+     bila fallback!), `CHILD_SAFE_REACTIONS` (`sendReaction`, muncul sebagai
+     balon udara kecil di penggaris ketinggian & kanvas, cooldown `1.5 dtk`),
+     timeout `18 dtk`, `finishMatch()`, `resolveOnlineMatchWinner()`, dan
+     **WAJIB `session.leave()`** saat unmount!
+   - **Sinkronisasi Per-Etape Puncak (Bebas Desync):**
+     * Tata letak pulau tiap Puncak dihasilkan identik via **Seeded PRNG
+       (`roomCode + summitIndex`)**.
+     * Di tiap Puncak, kedua pemain mendaki sampai menyentuh gerbang Puncak
+       atau stamina habis -> menjawab **1 Soal Adu Cepat (`submitAnswer`)**
+       -> hasil resmi balap ketinggian & pemenang di `resolveOnlineMatchWinner()`
+       ditentukan dari akumulasi **(Skor Jawaban + Kecepatan Jawab + Bintang
+       Terkumpul + Puncak Tercapai)** yang disinkronkan saat `advanceRound()`.
+
+C. Mode `vs_bot` & `local_teams`:
+   - **`vs_bot`:** Memakai `BOT_PROFILES`, `generateBotDecision()`/
+     `generateGenericBotDecision()`, & `scheduleBotDecision()` (`cancel()`
+     wajib saat jeda/unmount!). Bayangan maskot Bot melompat paralel di
+     dunia langit tanpa memutus pendakian siswa!
+   - **`local_teams` (2-4 Regu di IFP):** Regu bergantian mendaki 1 Puncak
+     per giliran (memakai warna selendang/sayap regunya!) di papan IFP.
+
+D. Formula Skor & Ambang Bintang (`GameResultPodium`):
+   - **Skor Total (`score`):** `(Poin Soal Unik) + (Meter Ketinggian × 2) +
+     (Bintang Langit × 25) + (Relik Puncak × 150) + (Bonus Tiba di 1.250m
+     +600)`.
+   - **Ambang Bintang (`stars`):** `75%` bobot `unique_first_try_accuracy`
+     + `25%` bobot pencapaian puncak (`>= 78%` = 3★, `50-77%` = 2★, `< 50%`
+     = 1★ + **Pameran 5 Relik Puncak & Sayap Garuda Juara**!).
+
+6. INTEGRASI `src/sdk` & ARSITEKTUR PLUGIN ISOLASI
+- Folder Plugin    : `src/plugins/sky-climb-platformer/` (Zero-Destruction:
+                     dilarang mengedit `src/core/*`, `src/shell/*`, `src/App.tsx`).
+- File Wajib       : `index.ts`, `skyBiomes.ts` (5 Bioma 2.5D-3D, 5 Relik
+                     & evolusi sayap), `engine.ts` (*Coyote Time* `110ms`,
+                     *Jump Buffer* `120ms`, *Ledge Assist*, **Reachability
+                     Invariant**, ekonomi Stamina Sayap anti-potong-udara,
+                     *Cyclic Mastery Deck*, *Seeded PRNG*, skor anti-inflasi),
+                     `engine.test.ts` (`node:test` — uji 100 seed invarian
+                     jangkauan, stamina land-safe, & *Cyclic Deck*!),
+                     `skyCanvasRenderer.ts` (pulau 3D ber-air terjun,
+                     *god-rays*, Aurora 3D, *Landing Shadow Guide*, & *Look-
+                     Ahead Camera*), & UI Landscape 2-Kolom + Portrait + IFP.
+- 1 Pintu Impor    : Seluruh kontrak & komponen WAJIB diimpor dari `../../sdk`.
+- Kontrak Plugin   :
+  * `id`: `'sky_climb_platformer'`, `name`: `'Lompat Awan Ke Puncak!'`,
+    `category`: `'kuis'`
+  * `supportedPhases`: `['A', 'B', 'C', 'D', 'E', 'F']`
+  * `supportedQuestionTypes`: `['pilihan_ganda', 'boolean', 'group', 'pair', 'sequence']`
+  * `supportedPlayModes`: `['solo', 'vs_bot', 'local_teams', 'online_match']`
+  * `defaultPlayMode`: `'solo'`
+- Props Host Wajib : Hormati `isOnline`, `childTouchZone`, `availablePacks`,
+                     `onSelectPack`, `onCreateNewPack`, `onExitToHub`,
+                     `onDataMutated`, `companionSpeakerActive`,
+                     `onCompanionAudioDispatch`.
+- Payload `saveSessionScore`:
+  * `game_id`, `package_id`, `grade`, `phase`, `subject`, `device_class`,
+    `game_mode`, `control_style`, `mascot_id`, `graphics_quality`,
+    `screen_orientation` ("landscape"|"portrait"), `total_items`,
+    `questions_cycled`, `score`, `stars`, `correct_first_try`,
+    `wrong_attempts`, `best_streak`, `max_altitude_m`, `relics_unlocked`,
+    `stars_collected`, `duration`.
+
+7. KASUS TEPI (EDGE CASES)
+- Paket kosong (`0` soal valid): Pesan ramah & arahkan pilih paket lain.
+- Paket mini (`2–5` soal): *Cyclic Mastery Deck* mengulang soal salah;
+  `stars` murni dari penampilan pertama tiap soal unik.
+- Stamina habis saat karakter sedang melayang di tengah udara: Sistem
+  menunggu karakter menyentuh pijakan (atau memantul di Lantai Awan
+  Pengaman) terlebih dahulu sebelum memunculkan Fase Soal—0 pemutusan kaku!
+- Siswa kesulitan membidik posisi X saat jatuh di HP Landscape / IFP:
+  *Landing Shadow Guide* memproyeksikan titik jatuh persis ke pijakan di
+  bawahnya.
+- `generateClimbPlatforms()` jarak antar-pulau: Invarian matematis teruji
+  100 seed memastikan tidak pernah muncul celah mustahil dilompati.
+- `isOnline === false` / fallback Bot / Unmount Online: Nonaktif ramah
+  saat offline; badge **`🤖 Bot AI`** jujur; `session.leave()` wajib;
+  resolusi puncak sinkron `submitAnswer`.
+- Multi-touch Manual Mode + `pointercancel` / FPS `< 42fps` / Rotasi
+  Landscape <-> Portrait / `Kurangi Animasi`: Pelacakan `pointerId` aman,
+  auto-fallback ke `Standar Hemat Daya`, *Look-Ahead Camera* menyesuaikan
+  aspek layar tanpa reset progres, `gameMotion` menonaktifkan *god-rays*
+  bergerak, air terjun cepat, & konfeti.
+- Fullscreen ditolak browser HP/iOS: Tetap mulus di dalam `100dvh`.
+
+8. KRITERIA PENERIMAAN (ACCEPTANCE CRITERIA)
+[ ] Terdaftar sah di `src/plugins/sky-climb-platformer/` (5 tipe soal, Fase
+    A-F, 4 playModes termasuk `'online_match'`), lolos Plugin Contract Guard
+    Test & unit test `engine.test.ts` (uji *Reachability Invariant* 100
+    seed, *Coyote Time*, *Stamina Land-Safe*, *Cyclic Mastery Deck*, &
+    *Seeded PRNG*!).
+[ ] Kanvas 60fps menampilkan Pulau Langit 3D ber-air terjun, 5 Bioma
+    hingga Aurora 3D & Singgasana Angkasa, *Volumetric God-Rays*, **Landing
+    Shadow Guide**, Geyser Angin, serta evolusi 5 Relik Sayap Garuda.
+[ ] Ergonomi **HP Mode Landscape (`640×360` & `844×390 px`)** sempurna:
+    kanvas penuh, *Look-Ahead Camera `65%`*, HUD `32 px`, sudut jempol
+    bersih, & **Modal Soal 2-Kolom** 0 overflow—sekaligus mulus di Portrait
+    & IFP `86"`.
+[ ] Sistem **Stamina Sayap** (bebas pemutusan mendadak di udara) + Lantai
+    Awan Pengaman + *Game-First* 5 Puncak berjalan utuh tanpa dipotong
+    ukuran paket soal.
+[ ] Mode `solo`, `vs_bot`, `local_teams`, & `online_match` (`session.leave()`
+    & `CHILD_SAFE_REACTIONS` aman) tuntas hingga `GameResultPodium`.
+[ ] Audit **6 Breakpoint** (Landscape HP `844x390` + `640x360`, Portrait
+    `360x640`, `768x1024`, `1280x720`, `1920x1080`) menunjukkan 0 overflow
+    & 0 error.
+
+9. PEMBAGIAN TAHAP EKSEKUSI
+- Tahap 23A-V1.1 (MVP 2.5D/3D Sky & Stamina Core): `skyBiomes.ts`,
+  `engine.ts` + `engine.test.ts` (Reachability 100 seed, Coyote/Buffer,
+  Stamina Land-Safe, *Cyclic Deck*), `skyCanvasRenderer.ts` (Pulau 3D
+  air terjun, *god-rays*, *Landing Shadow Guide*, *Look-Ahead Camera*),
+  Plugin `sky_climb_platformer`, Lobby + Kilat 2 Puncak + Modal Soal
+  2-Kolom Landscape + Podium + `session_scores`.
+- Tahap 23B-V1.1 (5 Puncak Penuh, Online Match, & Polish): Bioma 3-5
+  (Istana Kristal, Aurora 3D, Singgasana Angkasa) + 5 Relik Sayap,
+  Geyser Angin, `online_match` (Room 6-Digit + Bot jujur + `CHILD_SAFE_REACTIONS`
+  + `session.leave()`), `vs_bot` & `local_teams`, Keyboard, auto-FPS
+  fallback, Kurangi Animasi, & Audit 6 Breakpoint.
+==============================================================================

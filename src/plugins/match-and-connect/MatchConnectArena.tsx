@@ -484,10 +484,10 @@ export const MatchConnectArena: React.FC<MatchConnectArenaProps> = ({
   return (
     <div
       data-testid="match-active-stage"
-      className="relative flex min-h-0 flex-1 flex-col gap-2 overflow-hidden rounded-3xl border-2 border-[#1E3A5F] bg-[#0B1E36] p-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))] text-white shadow-sm sm:gap-3 sm:p-4 min-[1440px]:p-6!"
+      className="relative flex min-h-0 flex-1 flex-col gap-2 overflow-hidden rounded-3xl border-2 border-[#1E3A5F] bg-[#0B1E36] p-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))] text-white shadow-sm sm:gap-3 sm:p-4 min-[1440px]:p-6! phone-landscape:gap-1.5! phone-landscape:rounded-2xl! phone-landscape:p-2!"
     >
       {/* TOP COMPACT ARENA HUD (Responsive across HP 390px -> Tablet 768px -> Laptop 1280px -> IFP 1920px) */}
-      <div className="flex shrink-0 flex-wrap items-center justify-between gap-1.5 rounded-2xl border border-[#234876] bg-[#102B4E] px-2 py-2 sm:gap-2 sm:px-4">
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-1.5 rounded-2xl border border-[#234876] bg-[#102B4E] px-2 py-2 sm:gap-2 sm:px-4 phone-landscape:rounded-xl! phone-landscape:px-2.5! phone-landscape:py-1!">
         {/* Left: Pause & End Early */}
         <div className="flex items-center gap-1.5 sm:gap-2">
           <button
@@ -496,7 +496,7 @@ export const MatchConnectArena: React.FC<MatchConnectArenaProps> = ({
             aria-pressed={isPaused}
             title="Jeda Permainan (Esc)"
             onClick={onTogglePause}
-            className="sdp-pressable inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-[#3B6699] bg-[#163861] px-2.5 text-xs font-extrabold text-white hover:bg-[#1E487A] sm:min-h-[48px] sm:px-3.5 sm:text-sm"
+            className="sdp-pressable inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-[#3B6699] bg-[#163861] px-2.5 text-xs font-extrabold text-white hover:bg-[#1E487A] sm:min-h-[48px] sm:px-3.5 sm:text-sm phone-landscape:min-h-[34px]! phone-landscape:rounded-lg! phone-landscape:px-2.5! phone-landscape:text-xs!"
           >
             {isPaused ? (
               <Play className="h-4 w-4 shrink-0 fill-current" aria-hidden="true" />
@@ -512,7 +512,7 @@ export const MatchConnectArena: React.FC<MatchConnectArenaProps> = ({
             title="Akhiri Sesi"
             aria-label="Akhiri Sesi"
             onClick={onRequestFinishEarly}
-            className="sdp-pressable inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-[#3B6699] bg-[#102B4E] px-2.5 text-xs font-bold text-[#CBD5E1] hover:bg-[#163861] hover:text-white sm:min-h-[48px] sm:px-3.5 sm:text-sm"
+            className="sdp-pressable inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-[#3B6699] bg-[#102B4E] px-2.5 text-xs font-bold text-[#CBD5E1] hover:bg-[#163861] hover:text-white sm:min-h-[48px] sm:px-3.5 sm:text-sm phone-landscape:min-h-[34px]! phone-landscape:rounded-lg! phone-landscape:px-2.5! phone-landscape:text-xs!"
           >
             <Flag className="h-4 w-4 shrink-0" aria-hidden="true" />
             <span className="hidden sm:inline">Akhiri</span>
@@ -789,7 +789,7 @@ export const MatchConnectArena: React.FC<MatchConnectArenaProps> = ({
       <div
         ref={boardRef}
         data-testid="match-board"
-        className={`relative flex min-h-0 flex-1 flex-col justify-center ${
+        className={`relative flex min-h-0 flex-1 flex-col justify-center phone-landscape:justify-start! phone-landscape:overflow-y-auto! phone-landscape:pt-0! ${
           childTouchZone && !isRoundTimeout
             ? 'sm:pt-[4vh] min-[1440px]:pt-[6vh]!'
             : ''
@@ -1060,7 +1060,7 @@ export const MatchConnectArena: React.FC<MatchConnectArenaProps> = ({
           {/* LEFT COLUMN */}
           <div
             data-testid="match-column-left"
-            className="flex flex-col justify-center gap-2.5 sm:gap-3.5 min-[1440px]:gap-5!"
+            className="flex flex-col justify-center gap-2.5 sm:gap-3.5 min-[1440px]:gap-5! phone-landscape:gap-1.5!"
           >
             {currentRound.leftCards.map((card) => {
               const isMatched = gameState.matchedPairIds.includes(card.pairId);
@@ -1104,7 +1104,7 @@ export const MatchConnectArena: React.FC<MatchConnectArenaProps> = ({
                   onKeyDown={(e) =>
                     handleCardKeyDown(e, 'left', card.slotIndex)
                   }
-                  className={`group relative flex min-h-[58px] w-full items-center justify-between gap-1.5 rounded-2xl border-2 px-2.5 py-2 text-left select-none focus-visible:ring-4 focus-visible:ring-[#FDE047] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white sm:min-h-[76px] sm:gap-3 sm:px-4 sm:py-3 min-[1440px]:min-h-[106px]! min-[1440px]:px-6! min-[1440px]:py-4! ${
+                  className={`group relative flex min-h-[58px] w-full items-center justify-between gap-1.5 rounded-2xl border-2 px-2.5 py-2 text-left select-none focus-visible:ring-4 focus-visible:ring-[#FDE047] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white sm:min-h-[76px] sm:gap-3 sm:px-4 sm:py-3 min-[1440px]:min-h-[106px]! min-[1440px]:px-6! min-[1440px]:py-4! phone-landscape:min-h-[44px]! phone-landscape:gap-2! phone-landscape:rounded-xl! phone-landscape:px-2.5! phone-landscape:py-1.5! ${
                     reducedMotion ? '' : 'transition-all'
                   } ${
                     isMatched
@@ -1186,7 +1186,7 @@ export const MatchConnectArena: React.FC<MatchConnectArenaProps> = ({
           {/* RIGHT COLUMN */}
           <div
             data-testid="match-column-right"
-            className="flex flex-col justify-center gap-2.5 sm:gap-3.5 min-[1440px]:gap-5!"
+            className="flex flex-col justify-center gap-2.5 sm:gap-3.5 min-[1440px]:gap-5! phone-landscape:gap-1.5!"
           >
             {currentRound.rightCards.map((card) => {
               const isMatched = gameState.matchedPairIds.includes(card.pairId);
@@ -1230,7 +1230,7 @@ export const MatchConnectArena: React.FC<MatchConnectArenaProps> = ({
                   onKeyDown={(e) =>
                     handleCardKeyDown(e, 'right', card.slotIndex)
                   }
-                  className={`group relative flex min-h-[58px] w-full items-center justify-between gap-1.5 rounded-2xl border-2 px-2.5 py-2 text-left select-none focus-visible:ring-4 focus-visible:ring-[#FDE047] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white sm:min-h-[76px] sm:gap-3 sm:px-4 sm:py-3 min-[1440px]:min-h-[106px]! min-[1440px]:px-6! min-[1440px]:py-4! ${
+                  className={`group relative flex min-h-[58px] w-full items-center justify-between gap-1.5 rounded-2xl border-2 px-2.5 py-2 text-left select-none focus-visible:ring-4 focus-visible:ring-[#FDE047] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white sm:min-h-[76px] sm:gap-3 sm:px-4 sm:py-3 min-[1440px]:min-h-[106px]! min-[1440px]:px-6! min-[1440px]:py-4! phone-landscape:min-h-[44px]! phone-landscape:gap-2! phone-landscape:rounded-xl! phone-landscape:px-2.5! phone-landscape:py-1.5! ${
                     reducedMotion ? '' : 'transition-all'
                   } ${
                     isMatched

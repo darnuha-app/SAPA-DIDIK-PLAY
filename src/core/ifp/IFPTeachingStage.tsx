@@ -70,18 +70,18 @@ export const IFPTeachingStage: React.FC<IFPTeachingStageProps> = ({
       className="fixed inset-0 z-30 flex h-dvh w-screen flex-col overflow-hidden bg-[#F7F6F2] text-[#151B26] select-none"
     >
       {/* Calm, Clear Top Stage Header — Zero Truncation, Clear Labels for Beginner Teachers */}
-      <header className="flex shrink-0 items-center justify-between gap-3 border-b border-[#DFDCD4] bg-white px-3.5 py-2 sm:px-5">
+      <header className="flex shrink-0 items-center justify-between gap-3 border-b border-[#DFDCD4] bg-white px-3.5 py-2 sm:px-5 phone-landscape:gap-2! phone-landscape:px-2.5! phone-landscape:py-1!">
         {/* Clean Left Title & Single-Line Calm Context */}
-        <div className="flex min-w-0 flex-1 items-center gap-2.5">
-          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#0F1B2D] font-display text-xs font-extrabold text-white">
+        <div className="flex min-w-0 flex-1 items-center gap-2.5 phone-landscape:gap-2!">
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#0F1B2D] font-display text-xs font-extrabold text-white phone-landscape:h-7! phone-landscape:w-7! phone-landscape:rounded-lg! phone-landscape:text-[10px]!">
             {badgeLetters}
           </div>
           <div className="min-w-0 flex-1">
-            <h1 className="font-display truncate text-base font-extrabold tracking-tight text-[#151B26] sm:text-lg">
+            <h1 className="font-display truncate text-base font-extrabold tracking-tight text-[#151B26] sm:text-lg phone-landscape:text-sm!">
               {stageTitle}
             </h1>
             {calmContextLine && (
-              <p className="hidden truncate text-xs font-medium text-[#5F6A7B] sm:block">
+              <p className="hidden truncate text-xs font-medium text-[#5F6A7B] sm:block phone-landscape:hidden!">
                 {calmContextLine}
               </p>
             )}
@@ -113,13 +113,13 @@ export const IFPTeachingStage: React.FC<IFPTeachingStageProps> = ({
             aria-pressed={childTouchZone}
             title="Turunkan posisi tombol agar mudah dijangkau anak kelas 1–2 SD"
             onClick={onToggleChildTouchZone}
-            className={`sdp-pressable inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-1.5 rounded-xl border px-2.5 py-2 text-xs font-bold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1B4FD8] whitespace-nowrap shrink-0 sm:min-h-[48px] sm:px-3 ${
+            className={`sdp-pressable inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-1.5 rounded-xl border px-2.5 py-2 text-xs font-bold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1B4FD8] whitespace-nowrap shrink-0 sm:min-h-[48px] sm:px-3 phone-landscape:min-h-[34px]! phone-landscape:min-w-[34px]! phone-landscape:rounded-lg! phone-landscape:px-2! phone-landscape:py-1! phone-landscape:text-[11px]! ${
               childTouchZone
                 ? 'border-[#93B4FA] bg-[#EEF3FF] text-[#1B4FD8] hover:bg-[#E0E9FF]'
                 : 'border-[#DFDCD4] bg-white text-[#3D4756] hover:bg-[#F3F1EB]'
             }`}
           >
-            <ArrowDownToLine className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <ArrowDownToLine className="h-4 w-4 shrink-0 phone-landscape:h-3.5! phone-landscape:w-3.5!" aria-hidden="true" />
             <span className="hidden sm:inline">Turunkan Tombol</span>
             <span className="sm:hidden">Rendah</span>
             {childTouchZone && (
@@ -138,13 +138,13 @@ export const IFPTeachingStage: React.FC<IFPTeachingStageProps> = ({
               aria-pressed={companionSpeakerEnabled}
               title="Putar suara soal lewat speaker HP Guru"
               onClick={onToggleCompanionSpeaker}
-              className={`sdp-pressable inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-1.5 rounded-xl border px-2.5 py-2 text-xs font-bold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1B4FD8] whitespace-nowrap shrink-0 sm:min-h-[48px] sm:px-3 ${
+              className={`sdp-pressable inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-1.5 rounded-xl border px-2.5 py-2 text-xs font-bold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1B4FD8] whitespace-nowrap shrink-0 sm:min-h-[48px] sm:px-3 phone-landscape:min-h-[34px]! phone-landscape:min-w-[34px]! phone-landscape:rounded-lg! phone-landscape:px-2! phone-landscape:py-1! phone-landscape:text-[11px]! ${
                 companionSpeakerEnabled
                   ? 'border-[#99F6E4] bg-[#F0FDFA] text-[#0F766E] hover:bg-[#CCFBF1]'
                   : 'border-[#DFDCD4] bg-white text-[#3D4756] hover:bg-[#F3F1EB]'
               }`}
             >
-              <Smartphone className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <Smartphone className="h-4 w-4 shrink-0 phone-landscape:h-3.5! phone-landscape:w-3.5!" aria-hidden="true" />
               <span className="hidden md:inline">
                 {companionSpeakerEnabled ? 'Audio HP: Aktif' : 'Audio HP'}
               </span>
@@ -158,12 +158,12 @@ export const IFPTeachingStage: React.FC<IFPTeachingStageProps> = ({
             aria-label={isFullscreen ? 'Keluar layar penuh' : 'Aktifkan layar penuh'}
             title={isFullscreen ? 'Keluar dari layar penuh' : 'Perbesar layar penuh'}
             onClick={() => void toggleFullscreen()}
-            className="sdp-pressable inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-1.5 rounded-xl border border-[#DFDCD4] bg-white px-2.5 py-2 text-xs font-bold text-[#3D4756] hover:bg-[#F3F1EB] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1B4FD8] whitespace-nowrap shrink-0 sm:min-h-[48px] sm:px-3"
+            className="sdp-pressable inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-1.5 rounded-xl border border-[#DFDCD4] bg-white px-2.5 py-2 text-xs font-bold text-[#3D4756] hover:bg-[#F3F1EB] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1B4FD8] whitespace-nowrap shrink-0 sm:min-h-[48px] sm:px-3 phone-landscape:min-h-[34px]! phone-landscape:min-w-[34px]! phone-landscape:rounded-lg! phone-landscape:px-2! phone-landscape:py-1! phone-landscape:text-[11px]!"
           >
             {isFullscreen ? (
-              <Minimize2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <Minimize2 className="h-4 w-4 shrink-0 phone-landscape:h-3.5! phone-landscape:w-3.5!" aria-hidden="true" />
             ) : (
-              <Maximize2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <Maximize2 className="h-4 w-4 shrink-0 phone-landscape:h-3.5! phone-landscape:w-3.5!" aria-hidden="true" />
             )}
             <span className="hidden lg:inline">
               {isFullscreen ? 'Normal' : 'Layar Penuh'}
@@ -188,7 +188,7 @@ export const IFPTeachingStage: React.FC<IFPTeachingStageProps> = ({
       )}
 
       {/* Main Classroom Interactive Canvas — maximized space for 20+ future games */}
-      <main className="relative flex min-h-0 flex-1 flex-col overflow-hidden p-3 sm:p-4">
+      <main className="relative flex min-h-0 flex-1 flex-col overflow-hidden p-3 sm:p-4 phone-landscape:p-1.5!">
         {children}
       </main>
     </div>

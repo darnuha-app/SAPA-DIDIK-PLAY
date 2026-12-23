@@ -82,105 +82,280 @@ function renderGameSceneSvg(
   fallbackEmoji: string,
 ): React.ReactNode {
   switch (gameId) {
-    // 1. Game 01: Tarik Tambang Edukasi
+    // 1. Game 01: Tarik Tambang Edukasi (3D Nusantara School Sports Stadium Showcase)
     case 'tug_of_war':
       return (
         <svg viewBox="0 0 360 202" className="h-full w-full" aria-hidden="true">
           <defs>
-            <linearGradient id={`tow-l-${uid}`} x1="0" y1="0" x2="1" y2="1">
-              <stop offset="0%" stopColor="#EFF6FF" />
-              <stop offset="100%" stopColor="#DBEAFE" />
+            <linearGradient id={`tow-sky-${uid}`} x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#0F2557" />
+              <stop offset="52%" stopColor="#1D4ED8" />
+              <stop offset="100%" stopColor="#60A5FA" />
             </linearGradient>
-            <linearGradient id={`tow-r-${uid}`} x1="0" y1="0" x2="1" y2="1">
-              <stop offset="0%" stopColor="#FFF7ED" />
-              <stop offset="100%" stopColor="#FFEDD5" />
+            <linearGradient id={`tow-turf-${uid}`} x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#15803D" />
+              <stop offset="45%" stopColor="#16A34A" />
+              <stop offset="100%" stopColor="#22C55E" />
+            </linearGradient>
+            <linearGradient id={`tow-beam-l-${uid}`} x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stopColor="#E0F2FE" stopOpacity="0.42" />
+              <stop offset="100%" stopColor="#E0F2FE" stopOpacity="0" />
+            </linearGradient>
+            <linearGradient id={`tow-beam-r-${uid}`} x1="1" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#FEF3C7" stopOpacity="0.4" />
+              <stop offset="100%" stopColor="#FEF3C7" stopOpacity="0" />
+            </linearGradient>
+            <linearGradient id={`tow-rope-${uid}`} x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#F59E0B" />
+              <stop offset="55%" stopColor="#B45309" />
+              <stop offset="100%" stopColor="#78350F" />
             </linearGradient>
           </defs>
-          <rect x="0" y="0" width="180" height="202" fill={`url(#tow-l-${uid})`} />
-          <rect x="180" y="0" width="180" height="202" fill={`url(#tow-r-${uid})`} />
-          <rect x="0" y="152" width="360" height="50" fill="#D1FAE5" opacity="0.65" />
-          <ellipse cx="180" cy="156" rx="146" ry="13" fill="#0F172A" opacity="0.07" />
-          <line
-            x1="180"
-            y1="24"
-            x2="180"
-            y2="162"
-            stroke="#94A3B8"
-            strokeWidth="2.5"
-            strokeDasharray="6 5"
+
+          {/* Stadium Evening-to-Bright Sky Backdrop */}
+          <rect x="0" y="0" width="360" height="122" fill={`url(#tow-sky-${uid})`} />
+
+          {/* Stadium Roof Rim Arc */}
+          <path
+            d="M-10 42 Q180 18 370 42 L370 52 Q180 28 -10 52 Z"
+            fill="#1E293B"
+            opacity="0.72"
           />
 
-          {/* Animated Rope & Center Ribbon */}
+          {/* Twin Stadium Floodlight Towers + Soft Volumetric Beams */}
+          <g>
+            <rect x="26" y="16" width="5" height="72" fill="#475569" />
+            <rect x="16" y="10" width="26" height="12" rx="2.5" fill="#1E293B" />
+            <rect x="18.5" y="12.5" width="21" height="7" rx="1.5" fill="#F8FAFC" />
+            <polygon points="18,20 40,20 142,158 58,158" fill={`url(#tow-beam-l-${uid})`} />
+
+            <rect x="329" y="16" width="5" height="72" fill="#475569" />
+            <rect x="318" y="10" width="26" height="12" rx="2.5" fill="#1E293B" />
+            <rect x="320.5" y="12.5" width="21" height="7" rx="1.5" fill="#FEF9C3" />
+            <polygon points="320,20 342,20 302,158 218,158" fill={`url(#tow-beam-r-${uid})`} />
+          </g>
+
+          {/* 3-Tier Stadium Bleachers */}
+          <rect x="0" y="48" width="360" height="15" fill="#1E293B" />
+          <rect x="0" y="61" width="360" height="2" fill="#94A3B8" opacity="0.55" />
+          <rect x="0" y="63" width="360" height="15" fill="#273549" />
+          <rect x="0" y="76" width="360" height="2" fill="#CBD5E1" opacity="0.55" />
+          <rect x="0" y="78" width="360" height="15" fill="#334155" />
+          <rect x="0" y="91" width="360" height="2" fill="#E2E8F0" opacity="0.6" />
+
+          {/* Cheering Stadium Crowd Dots Across 3 Tiers */}
+          <g opacity="0.9">
+            {[
+              14, 30, 46, 62, 78, 94, 110, 126, 142, 158, 174, 190, 206, 222,
+              238, 254, 270, 286, 302, 318, 334, 348,
+            ].map((cx, idx) => {
+              const c1 =
+                cx < 120
+                  ? idx % 2 === 0
+                    ? '#F87171'
+                    : '#FBBF24'
+                  : cx > 240
+                    ? idx % 2 === 0
+                      ? '#60A5FA'
+                      : '#E0F2FE'
+                    : idx % 3 === 0
+                      ? '#34D399'
+                      : idx % 3 === 1
+                        ? '#F472B6'
+                        : '#FDE047';
+              const c2 =
+                cx < 120
+                  ? idx % 2 === 0
+                    ? '#EF4444'
+                    : '#FEF3C7'
+                  : cx > 240
+                    ? idx % 2 === 0
+                      ? '#38BDF8'
+                      : '#93C5FD'
+                    : idx % 2 === 0
+                      ? '#A78BFA'
+                      : '#F59E0B';
+              return (
+                <g key={`crowd-${idx}`}>
+                  <rect x={cx - 4} y="51" width="8" height="9" rx="4" fill={c1} />
+                  <rect x={cx - 1} y="66" width="8" height="9" rx="4" fill={c2} />
+                  <rect x={cx - 4} y="81" width="8" height="9" rx="4" fill={c1} />
+                </g>
+              );
+            })}
+          </g>
+
+          {/* Festive Pennant Bunting Line */}
+          <path d="M0 44 Q180 51 360 44" fill="none" stroke="#E2E8F0" strokeWidth="1" opacity="0.7" />
+          {[18, 42, 66, 90, 114, 138, 162, 186, 210, 234, 258, 282, 306, 330, 348].map(
+            (px, idx) => {
+              const colors = ['#EF4444', '#FBBF24', '#3B82F6', '#10B981', '#FFFFFF'];
+              const py = 45 + Math.sin((px / 360) * Math.PI) * 3.5;
+              return (
+                <polygon
+                  key={`pen-${idx}`}
+                  points={`${px - 5},${py} ${px + 5},${py} ${px},${py + 7}`}
+                  fill={colors[idx % colors.length]}
+                />
+              );
+            },
+          )}
+
+          {/* Perimeter Stadium LED Boards */}
+          <rect x="0" y="93" width="360" height="17" fill="#0F172A" />
+          <rect x="8" y="95" width="96" height="13" rx="2" fill="#991B1B" />
+          <text x="56" y="104" textAnchor="middle" fontSize="6.5" fontWeight="800" fill="#FEF3C7" fontFamily="sans-serif">
+            HARIMAU MERAH
+          </text>
+          <rect x="112" y="95" width="136" height="13" rx="2" fill="#0F766E" />
+          <text x="180" y="104" textAnchor="middle" fontSize="7" fontWeight="800" fill="#F0FDFA" fontFamily="sans-serif">
+            SAPADIDIK 3D ARENA
+          </text>
+          <rect x="256" y="95" width="96" height="13" rx="2" fill="#1E3A8A" />
+          <text x="304" y="104" textAnchor="middle" fontSize="6.5" fontWeight="800" fill="#E0F2FE" fontFamily="sans-serif">
+            ELANG BIRU
+          </text>
+
+          {/* Perspective Running Track Rim + Striped Emerald Turf Pitch */}
+          <rect x="0" y="110" width="360" height="7" fill="#C2410C" opacity="0.85" />
+          <rect x="0" y="116" width="360" height="86" fill={`url(#tow-turf-${uid})`} />
+
+          {/* Perspective Mowed Turf Stripes */}
+          <polygon points="0,116 44,116 14,202 0,202" fill="#14532D" opacity="0.18" />
+          <polygon points="90,116 135,116 125,202 72,202" fill="#14532D" opacity="0.16" />
+          <polygon points="180,116 225,116 235,202 180,202" fill="#14532D" opacity="0.16" />
+          <polygon points="270,116 316,116 346,202 288,202" fill="#14532D" opacity="0.18" />
+
+          {/* Crisp White Center Pitch Circle & Line + Red/Blue Win-Zone Lines */}
+          <ellipse
+            cx="180"
+            cy="158"
+            rx="44"
+            ry="15"
+            fill="none"
+            stroke="#FFFFFF"
+            strokeWidth="2.2"
+            opacity="0.72"
+          />
+          <line x1="180" y1="116" x2="180" y2="202" stroke="#FFFFFF" strokeWidth="2.4" opacity="0.82" />
+          <line x1="78" y1="116" x2="54" y2="202" stroke="#FCA5A5" strokeWidth="2.5" opacity="0.85" />
+          <line x1="282" y1="116" x2="306" y2="202" stroke="#93C5FD" strokeWidth="2.5" opacity="0.85" />
+
+          {/* Touchline Corner Flags */}
+          <line x1="71" y1="142" x2="71" y2="165" stroke="#F8FAFC" strokeWidth="2" />
+          <polygon points="71,142 58,146 71,150" fill="#EF4444" />
+          <line x1="289" y1="142" x2="289" y2="165" stroke="#F8FAFC" strokeWidth="2" />
+          <polygon points="289,142 302,146 289,150" fill="#2563EB" />
+
+          {/* Ground Contact Shadow */}
+          <ellipse cx="180" cy="166" rx="146" ry="12" fill="#052E16" opacity="0.24" />
+
+          {/* Animated 3D-Shaded Braided Rope + Gold/Red Center Medallion */}
           <g className="sdp-scene-anim sdp-anim-tug-rope">
             <line
               x1="44"
-              y1="118"
+              y1="141"
               x2="316"
-              y2="118"
-              stroke="#92400E"
+              y2="141"
+              stroke="#052E16"
+              strokeWidth="4"
+              opacity="0.22"
+              strokeLinecap="round"
+            />
+            <line
+              x1="44"
+              y1="134"
+              x2="316"
+              y2="134"
+              stroke={`url(#tow-rope-${uid})`}
               strokeWidth="6.5"
               strokeLinecap="round"
             />
             <line
               x1="44"
-              y1="117"
+              y1="133"
               x2="316"
-              y2="117"
-              stroke="#F59E0B"
-              strokeWidth="2.5"
-              strokeDasharray="8 6"
+              y2="133"
+              stroke="#FDE68A"
+              strokeWidth="2"
+              strokeDasharray="6 5"
               strokeLinecap="round"
             />
-            <rect x="174" y="110" width="12" height="20" rx="3" fill="#EF4444" />
+            {/* Gold Medallion Ring & Red/Amber Ribbon Tails */}
+            <polygon points="175,138 180,156 172,155" fill="#DC2626" />
+            <polygon points="185,138 180,156 188,155" fill="#FBBF24" />
+            <circle cx="180" cy="134" r="7.5" fill="#F59E0B" stroke="#FEF3C7" strokeWidth="2" />
+            <circle cx="180" cy="134" r="3.5" fill="#DC2626" />
           </g>
 
-          {/* Left Blue Team */}
+          {/* Left Team: TIM MERAH (Articulated 3-Player Nusantara Squad leaning back) */}
           <g className="sdp-scene-anim sdp-anim-tug-left">
             {[
-              {cx: 58, hair: '#3B2F2F', shirt: '#1D4ED8'},
-              {cx: 96, hair: '#1E293B', shirt: '#2563EB'},
-              {cx: 134, hair: '#451A03', shirt: '#1D4ED8'},
+              {cx: 66, skin: '#E8B087', hair: '#1F2937', hijab: false, anchor: true},
+              {cx: 102, skin: '#F5C8A3', hair: '#3B2618', hijab: true, anchor: false},
+              {cx: 138, skin: '#D4956A', hair: '#111827', hijab: false, anchor: false},
             ].map((kid, i) => (
-              <g key={`tl-${i}`} transform={`translate(${kid.cx}, 64)`}>
-                <line x1="-5" y1="54" x2="-12" y2="78" stroke="#1E3A8A" strokeWidth="6" strokeLinecap="round" />
-                <line x1="6" y1="54" x2="11" y2="78" stroke="#1E3A8A" strokeWidth="6" strokeLinecap="round" />
-                <rect x="-11" y="24" width="22" height="32" rx="8" fill={kid.shirt} />
-                <rect x="-5" y="24" width="10" height="5" rx="2" fill="#FFFFFF" />
-                <line x1="6" y1="32" x2="19" y2="50" stroke="#FBBF8B" strokeWidth="5.5" strokeLinecap="round" />
-                <circle cx="0" cy="11" r="13" fill="#FCD5B5" />
-                <path d="M-13 9 C-13 -4, 13 -4, 13 9 C9 3, -9 3, -13 9 Z" fill={kid.hair} />
-                <circle cx="5" cy="11" r="1.5" fill="#1E293B" />
+              <g key={`tl-${i}`} transform={`translate(${kid.cx}, 86) rotate(-7)`}>
+                <ellipse cx="0" cy="76" rx="14" ry="4" fill="#052E16" opacity="0.28" />
+                <line x1="-5" y1="50" x2="-12" y2="73" stroke="#7F1D1D" strokeWidth="5.5" strokeLinecap="round" />
+                <line x1="6" y1="50" x2="12" y2="73" stroke="#7F1D1D" strokeWidth="5.5" strokeLinecap="round" />
+                <rect x="-15" y="70" width="9" height="4.5" rx="2" fill="#DC2626" />
+                <rect x="8" y="70" width="9" height="4.5" rx="2" fill="#DC2626" />
+                <rect x="-10" y="25" width="20" height="27" rx="7" fill="#DC2626" />
+                <rect x="-4" y="25" width="8" height="4" rx="1.5" fill="#FFFFFF" />
+                <line x1="6" y1="33" x2="19" y2="46" stroke={kid.skin} strokeWidth="5" strokeLinecap="round" />
+                <circle cx="0" cy="13" r="11.5" fill={kid.skin} />
+                {kid.hijab ? (
+                  <path d="M-12 13 C-12 -1, 12 -1, 12 13 L13 27 L-13 27 Z" fill="#F8FAFC" opacity="0.96" />
+                ) : (
+                  <path d="M-11.5 11 C-11.5 -2, 11.5 -2, 11.5 11 C8 5, -8 5, -11.5 11 Z" fill={kid.hair} />
+                )}
+                {kid.anchor && (
+                  <rect x="-11.5" y="6" width="23" height="3.5" rx="1.5" fill="#FBBF24" />
+                )}
+                <circle cx="4.5" cy="13" r="1.4" fill="#0F172A" />
               </g>
             ))}
           </g>
 
-          {/* Right Coral Team */}
+          {/* Right Team: TIM BIRU (Articulated 3-Player Nusantara Squad leaning back) */}
           <g className="sdp-scene-anim sdp-anim-tug-right">
             {[
-              {cx: 226, hair: '#451A03', shirt: '#EA580C'},
-              {cx: 264, hair: '#1E293B', shirt: '#F97316'},
-              {cx: 302, hair: '#78350F', shirt: '#EA580C'},
+              {cx: 222, skin: '#F5C8A3', hair: '#111827', hijab: false, anchor: false},
+              {cx: 258, skin: '#E8B087', hair: '#3B2618', hijab: true, anchor: false},
+              {cx: 294, skin: '#D4956A', hair: '#1F2937', hijab: false, anchor: true},
             ].map((kid, i) => (
-              <g key={`tr-${i}`} transform={`translate(${kid.cx}, 64)`}>
-                <line x1="-6" y1="54" x2="-11" y2="78" stroke="#9A3412" strokeWidth="6" strokeLinecap="round" />
-                <line x1="5" y1="54" x2="12" y2="78" stroke="#9A3412" strokeWidth="6" strokeLinecap="round" />
-                <rect x="-11" y="24" width="22" height="32" rx="8" fill={kid.shirt} />
-                <rect x="-5" y="24" width="10" height="5" rx="2" fill="#FFFFFF" />
-                <line x1="-6" y1="32" x2="-19" y2="50" stroke="#FBBF8B" strokeWidth="5.5" strokeLinecap="round" />
-                <circle cx="0" cy="11" r="13" fill="#FCD5B5" />
-                <path d="M-13 9 C-13 -4, 13 -4, 13 9 C9 3, -9 3, -13 9 Z" fill={kid.hair} />
-                <circle cx="-5" cy="11" r="1.5" fill="#1E293B" />
+              <g key={`tr-${i}`} transform={`translate(${kid.cx}, 86) rotate(7)`}>
+                <ellipse cx="0" cy="76" rx="14" ry="4" fill="#052E16" opacity="0.28" />
+                <line x1="-6" y1="50" x2="-12" y2="73" stroke="#1E3A8A" strokeWidth="5.5" strokeLinecap="round" />
+                <line x1="5" y1="50" x2="12" y2="73" stroke="#1E3A8A" strokeWidth="5.5" strokeLinecap="round" />
+                <rect x="-17" y="70" width="9" height="4.5" rx="2" fill="#2563EB" />
+                <rect x="6" y="70" width="9" height="4.5" rx="2" fill="#2563EB" />
+                <rect x="-10" y="25" width="20" height="27" rx="7" fill="#1D4ED8" />
+                <rect x="-4" y="25" width="8" height="4" rx="1.5" fill="#FFFFFF" />
+                <line x1="-6" y1="33" x2="-19" y2="46" stroke={kid.skin} strokeWidth="5" strokeLinecap="round" />
+                <circle cx="0" cy="13" r="11.5" fill={kid.skin} />
+                {kid.hijab ? (
+                  <path d="M-12 13 C-12 -1, 12 -1, 12 13 L13 27 L-13 27 Z" fill="#F8FAFC" opacity="0.96" />
+                ) : (
+                  <path d="M-11.5 11 C-11.5 -2, 11.5 -2, 11.5 11 C8 5, -8 5, -11.5 11 Z" fill={kid.hair} />
+                )}
+                {kid.anchor && (
+                  <rect x="-11.5" y="6" width="23" height="3.5" rx="1.5" fill="#38BDF8" />
+                )}
+                <circle cx="-4.5" cy="13" r="1.4" fill="#0F172A" />
               </g>
             ))}
           </g>
 
-          <rect x="18" y="16" width="56" height="20" rx="6" fill="#1D4ED8" opacity="0.15" />
-          <text x="46" y="29" textAnchor="middle" fontSize="10" fontWeight="800" fill="#1D4ED8" fontFamily="sans-serif">
-            TIM A
+          {/* Clean Broadcast Corner Team Score Markers */}
+          <rect x="10" y="10" width="76" height="19" rx="6" fill="#991B1B" opacity="0.92" />
+          <text x="48" y="22.5" textAnchor="middle" fontSize="8.5" fontWeight="800" fill="#FFFFFF" fontFamily="sans-serif">
+            TIM MERAH
           </text>
-          <rect x="286" y="16" width="56" height="20" rx="6" fill="#EA580C" opacity="0.15" />
-          <text x="314" y="29" textAnchor="middle" fontSize="10" fontWeight="800" fill="#C2410C" fontFamily="sans-serif">
-            TIM B
+          <rect x="274" y="10" width="76" height="19" rx="6" fill="#1E3A8A" opacity="0.92" />
+          <text x="312" y="22.5" textAnchor="middle" fontSize="8.5" fontWeight="800" fill="#FFFFFF" fontFamily="sans-serif">
+            TIM BIRU
           </text>
         </svg>
       );
@@ -1137,18 +1312,234 @@ function renderGameSceneSvg(
     case 'hole_absorb_quiz':
       return (
         <svg viewBox="0 0 360 202" className="h-full w-full" aria-hidden="true">
-          <rect x="0" y="0" width="360" height="202" fill="#EEF3FF" />
-          <g transform="translate(180, 106)">
-            <ellipse cx="0" cy="0" rx="68" ry="38" fill="#C7D7FE" className="sdp-scene-anim sdp-anim-pulse" />
-            <ellipse cx="0" cy="0" rx="46" ry="25" fill="#4338CA" />
-            <ellipse cx="0" cy="0" rx="28" ry="15" fill="#0F172A" />
+          <defs>
+            <linearGradient id={`ha-bg-${uid}`} x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stopColor="#E0F2FE" />
+              <stop offset="55%" stopColor="#ECFDF5" />
+              <stop offset="100%" stopColor="#DBEAFE" />
+            </linearGradient>
+            <radialGradient id={`ha-aura-${uid}`} cx="50%" cy="50%" r="50%">
+              <stop offset="0%" stopColor="#020617" stopOpacity="0.95" />
+              <stop offset="58%" stopColor="#4F46E5" stopOpacity="0.6" />
+              <stop offset="82%" stopColor="#38BDF8" stopOpacity="0.35" />
+              <stop offset="100%" stopColor="#38BDF8" stopOpacity="0" />
+            </radialGradient>
+            <linearGradient id={`ha-ring-${uid}`} x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stopColor="#38BDF8" />
+              <stop offset="50%" stopColor="#A855F7" />
+              <stop offset="100%" stopColor="#FACC15" />
+            </linearGradient>
+            <linearGradient id={`ha-pit-${uid}`} x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#020617" />
+              <stop offset="72%" stopColor="#1E1B4B" />
+              <stop offset="100%" stopColor="#312E81" />
+            </linearGradient>
+            <linearGradient id={`ha-gold-${uid}`} x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stopColor="#FEF08A" />
+              <stop offset="55%" stopColor="#F59E0B" />
+              <stop offset="100%" stopColor="#B45309" />
+            </linearGradient>
+          </defs>
+
+          {/* === 1. SUNLIT 2.5D CITY PARKS & ASPHALT AVENUE BACKDROP === */}
+          <rect x="0" y="0" width="360" height="202" fill={`url(#ha-bg-${uid})`} />
+
+          {/* Diagonal Asphalt City Boulevard & Cross Street */}
+          <polygon points="0,126 360,54 360,118 0,192" fill="#334155" />
+          <polygon points="104,0 164,0 264,202 198,202" fill="#334155" />
+          {/* Sidewalk Curbs */}
+          <polyline points="0,126 360,54" fill="none" stroke="#CBD5E1" strokeWidth="4" />
+          <polyline points="0,192 360,118" fill="none" stroke="#CBD5E1" strokeWidth="4" />
+          {/* Golden Center Lane Dashes */}
+          <line
+            x1="12"
+            y1="156"
+            x2="348"
+            y2="88"
+            stroke="#FBBF24"
+            strokeWidth="2.5"
+            strokeDasharray="12 10"
+            opacity="0.9"
+          />
+          {/* Crisp White Zebra Crosswalk Stripes (Left Boulevard) */}
+          <g fill="#F8FAFC" opacity="0.88">
+            <polygon points="88,116 97,114 103,128 94,130" />
+            <polygon points="102,113 111,111 117,125 108,127" />
+            <polygon points="116,110 125,108 131,122 122,124" />
           </g>
-          <g transform="translate(160, 96)">
-            <circle cx="-22" cy="-14" r="14" fill="#10B981" className="sdp-scene-anim sdp-anim-pull-in" />
+
+          {/* Lush Green 2.5D City Park Corners */}
+          <polygon points="14,12 108,12 136,84 14,108" fill="#86EFAC" stroke="#4ADE80" strokeWidth="2" />
+          <polygon points="222,130 346,105 346,190 250,190" fill="#86EFAC" stroke="#4ADE80" strokeWidth="2" />
+
+          {/* === 2. 2.5D CITY BUILDINGS & VEHICLES AT VARYING TIERS === */}
+          {/* Top-Left Cozy Two-Story Terracotta House */}
+          <g transform="translate(52, 54)">
+            <polygon points="-20,8 22,8 28,17 -14,17" fill="#0F172A" opacity="0.2" />
+            <rect x="-18" y="-12" width="36" height="22" rx="3" fill="#F8FAFC" stroke="#94A3B8" strokeWidth="1.2" />
+            <rect x="6" y="-12" width="12" height="22" fill="#E2E8F0" />
+            <polygon points="-22,-10 0,-26 22,-10" fill="#EA580C" stroke="#9A3412" strokeWidth="1.2" />
+            <polygon points="0,-26 22,-10 0,-10" fill="#C2410C" />
+            <rect x="-10" y="-4" width="7" height="7" rx="1" fill="#38BDF8" />
+            <rect x="2" y="-4" width="7" height="7" rx="1" fill="#38BDF8" />
           </g>
-          <g transform="translate(206, 98)">
-            <circle cx="24" cy="-16" r="12" fill="#F59E0B" style={{animationDelay: '700ms'}} className="sdp-scene-anim sdp-anim-pull-in" />
+
+          {/* Top-Right Glass Skyscraper with Helipad H (Tier 4 Target!) */}
+          <g transform="translate(298, 46)">
+            <polygon points="-24,18 28,18 38,30 -14,30" fill="#0F172A" opacity="0.24" />
+            {/* Extruded Tower Body */}
+            <rect x="-24" y="-32" width="48" height="52" rx="4" fill="#334155" stroke="#1E293B" strokeWidth="1.4" />
+            {/* Glass Windows */}
+            <g fill="#38BDF8" opacity="0.88">
+              <rect x="-18" y="-10" width="8" height="10" rx="1" />
+              <rect x="-5" y="-10" width="8" height="10" rx="1" />
+              <rect x="8" y="-10" width="8" height="10" rx="1" />
+              <rect x="-18" y="4" width="8" height="10" rx="1" />
+              <rect x="-5" y="4" width="8" height="10" rx="1" />
+              <rect x="8" y="4" width="8" height="10" rx="1" />
+            </g>
+            {/* Elevated Rooftop Helipad Deck */}
+            <rect x="-25" y="-40" width="50" height="24" rx="5" fill="#64748B" stroke="#E2E8F0" strokeWidth="1.6" />
+            <circle cx="0" cy="-28" r="8.5" fill="#475569" stroke="#FACC15" strokeWidth="1.8" />
+            <text x="0" y="-24.5" textAnchor="middle" fontSize="10" fontWeight="900" fill="#FACC15" fontFamily="sans-serif">
+              H
+            </text>
           </g>
+
+          {/* Right Park Tropical Palm Tree */}
+          <g transform="translate(314, 154)">
+            <ellipse cx="4" cy="14" rx="14" ry="5" fill="#0F172A" opacity="0.2" />
+            <rect x="-2.5" y="-4" width="5" height="18" rx="2" fill="#92400E" />
+            <g className="sdp-scene-anim sdp-anim-sway">
+              <ellipse cx="-11" cy="-6" rx="12" ry="5" transform="rotate(-22 -11 -6)" fill="#16A34A" />
+              <ellipse cx="11" cy="-6" rx="12" ry="5" transform="rotate(22 11 -6)" fill="#22C55E" />
+              <ellipse cx="0" cy="-12" rx="10" ry="4.5" fill="#4ADE80" />
+            </g>
+          </g>
+
+          {/* Left Boulevard Yellow School Bus */}
+          <g transform="translate(56, 156)">
+            <g className="sdp-scene-anim sdp-anim-bob">
+              <g transform="rotate(-11)">
+                <rect x="-25" y="-9" width="52" height="21" rx="5" fill="#0F172A" opacity="0.26" />
+                <rect x="-26" y="-12" width="52" height="20" rx="5" fill="#CA8A04" />
+                <rect x="-26" y="-14" width="52" height="18" rx="5" fill="#FACC15" stroke="#854D0E" strokeWidth="1.2" />
+                <rect x="-20" y="-10" width="34" height="10" rx="2.5" fill="#FEF9C3" />
+                <rect x="17" y="-11" width="6" height="12" rx="1.5" fill="#0F172A" />
+              </g>
+            </g>
+          </g>
+
+          {/* === 3. HERO CENTERPIECE: GIANT COSMIC ABSORBING HOLE + GOLDEN MAGNET === */}
+          <g transform="translate(180, 114)">
+            {/* Wide Radiant Energy Aura */}
+            <ellipse cx="0" cy="0" rx="98" ry="54" fill={`url(#ha-aura-${uid})`} />
+
+            {/* Expanding Tier-Up Shockwave Ripple */}
+            <g className="sdp-scene-anim sdp-anim-ripple">
+              <ellipse cx="0" cy="0" rx="72" ry="39" fill="none" stroke="#38BDF8" strokeWidth="2.5" opacity="0.7" />
+            </g>
+
+            {/* Spinning Golden Magnet Orbit Ring + 4 Golden Spark Nodes */}
+            <g transform="scale(1, 0.56)">
+              <g className="sdp-scene-anim sdp-anim-spin-slow">
+                <circle
+                  cx="0"
+                  cy="0"
+                  r="90"
+                  fill="rgba(250, 204, 21, 0.08)"
+                  stroke="#FACC15"
+                  strokeWidth="3.2"
+                  strokeDasharray="16 12"
+                />
+                <circle cx="90" cy="0" r="5" fill="#FEF08A" />
+                <circle cx="-90" cy="0" r="5" fill="#FEF08A" />
+                <circle cx="0" cy="90" r="5" fill="#F59E0B" />
+                <circle cx="0" cy="-90" r="5" fill="#F59E0B" />
+              </g>
+            </g>
+
+            {/* Thick Gleaming Hole Rim & Deep Cosmic Abyss Pit */}
+            <g className="sdp-scene-anim sdp-anim-pulse">
+              <ellipse cx="0" cy="2" rx="68" ry="37" fill="#0F172A" opacity="0.35" />
+              <ellipse cx="0" cy="0" rx="66" ry="36" fill={`url(#ha-ring-${uid})`} />
+              <ellipse cx="0" cy="0" rx="58" ry="31" fill={`url(#ha-pit-${uid})`} stroke="#020617" strokeWidth="2" />
+              {/* Inner Vortex Depth Rings */}
+              <ellipse cx="0" cy="2" rx="41" ry="21" fill="none" stroke="#6366F1" strokeWidth="1.6" opacity="0.45" />
+              <ellipse cx="0" cy="4" rx="23" ry="11.5" fill="none" stroke="#38BDF8" strokeWidth="1.4" opacity="0.4" />
+              {/* Cosmic Star Speckles Inside Pit */}
+              <circle cx="-26" cy="-6" r="1.4" fill="#FFFFFF" opacity="0.8" />
+              <circle cx="24" cy="-9" r="1.6" fill="#BAE6FD" opacity="0.85" />
+              <circle cx="14" cy="12" r="1.2" fill="#FDE047" opacity="0.75" />
+              <circle cx="-18" cy="13" r="1.2" fill="#E879F9" opacity="0.75" />
+              {/* Bold Hole Size Badge */}
+              <text
+                x="0"
+                y="4"
+                textAnchor="middle"
+                fontSize="13"
+                fontWeight="900"
+                fill="#F8FAFC"
+                fontFamily="sans-serif"
+                opacity="0.92"
+              >
+                120m
+              </text>
+            </g>
+          </g>
+
+          {/* === 4. SPIRAL-SUCKED OBJECTS FALLING INTO THE VORTEX === */}
+          {/* Red Mini Car Tilting & Sliding Into Vortex (Top-Left Rim) */}
+          <g transform="translate(132, 92)">
+            <g className="sdp-scene-anim sdp-anim-pull-in">
+              <g transform="rotate(28)">
+                <rect x="-13" y="-8" width="26" height="16" rx="5" fill="#DC2626" stroke="#FFFFFF" strokeWidth="1.2" />
+                <rect x="-7" y="-5" width="14" height="10" rx="2.5" fill="#BAE6FD" />
+                <rect x="-4" y="-4" width="8" height="8" rx="2" fill="#FCA5A5" />
+              </g>
+            </g>
+          </g>
+
+          {/* Golden Coins Spiraling Inward (Right & Bottom-Left) */}
+          <g transform="translate(230, 96)">
+            <g className="sdp-scene-anim sdp-anim-pull-in" style={{animationDelay: '650ms'}}>
+              <circle cx="0" cy="1.5" r="8.5" fill="#B45309" />
+              <circle cx="0" cy="0" r="8.5" fill={`url(#ha-gold-${uid})`} stroke="#78350F" strokeWidth="1.2" />
+              <circle cx="0" cy="0" r="5" fill="none" stroke="#FEF9C3" strokeWidth="1" />
+            </g>
+          </g>
+          <g transform="translate(208, 136)">
+            <g className="sdp-scene-anim sdp-anim-pull-in" style={{animationDelay: '1250ms'}}>
+              <circle cx="0" cy="0" r="7.5" fill="#EF4444" stroke="#991B1B" strokeWidth="1" />
+              <ellipse cx="2.5" cy="-6" rx="4" ry="2.2" transform="rotate(-25 2.5 -6)" fill="#22C55E" />
+            </g>
+          </g>
+
+          {/* === 5. FLOATING +200 SCORE POPUP & FOUR-POINT SPARKLES === */}
+          <g transform="translate(182, 54)">
+            <g className="sdp-scene-anim sdp-anim-float">
+              <rect x="-24" y="-12" width="48" height="22" rx="11" fill="#0F172A" opacity="0.88" stroke="#FACC15" strokeWidth="1.6" />
+              <text x="0" y="3" textAnchor="middle" fontSize="11" fontWeight="900" fill="#FACC15" fontFamily="sans-serif">
+                +200
+              </text>
+            </g>
+          </g>
+
+          {[
+            {x: 112, y: 42, s: 7, delay: '120ms'},
+            {x: 244, y: 56, s: 8, delay: '480ms'},
+            {x: 266, y: 148, s: 6.5, delay: '840ms'},
+            {x: 102, y: 158, s: 6, delay: '290ms'},
+          ].map((sp, idx) => (
+            <g key={`ha-sp-${idx}`} transform={`translate(${sp.x}, ${sp.y})`}>
+              <g className="sdp-scene-anim sdp-anim-twinkle" style={{animationDelay: sp.delay}}>
+                <path
+                  d={`M0,${-sp.s} Q0,0 ${sp.s},0 Q0,0 0,${sp.s} Q0,0 ${-sp.s},0 Q0,0 0,${-sp.s} Z`}
+                  fill="#FEF08A"
+                />
+              </g>
+            </g>
+          ))}
         </svg>
       );
 
@@ -1158,24 +1549,162 @@ function renderGameSceneSvg(
         <svg viewBox="0 0 360 202" className="h-full w-full" aria-hidden="true">
           <defs>
             <linearGradient id={`sky-bg-${uid}`} x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="#0EA5E9" />
+              <stop offset="0%" stopColor="#1E1B4B" />
+              <stop offset="28%" stopColor="#0284C7" />
+              <stop offset="72%" stopColor="#38BDF8" />
               <stop offset="100%" stopColor="#BAE6FD" />
             </linearGradient>
+            <linearGradient id={`sky-ray-${uid}`} x1="0" y1="0" x2="0.4" y2="1">
+              <stop offset="0%" stopColor="#FEF08A" stopOpacity="0.34" />
+              <stop offset="100%" stopColor="#FFFFFF" stopOpacity="0" />
+            </linearGradient>
+            <linearGradient id={`sky-aurora-${uid}`} x1="0" y1="0" x2="1" y2="0">
+              <stop offset="0%" stopColor="#34D399" stopOpacity="0" />
+              <stop offset="35%" stopColor="#34D399" stopOpacity="0.42" />
+              <stop offset="70%" stopColor="#A855F7" stopOpacity="0.36" />
+              <stop offset="100%" stopColor="#38BDF8" stopOpacity="0" />
+            </linearGradient>
+            <linearGradient id={`sky-rainbow-${uid}`} x1="0" y1="0" x2="1" y2="0">
+              <stop offset="0%" stopColor="#F43F5E" />
+              <stop offset="25%" stopColor="#F59E0B" />
+              <stop offset="50%" stopColor="#10B981" />
+              <stop offset="75%" stopColor="#38BDF8" />
+              <stop offset="100%" stopColor="#8B5CF6" />
+            </linearGradient>
+            <linearGradient id={`sky-fall-${uid}`} x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#FDE047" stopOpacity="0.92" />
+              <stop offset="55%" stopColor="#67E8F9" stopOpacity="0.72" />
+              <stop offset="100%" stopColor="#FFFFFF" stopOpacity="0" />
+            </linearGradient>
           </defs>
+
+          {/* 1. Multi-Biome Dawn-to-Cosmos Sky & Volumetric God-Rays */}
           <rect x="0" y="0" width="360" height="202" fill={`url(#sky-bg-${uid})`} />
+          <polygon points="36,0 92,0 156,202 82,202" fill={`url(#sky-ray-${uid})`} />
+          <polygon points="154,0 218,0 296,202 214,202" fill={`url(#sky-ray-${uid})`} />
 
-          <rect x="44" y="138" width="84" height="24" rx="12" fill="#FFFFFF" />
-          <rect x="148" y="98" width="84" height="24" rx="12" fill="#FFFFFF" />
-          <rect x="242" y="54" width="84" height="24" rx="12" fill="#FEF3C7" />
+          {/* Upper Stratosphere Aurora Ribbon */}
+          <path
+            d="M0,26 Q90,8 175,24 T360,18 L360,44 Q260,34 175,46 T0,48 Z"
+            fill={`url(#sky-aurora-${uid})`}
+          />
 
-          <g transform="translate(92, 112)">
-            <g className="sdp-scene-anim sdp-anim-hop">
-              <circle cx="0" cy="0" r="15" fill="#F59E0B" stroke="#FFFFFF" strokeWidth="2.5" />
-              <circle cx="-4" cy="-3" r="2" fill="#151B26" />
-              <circle cx="5" cy="-3" r="2" fill="#151B26" />
+          {/* Distant Hot Air Balloon Parallax */}
+          <g transform="translate(52, 52)">
+            <g className="sdp-scene-anim sdp-anim-bob">
+              <ellipse cx="0" cy="0" rx="10" ry="12" fill="#F97316" />
+              <path d="M-4,-11.5 Q0,-12 4,-11.5 L3,11.5 L-3,11.5 Z" fill="#FDE047" />
+              <line x1="-4" y1="11" x2="-2" y2="17" stroke="#475569" strokeWidth="1" />
+              <line x1="4" y1="11" x2="2" y2="17" stroke="#475569" strokeWidth="1" />
+              <rect x="-3" y="17" width="6" height="4.5" rx="1" fill="#78350F" />
             </g>
           </g>
-          <polygon points="284,22 288,33 300,34 291,41 294,52 284,46 274,52 277,41 268,34 280,33" fill="#FBBF24" />
+
+          {/* Rolling Sea of Clouds at Base */}
+          <g opacity="0.92">
+            <circle cx="28" cy="196" r="26" fill="#F0F9FF" />
+            <circle cx="72" cy="192" r="30" fill="#FFFFFF" />
+            <circle cx="122" cy="198" r="24" fill="#E0F2FE" />
+            <circle cx="218" cy="196" r="28" fill="#FFFFFF" />
+            <circle cx="272" cy="190" r="32" fill="#F0F9FF" />
+            <circle cx="326" cy="195" r="28" fill="#FFFFFF" />
+          </g>
+
+          {/* 2. Bottom-Left 3D Floating Island + Swirling Geyser Updraft */}
+          <g transform="translate(68, 152)">
+            {/* Updraft Cyan Column */}
+            <rect x="-18" y="-64" width="36" height="64" rx="8" fill="#67E8F9" opacity="0.24" />
+            <path d="M-10,-16 L0,-24 L10,-16" fill="none" stroke="#E0F2FE" strokeWidth="2.2" strokeLinecap="round" className="sdp-scene-anim sdp-anim-shoot-up" />
+            <path d="M-8,-36 L0,-43 L8,-36" fill="none" stroke="#BAE6FD" strokeWidth="2" strokeLinecap="round" className="sdp-scene-anim sdp-anim-shoot-up" style={{animationDelay: '450ms'}} />
+            {/* 3D Extruded Cliff */}
+            <polygon points="-40,2 40,2 24,28 -4,33 -28,24" fill="#92400E" />
+            <polygon points="8,2 40,2 24,28 -4,33" fill="#78350F" />
+            {/* Grass Rim Top */}
+            <rect x="-44" y="-6" width="88" height="12" rx="6" fill="#22C55E" />
+            <rect x="-40" y="-6" width="80" height="5" rx="2.5" fill="#86EFAC" opacity="0.8" />
+            {/* Glowing Updraft Ring */}
+            <ellipse cx="0" cy="-4" rx="18" ry="4" fill="#06B6D4" stroke="#E0F2FE" strokeWidth="1.5" />
+          </g>
+
+          {/* 3. Center-Mid Moving Rainbow Bridge + Landing Shadow Guide */}
+          <g transform="translate(178, 122)">
+            <rect x="-44" y="-6" width="88" height="12" rx="6" fill={`url(#sky-rainbow-${uid})`} stroke="#FFFFFF" strokeWidth="1.4" />
+            {/* Soft Landing Shadow Projected Below Garuda */}
+            <ellipse cx="-6" cy="0" rx="18" ry="4" fill="#0F172A" opacity="0.28" className="sdp-scene-anim sdp-anim-pulse" />
+          </g>
+
+          {/* 4. Upper-Right Sanctuary Summit Island (1.250m) + Golden Waterfall */}
+          <g transform="translate(284, 78)">
+            {/* Cascading Golden/Aqua Waterfall */}
+            <rect x="-26" y="4" width="14" height="68" rx="4" fill={`url(#sky-fall-${uid})`} />
+            <circle cx="-19" cy="64" r="6" fill="#FFFFFF" opacity="0.65" className="sdp-scene-anim sdp-anim-bubble" />
+            <circle cx="-14" cy="56" r="4" fill="#FEF08A" opacity="0.7" className="sdp-scene-anim sdp-anim-bubble" style={{animationDelay: '450ms'}} />
+
+            {/* 3D Royal Crystal Cliff */}
+            <polygon points="-48,2 48,2 32,30 -2,36 -34,26" fill="#4338CA" />
+            <polygon points="6,2 48,2 32,30 -2,36" fill="#312E81" />
+            {/* Golden Summit Surface */}
+            <rect x="-52" y="-7" width="104" height="13" rx="6.5" fill="#FACC15" />
+            <rect x="-48" y="-7" width="96" height="5" rx="2.5" fill="#FEF08A" />
+
+            {/* Golden Trophy Crown Gate */}
+            <g transform="translate(10, -24)">
+              <rect x="-12" y="2" width="24" height="15" rx="3" fill="#B45309" opacity="0.25" />
+              <path d="M-12,16 L-14,0 L-5,8 L0,-3 L5,8 L14,0 L12,16 Z" fill="#FACC15" stroke="#92400E" strokeWidth="1.5" strokeLinejoin="round" />
+              <circle cx="0" cy="-4" r="2.6" fill="#FEF08A" />
+              <circle cx="-14" cy="-1" r="2" fill="#FEF08A" />
+              <circle cx="14" cy="-1" r="2" fill="#FEF08A" />
+            </g>
+          </g>
+
+          {/* 5. Pendekar Garuda Hero Mid-Hop with Luminous Relic Wings */}
+          <g transform="translate(172, 82)">
+            <g className="sdp-scene-anim sdp-anim-hop">
+              {/* Luminous Garuda Relic Wings */}
+              <path d="M-12,-2 L-30,-14 L-24,4 L-12,6 Z" fill="#FEF08A" stroke="#F59E0B" strokeWidth="1.4" />
+              <path d="M12,-2 L30,-14 L24,4 L12,6 Z" fill="#FEF08A" stroke="#F59E0B" strokeWidth="1.4" />
+              {/* Garuda Body & Red Nusantara Scarf */}
+              <rect x="-13" y="-12" width="26" height="28" rx="12" fill="#F59E0B" stroke="#0F172A" strokeWidth="2" />
+              <rect x="-12" y="4" width="24" height="5.5" rx="2.5" fill="#DC2626" />
+              {/* Golden Crown */}
+              <polygon points="-7,-11 0,-21 7,-11" fill="#FACC15" stroke="#92400E" strokeWidth="1.2" />
+              {/* Expressive Eyes & Beak */}
+              <circle cx="-4.5" cy="-3" r="2.4" fill="#0F172A" />
+              <circle cx="5.5" cy="-3" r="2.4" fill="#0F172A" />
+              <polygon points="1,-1 7,1.5 1,4" fill="#FB923C" />
+            </g>
+          </g>
+
+          {/* 6. Floating Wind Crystal, Altitude Badge & Sparkles */}
+          <g transform="translate(122, 66)">
+            <g className="sdp-scene-anim sdp-anim-float">
+              <polygon points="0,-10 8,0 0,10 -8,0" fill="#38BDF8" stroke="#FFFFFF" strokeWidth="1.5" />
+            </g>
+          </g>
+
+          <g transform="translate(230, 32)">
+            <g className="sdp-scene-anim sdp-anim-float" style={{animationDelay: '400ms'}}>
+              <rect x="-26" y="-10" width="52" height="20" rx="10" fill="#0F172A" opacity="0.88" stroke="#FACC15" strokeWidth="1.5" />
+              <text x="0" y="3.5" textAnchor="middle" fontSize="10.5" fontWeight="900" fill="#FEF08A" fontFamily="sans-serif">
+                1.250m
+              </text>
+            </g>
+          </g>
+
+          {[
+            {x: 102, y: 34, s: 6.5, delay: '100ms'},
+            {x: 326, y: 26, s: 7.5, delay: '500ms'},
+            {x: 222, y: 158, s: 6, delay: '850ms'},
+          ].map((sp, idx) => (
+            <g key={`sky-sp-${idx}`} transform={`translate(${sp.x}, ${sp.y})`}>
+              <g className="sdp-scene-anim sdp-anim-twinkle" style={{animationDelay: sp.delay}}>
+                <path
+                  d={`M0,${-sp.s} Q0,0 ${sp.s},0 Q0,0 0,${sp.s} Q0,0 ${-sp.s},0 Q0,0 0,${-sp.s} Z`}
+                  fill="#FEF08A"
+                />
+              </g>
+            </g>
+          ))}
         </svg>
       );
 

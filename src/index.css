@@ -1,5 +1,7 @@
 @import "tailwindcss";
 
+@custom-variant phone-landscape (@media (orientation: landscape) and (max-height: 540px));
+
 :root {
   /* Teacher Prep Warm Off-White Palette (Eye-friendly for long prep on HP/Laptop) */
   --sdp-canvas: #F7F6F2;

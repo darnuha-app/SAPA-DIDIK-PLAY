@@ -6,6 +6,7 @@ import {
   Clock,
   Flag,
   Hand,
+  Moon,
   Pause,
   Play,
   Plus,
@@ -13,6 +14,8 @@ import {
   Shuffle,
   SkipForward,
   Sparkles,
+  Sun,
+  Sunset,
   Users,
   X,
 } from 'lucide-react';
@@ -62,8 +65,31 @@ import {
   type TugGameState,
 } from './engine';
 import {LeftTeamCrest, RightTeamCrest} from './TeamCrests';
+import {
+  STADIUM_ATMOSPHERE_PRESETS,
+  nextStadiumAtmosphere,
+  type StadiumAtmosphereId,
+} from './stadium3dCamera';
 import {TugOfWarArena} from './TugOfWarArena';
 import {TugOfWarLobby} from './TugOfWarLobby';
+import {tugStadiumSfx} from './tugStadiumSfx';
+
+const TUG_ATMOSPHERE_STORAGE_KEY = 'sapadidik_tug_atmosphere_v1';
+
+function readStoredAtmosphere(): StadiumAtmosphereId {
+  try {
+    const raw =
+      typeof window !== 'undefined'
+        ? window.localStorage.getItem(TUG_ATMOSPHERE_STORAGE_KEY)
+        : null;
+    if (raw === 'siang' || raw === 'sore' || raw === 'malam') {
+      return raw;
+    }
+  } catch {
+    // Ignore storage restriction
+  }
+  return 'siang';
+}
 
 /** Chunky 3D tactile answer button palette (color + letter badge, never hue-only) */
 const OPTION_STYLES = [
@@ -114,13 +140,18 @@ export const TugOfWarGame: React.FC<GameStagePluginProps> = ({
   const [reducedMotion, setReducedMotion] = useState<boolean>(() =>
     gameMotion.isReduced(),
   );
+  const [atmosphere, setAtmosphere] = useState<StadiumAtmosphereId>(
+    readStoredAtmosphere,
+  );
   const [questionAudioMuted, setQuestionAudioMuted] = useState(false);
   const [confirmEndOpen, setConfirmEndOpen] = useState(false);
   const [spotlightPopoverOpen, setSpotlightPopoverOpen] = useState(false);
   const [savedLocally, setSavedLocally] = useState(false);
   const [isCompactMobile, setIsCompactMobile] = useState<boolean>(() =>
     typeof window !== 'undefined' && typeof window.matchMedia === 'function'
-      ? window.matchMedia('(max-width: 639px)').matches
+      ? window.matchMedia(
+          '(max-width: 639px), ((orientation: landscape) and (max-height: 540px))',
+        ).matches
       : false,
   );
 
@@ -147,7 +178,9 @@ export const TugOfWarGame: React.FC<GameStagePluginProps> = ({
     const unsubMotion = gameMotion.subscribe(setReducedMotion);
     const mql =
       typeof window !== 'undefined' && typeof window.matchMedia === 'function'
-        ? window.matchMedia('(max-width: 639px)')
+        ? window.matchMedia(
+            '(max-width: 639px), ((orientation: landscape) and (max-height: 540px))',
+          )
         : null;
     const handleViewportChange = (ev: MediaQueryListEvent) => {
       setIsCompactMobile(ev.matches);
@@ -438,11 +471,25 @@ export const TugOfWarGame: React.FC<GameStagePluginProps> = ({
     gameMotion.toggleReduced();
   }, []);
 
+  const handleCycleAtmosphere = useCallback(() => {
+    gameSfx.playClick();
+    setAtmosphere((prev) => {
+      const next = nextStadiumAtmosphere(prev);
+      try {
+        window.localStorage.setItem(TUG_ATMOSPHERE_STORAGE_KEY, next);
+      } catch {
+        // Safe no-op
+      }
+      return next;
+    });
+  }, []);
+
   const handleStartGame = useCallback(() => {
     if (playableQuestions.length === 0) return;
     clearAllTimers();
     hybridAudioPlayer.stop();
     gameSfx.playClick();
+    tugStadiumSfx.playRefereeWhistle('start');
     savedSessionRef.current = false;
     setSavedLocally(false);
     setConfirmEndOpen(false);
@@ -467,12 +514,19 @@ export const TugOfWarGame: React.FC<GameStagePluginProps> = ({
         if (res.isCorrect) {
           gameSfx.playCorrect();
           gameSfx.playPullStep();
+          const targetSteps = Math.max(1, res.nextState.config.targetSteps);
+          const absPos = Math.abs(res.nextState.position);
+          tugStadiumSfx.playRopeStrain(Math.min(1, absPos / targetSteps));
           if (res.reachedTarget) {
+            tugStadiumSfx.playRefereeWhistle('victory');
+            tugStadiumSfx.playCrowdCheer('victory');
             victoryRemainingMsRef.current = getVictoryCelebrationDurationMs(
               reducedMotionRef.current,
             );
             setVictoryPaused(false);
             setCelebratingVictory(true);
+          } else if (absPos >= targetSteps - 1) {
+            tugStadiumSfx.playCrowdCheer('tension');
           }
         } else {
           gameSfx.playWrong();
@@ -595,6 +649,8 @@ export const TugOfWarGame: React.FC<GameStagePluginProps> = ({
         reducedMotion={reducedMotion}
         onToggleReducedMotion={handleToggleReducedMotion}
         childTouchZone={childTouchZone}
+        atmosphere={atmosphere}
+        onCycleAtmosphere={handleCycleAtmosphere}
         onStartGame={handleStartGame}
         onExitToHub={onExitToHub}
       />
@@ -725,13 +781,13 @@ export const TugOfWarGame: React.FC<GameStagePluginProps> = ({
     (_, idx) => idx + 1,
   );
 
-  // 3. ACTIVE GAMEPLAY STAGE (HUD + Timer + School Field Arena + Child-Zone Question/Dual Panels + Teacher Controls)
+  // 3. ACTIVE GAMEPLAY STAGE (HUD + Timer + 3D Stadium Arena + Child-Zone Question/Dual Panels + Teacher Controls)
   return (
     <div
       data-testid="tug-active-stage"
-      className="relative flex min-h-0 flex-1 flex-col gap-2 sm:gap-2.5"
+      className="relative flex min-h-0 flex-1 flex-col gap-2 sm:gap-2.5 2xl:gap-3.5 phone-landscape:grid! phone-landscape:grid-cols-12! phone-landscape:grid-rows-[auto_minmax(0,1fr)_auto]! phone-landscape:gap-1.5! phone-landscape:overflow-hidden!"
     >
-      {/* Top Tug-Meter HUD + Circular Countdown Timer + Indonesian School Sports Field Arena */}
+      {/* Top Tug-Meter HUD + Circular Countdown Timer + 3D Nusantara School Stadium Arena */}
       <TugOfWarArena
         leftTeamName={gameState.config.leftTeamName}
         rightTeamName={gameState.config.rightTeamName}
@@ -755,30 +811,33 @@ export const TugOfWarGame: React.FC<GameStagePluginProps> = ({
         timerRemainingMs={gameState.timerRemainingMs}
         compactField={isBuzzMode}
         celebrationBannerText={celebrationBannerText}
+        atmosphere={atmosphere}
       />
 
-      {/* Middle-Bottom Child Touch Zone: Question Card + Single/Dual Answer Panels or Teacher Team Picker */}
+      {/* Middle-Bottom Child Touch Zone (Right Broadcast Column in HP Landscape): Question Card + Answer Panels */}
       <section
         data-testid="tug-question-area"
-        className={`flex min-h-0 flex-1 flex-col justify-between gap-2 overflow-y-auto rounded-2xl border-2 bg-white px-3 py-2 sm:overflow-visible sm:rounded-3xl sm:px-5 sm:py-3 2xl:gap-4 2xl:p-5 ${
+        className={`flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto rounded-2xl border-2 bg-white px-3 py-2 sm:overflow-visible sm:rounded-3xl sm:px-5 sm:py-3 2xl:gap-4 2xl:p-5 phone-landscape:h-full! phone-landscape:min-h-0! phone-landscape:flex-none! phone-landscape:justify-between! phone-landscape:gap-1.5! phone-landscape:overflow-y-auto! phone-landscape:rounded-xl! phone-landscape:px-2.5! phone-landscape:py-2! ${
+          childTouchZone ? 'justify-end' : 'justify-between'
+        } ${
           isBuzzMode
-            ? 'border-[#5EEAD4]'
+            ? 'border-[#5EEAD4] phone-landscape:col-span-7!'
             : isAwaitingTeacherPick
-              ? 'border-[#93C5FD]'
+              ? 'border-[#93C5FD] phone-landscape:col-span-6!'
               : gameState.activeTeam === 'left'
-                ? 'border-[#FCA5A5]'
-                : 'border-[#93C5FD]'
+                ? 'border-[#FCA5A5] phone-landscape:col-span-6!'
+                : 'border-[#93C5FD] phone-landscape:col-span-6!'
         }`}
       >
         {currentQuestion && (
           <>
             {/* Question Header + Prompt + Hybrid Audio Speaker */}
-            <div className="flex shrink-0 flex-col justify-center gap-1.5 sm:min-h-0 sm:flex-1">
+            <div className="flex shrink-0 flex-col justify-center gap-1.5 sm:min-h-0 sm:flex-1 phone-landscape:flex-none! phone-landscape:gap-1!">
               {gameState.phase === 'feedback_lock' && gameState.lastOutcome ? (
                 <div
                   role="status"
                   data-testid="tug-feedback-banner"
-                  className={`flex items-center gap-2 rounded-xl border-2 px-3 py-1 text-xs font-extrabold sm:px-3.5 sm:text-sm ${
+                  className={`flex items-center gap-2 rounded-xl border-2 px-3 py-1 text-xs font-extrabold sm:px-3.5 sm:text-sm phone-landscape:px-2! phone-landscape:py-0.5! phone-landscape:text-[11px]! ${
                     gameState.lastOutcome.isCorrect
                       ? 'border-[#86EFAC] bg-[#ECFDF5] text-[#065F46]'
                       : 'border-[#FDE68A] bg-[#FEF7E6] text-[#92400E]'
@@ -800,7 +859,7 @@ export const TugOfWarGame: React.FC<GameStagePluginProps> = ({
                   </span>
                 </div>
               ) : (
-                <div className="flex flex-wrap items-center justify-between gap-1.5 text-[11px] font-bold text-[#5F6A7B] sm:gap-2 sm:text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-1.5 text-[11px] font-bold text-[#5F6A7B] sm:gap-2 sm:text-xs phone-landscape:text-[10px]!">
                   <span className="tabular-nums">
                     Soal {gameState.currentQuestionIndex + 1} dari{' '}
                     {gameState.questions.length} ·{' '}
@@ -810,7 +869,7 @@ export const TugOfWarGame: React.FC<GameStagePluginProps> = ({
                   </span>
 
                   <span
-                    className={`hidden sm:inline ${
+                    className={`hidden sm:inline phone-landscape:hidden! ${
                       isBuzzMode
                         ? 'text-[#0F766E]'
                         : isAwaitingTeacherPick
@@ -829,31 +888,33 @@ export const TugOfWarGame: React.FC<GameStagePluginProps> = ({
                 </div>
               )}
 
-              <div className="flex flex-col items-stretch justify-between gap-2 sm:flex-row sm:items-center sm:gap-2.5">
-                <div className="flex min-w-0 flex-1 items-center gap-2.5 sm:gap-3">
+              <div className="flex flex-col gap-1.5 lg:flex-row lg:items-center lg:justify-between lg:gap-3 phone-landscape:flex-col! phone-landscape:items-stretch! phone-landscape:gap-1!">
+                <div className="flex min-w-0 flex-1 items-center gap-2 sm:gap-3 phone-landscape:gap-2!">
                   {hasVisual && (
-                    <VisualMediaRenderer
-                      visualType={currentQuestion.visualType}
-                      visualContent={currentQuestion.visualContent}
-                      isOnline={isOnline}
-                      size="sm"
-                    />
+                    <div className="shrink-0 phone-landscape:origin-left! phone-landscape:scale-[0.78]! phone-landscape:-mr-3!">
+                      <VisualMediaRenderer
+                        visualType={currentQuestion.visualType}
+                        visualContent={currentQuestion.visualContent}
+                        isOnline={isOnline}
+                        size="sm"
+                      />
+                    </div>
                   )}
 
                   <div
                     data-testid="tug-question-prompt"
-                    className={`font-display min-w-0 flex-1 font-extrabold leading-snug text-[#151B26] ${
+                    className={`font-display min-w-0 flex-1 font-extrabold leading-snug text-[#151B26] phone-landscape:text-[13px]! phone-landscape:leading-snug! ${
                       isBuzzMode
-                        ? 'text-sm sm:text-lg 2xl:text-2xl'
-                        : 'text-base sm:text-xl 2xl:text-3xl'
+                        ? 'text-sm sm:text-lg 2xl:text-2xl min-[1920px]:text-3xl'
+                        : 'text-[15px] sm:text-xl 2xl:text-3xl min-[1920px]:text-4xl'
                     }`}
                   >
                     <MathTextRenderer text={currentQuestion.pertanyaan} />
                   </div>
                 </div>
 
-                {/* Core Hybrid Audio Button (compact on HP, >= 64x64 px in IFP mode) */}
-                <div className="shrink-0 self-end sm:self-center">
+                {/* Core Hybrid Audio Button (compact row on HP Portrait & Landscape, >= 64x64 px on Tablet/IFP) */}
+                <div className="flex shrink-0 items-center justify-end lg:self-center">
                   <AudioSpeakerButton
                     questionId={currentQuestion.id}
                     audioType={
@@ -869,9 +930,10 @@ export const TugOfWarGame: React.FC<GameStagePluginProps> = ({
                     muted={questionAudioMuted}
                     onToggleMute={() => setQuestionAudioMuted((prev) => !prev)}
                     ifpSize={!isBuzzMode && !isCompactMobile}
+                    compact={isCompactMobile}
                     companionModeActive={companionSpeakerActive}
                     onCompanionDispatch={onCompanionAudioDispatch}
-                    label="Bacakan Soal"
+                    label={isCompactMobile ? 'Bacakan' : 'Bacakan Soal'}
                   />
                 </div>
               </div>
@@ -934,26 +996,26 @@ export const TugOfWarGame: React.FC<GameStagePluginProps> = ({
               /* MODE REBUTAN: Dual Side-by-Side Team Panels with Safe Physical Center Divider & >= 64x64 px Buttons on Tablet/IFP */
               <div
                 data-testid="tug-buzz-dual-panels"
-                className="grid shrink-0 grid-cols-1 items-stretch gap-2 md:grid-cols-[1fr_24px_1fr] md:gap-2"
+                className="grid shrink-0 grid-cols-1 items-stretch gap-2 md:grid-cols-[1fr_24px_1fr] md:gap-2 phone-landscape:grid-cols-[1fr_18px_1fr]! phone-landscape:gap-1!"
               >
                 {/* LEFT RED TEAM PANEL */}
                 <div
                   data-testid="tug-buzz-panel-left"
-                  className="flex flex-col gap-1.5 rounded-2xl border-2 border-[#FCA5A5] bg-[#FEF2F2]/75 p-2 sm:p-2.5"
+                  className="flex flex-col gap-1.5 rounded-2xl border-2 border-[#FCA5A5] bg-[#FEF2F2]/75 p-2 sm:p-2.5 phone-landscape:gap-1! phone-landscape:rounded-xl! phone-landscape:p-1.5!"
                 >
-                  <div className="flex items-center justify-between gap-2 px-1">
-                    <div className="flex min-w-0 items-center gap-1.5">
-                      <LeftTeamCrest className="h-5 w-5 shrink-0" />
-                      <span className="font-display truncate text-xs font-extrabold text-[#991B1B] sm:text-sm">
+                  <div className="flex items-center justify-between gap-2 px-1 phone-landscape:gap-1! phone-landscape:px-0.5!">
+                    <div className="flex min-w-0 items-center gap-1.5 phone-landscape:gap-1!">
+                      <LeftTeamCrest className="h-5 w-5 shrink-0 phone-landscape:h-4! phone-landscape:w-4!" />
+                      <span className="font-display truncate text-xs font-extrabold text-[#991B1B] sm:text-sm phone-landscape:text-[11px]!">
                         {gameState.config.leftTeamName}
                       </span>
                     </div>
-                    <span className="shrink-0 rounded-lg bg-white px-2 py-0.5 text-[11px] font-extrabold text-[#B91C1C] ring-1 ring-[#FECACA] tabular-nums">
-                      Peserta #{gameState.activePlayerByTeam.left}
+                    <span className="shrink-0 rounded-lg bg-white px-2 py-0.5 text-[11px] font-extrabold text-[#B91C1C] ring-1 ring-[#FECACA] tabular-nums phone-landscape:px-1.5! phone-landscape:text-[10px]!">
+                      <span className="phone-landscape:hidden!">Peserta </span>#{gameState.activePlayerByTeam.left}
                     </span>
                   </div>
 
-                  <div className="grid grid-cols-2 gap-1.5 sm:gap-2">
+                  <div className="grid grid-cols-2 gap-1.5 sm:gap-2 phone-landscape:gap-1!">
                     {currentQuestion.options.map((opt, idx) => {
                       const isThisTeamSelected =
                         gameState.lastOutcome?.team === 'left' &&
@@ -976,7 +1038,7 @@ export const TugOfWarGame: React.FC<GameStagePluginProps> = ({
                           data-option-value={opt.value}
                           disabled={isLocked}
                           onClick={() => handleSelectAnswer(opt.value, 'left')}
-                          className={`flex min-h-[48px] w-full items-center gap-2 rounded-xl border-2 border-b-[4px] px-2 py-1.5 text-left transition-transform active:translate-y-[2px] active:border-b-[2px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#DC2626] sm:min-h-[64px] sm:min-w-[64px] sm:px-2.5 2xl:min-h-[76px] 2xl:px-3.5 ${
+                          className={`flex min-h-[48px] w-full items-center gap-2 rounded-xl border-2 border-b-[4px] px-2 py-1.5 text-left transition-transform active:translate-y-[2px] active:border-b-[2px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#DC2626] sm:min-h-[64px] sm:min-w-[64px] sm:px-2.5 2xl:min-h-[76px] 2xl:px-3.5 phone-landscape:min-h-[38px]! phone-landscape:min-w-0! phone-landscape:gap-1! phone-landscape:rounded-lg! phone-landscape:border-b-[3px]! phone-landscape:px-1.5! phone-landscape:py-1! ${
                             isCorrectHighlight
                               ? 'border-[#15803D] border-b-[#14532D] bg-[#DCFCE7] text-[#14532D]'
                               : isWrongSelected
@@ -987,7 +1049,7 @@ export const TugOfWarGame: React.FC<GameStagePluginProps> = ({
                           }`}
                         >
                           <span
-                            className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg font-display text-xs font-extrabold sm:h-9 sm:w-9 sm:text-sm 2xl:h-11 2xl:w-11 2xl:text-base ${
+                            className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg font-display text-xs font-extrabold sm:h-9 sm:w-9 sm:text-sm 2xl:h-11 2xl:w-11 2xl:text-base phone-landscape:h-5! phone-landscape:w-5! phone-landscape:rounded-md! phone-landscape:text-[10px]! ${
                               isCorrectHighlight
                                 ? 'bg-[#15803D] text-white'
                                 : isWrongSelected
@@ -997,7 +1059,7 @@ export const TugOfWarGame: React.FC<GameStagePluginProps> = ({
                           >
                             {opt.letter}
                           </span>
-                          <span className="font-display min-w-0 flex-1 break-words text-xs font-extrabold leading-tight sm:text-base 2xl:text-lg">
+                          <span className="font-display min-w-0 flex-1 break-words text-xs font-extrabold leading-tight sm:text-base 2xl:text-lg phone-landscape:text-[11px]!">
                             <MathTextRenderer text={opt.label} />
                           </span>
                         </button>
@@ -1012,7 +1074,7 @@ export const TugOfWarGame: React.FC<GameStagePluginProps> = ({
                   className="hidden select-none flex-col items-center justify-center md:flex"
                 >
                   <div className="w-0.5 flex-1 rounded-full bg-[#CBD5E1]" />
-                  <span className="my-1 rounded-md bg-[#0F1B2D] px-1 py-0.5 text-[10px] font-extrabold text-white">
+                  <span className="my-1 rounded-md bg-[#0F1B2D] px-1 py-0.5 text-[10px] font-extrabold text-white phone-landscape:px-0.5! phone-landscape:text-[9px]!">
                     VS
                   </span>
                   <div className="w-0.5 flex-1 rounded-full bg-[#CBD5E1]" />
@@ -1021,21 +1083,21 @@ export const TugOfWarGame: React.FC<GameStagePluginProps> = ({
                 {/* RIGHT BLUE TEAM PANEL */}
                 <div
                   data-testid="tug-buzz-panel-right"
-                  className="flex flex-col gap-1.5 rounded-2xl border-2 border-[#93C5FD] bg-[#EFF6FF]/75 p-2 sm:p-2.5"
+                  className="flex flex-col gap-1.5 rounded-2xl border-2 border-[#93C5FD] bg-[#EFF6FF]/75 p-2 sm:p-2.5 phone-landscape:gap-1! phone-landscape:rounded-xl! phone-landscape:p-1.5!"
                 >
-                  <div className="flex items-center justify-between gap-2 px-1">
-                    <span className="shrink-0 rounded-lg bg-white px-2 py-0.5 text-[11px] font-extrabold text-[#1D4ED8] ring-1 ring-[#BFDBFE] tabular-nums">
-                      Peserta #{gameState.activePlayerByTeam.right}
+                  <div className="flex items-center justify-between gap-2 px-1 phone-landscape:gap-1! phone-landscape:px-0.5!">
+                    <span className="shrink-0 rounded-lg bg-white px-2 py-0.5 text-[11px] font-extrabold text-[#1D4ED8] ring-1 ring-[#BFDBFE] tabular-nums phone-landscape:px-1.5! phone-landscape:text-[10px]!">
+                      <span className="phone-landscape:hidden!">Peserta </span>#{gameState.activePlayerByTeam.right}
                     </span>
-                    <div className="flex min-w-0 items-center gap-1.5">
-                      <span className="font-display truncate text-xs font-extrabold text-[#1E3A8A] sm:text-sm">
+                    <div className="flex min-w-0 items-center gap-1.5 phone-landscape:gap-1!">
+                      <span className="font-display truncate text-xs font-extrabold text-[#1E3A8A] sm:text-sm phone-landscape:text-[11px]!">
                         {gameState.config.rightTeamName}
                       </span>
-                      <RightTeamCrest className="h-5 w-5 shrink-0" />
+                      <RightTeamCrest className="h-5 w-5 shrink-0 phone-landscape:h-4! phone-landscape:w-4!" />
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-2 gap-1.5 sm:gap-2">
+                  <div className="grid grid-cols-2 gap-1.5 sm:gap-2 phone-landscape:gap-1!">
                     {currentQuestion.options.map((opt, idx) => {
                       const isThisTeamSelected =
                         gameState.lastOutcome?.team === 'right' &&
@@ -1058,7 +1120,7 @@ export const TugOfWarGame: React.FC<GameStagePluginProps> = ({
                           data-option-value={opt.value}
                           disabled={isLocked}
                           onClick={() => handleSelectAnswer(opt.value, 'right')}
-                          className={`flex min-h-[48px] w-full items-center gap-2 rounded-xl border-2 border-b-[4px] px-2 py-1.5 text-left transition-transform active:translate-y-[2px] active:border-b-[2px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1D4ED8] sm:min-h-[64px] sm:min-w-[64px] sm:px-2.5 2xl:min-h-[76px] 2xl:px-3.5 ${
+                          className={`flex min-h-[48px] w-full items-center gap-2 rounded-xl border-2 border-b-[4px] px-2 py-1.5 text-left transition-transform active:translate-y-[2px] active:border-b-[2px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1D4ED8] sm:min-h-[64px] sm:min-w-[64px] sm:px-2.5 2xl:min-h-[76px] 2xl:px-3.5 phone-landscape:min-h-[38px]! phone-landscape:min-w-0! phone-landscape:gap-1! phone-landscape:rounded-lg! phone-landscape:border-b-[3px]! phone-landscape:px-1.5! phone-landscape:py-1! ${
                             isCorrectHighlight
                               ? 'border-[#15803D] border-b-[#14532D] bg-[#DCFCE7] text-[#14532D]'
                               : isWrongSelected
@@ -1069,7 +1131,7 @@ export const TugOfWarGame: React.FC<GameStagePluginProps> = ({
                           }`}
                         >
                           <span
-                            className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg font-display text-xs font-extrabold sm:h-9 sm:w-9 sm:text-sm 2xl:h-11 2xl:w-11 2xl:text-base ${
+                            className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg font-display text-xs font-extrabold sm:h-9 sm:w-9 sm:text-sm 2xl:h-11 2xl:w-11 2xl:text-base phone-landscape:h-5! phone-landscape:w-5! phone-landscape:rounded-md! phone-landscape:text-[10px]! ${
                               isCorrectHighlight
                                 ? 'bg-[#15803D] text-white'
                                 : isWrongSelected
@@ -1079,7 +1141,7 @@ export const TugOfWarGame: React.FC<GameStagePluginProps> = ({
                           >
                             {opt.letter}
                           </span>
-                          <span className="font-display min-w-0 flex-1 break-words text-xs font-extrabold leading-tight sm:text-base 2xl:text-lg">
+                          <span className="font-display min-w-0 flex-1 break-words text-xs font-extrabold leading-tight sm:text-base 2xl:text-lg phone-landscape:text-[11px]!">
                             <MathTextRenderer text={opt.label} />
                           </span>
                         </button>
@@ -1092,7 +1154,7 @@ export const TugOfWarGame: React.FC<GameStagePluginProps> = ({
               /* STANDARD SINGLE ANSWER GRID (Bergantian & Guru Memilih after pick) */
               <div
                 data-testid="tug-options-grid"
-                className="grid shrink-0 grid-cols-2 gap-2 sm:gap-3 2xl:gap-4"
+                className="grid shrink-0 grid-cols-2 gap-2 sm:gap-3 2xl:gap-4 phone-landscape:gap-1.5!"
               >
                 {currentQuestion.options.map((opt, idx) => {
                   const palette = OPTION_STYLES[idx % OPTION_STYLES.length];
@@ -1116,10 +1178,10 @@ export const TugOfWarGame: React.FC<GameStagePluginProps> = ({
                       data-option-value={opt.value}
                       disabled={isLocked}
                       onClick={() => handleSelectAnswer(opt.value)}
-                      className={`flex w-full items-center gap-2 rounded-xl border-2 border-b-[4px] px-2.5 py-2 text-left transition-transform active:translate-y-[2px] active:border-b-[2px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1B4FD8] sm:min-w-[64px] sm:gap-3.5 sm:rounded-2xl sm:border-b-[5px] sm:px-4 sm:py-2.5 sm:active:translate-y-[3px] ${
+                      className={`flex w-full items-center gap-2 rounded-xl border-2 border-b-[4px] px-2.5 py-2 text-left transition-transform active:translate-y-[2px] active:border-b-[2px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1B4FD8] sm:min-w-[64px] sm:gap-3.5 sm:rounded-2xl sm:border-b-[5px] sm:px-4 sm:py-2.5 sm:active:translate-y-[3px] phone-landscape:min-h-[44px]! phone-landscape:gap-1.5! phone-landscape:rounded-xl! phone-landscape:border-b-[3px]! phone-landscape:px-2! phone-landscape:py-1! ${
                         childTouchZone
-                          ? 'min-h-[52px] sm:min-h-[68px] 2xl:min-h-[84px]'
-                          : 'min-h-[50px] sm:min-h-[64px] 2xl:min-h-[76px]'
+                          ? 'min-h-[56px] sm:min-h-[72px] 2xl:min-h-[92px] min-[1920px]:min-h-[104px]'
+                          : 'min-h-[52px] sm:min-h-[64px] 2xl:min-h-[80px] min-[1920px]:min-h-[92px]'
                       } ${
                         isCorrectHighlight
                           ? 'border-[#15803D] border-b-[#14532D] bg-[#DCFCE7] text-[#14532D]'
@@ -1131,7 +1193,7 @@ export const TugOfWarGame: React.FC<GameStagePluginProps> = ({
                       }`}
                     >
                       <span
-                        className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg font-display text-xs font-extrabold sm:h-11 sm:w-11 sm:rounded-xl sm:text-lg ${
+                        className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg font-display text-xs font-extrabold sm:h-11 sm:w-11 sm:rounded-xl sm:text-lg 2xl:h-12 2xl:w-12 2xl:text-xl phone-landscape:h-6! phone-landscape:w-6! phone-landscape:rounded-md! phone-landscape:text-[11px]! ${
                           isCorrectHighlight
                             ? 'bg-[#15803D] text-white'
                             : isWrongSelected
@@ -1141,7 +1203,7 @@ export const TugOfWarGame: React.FC<GameStagePluginProps> = ({
                       >
                         {opt.letter}
                       </span>
-                      <span className="font-display min-w-0 flex-1 break-words text-sm font-extrabold leading-tight sm:text-lg sm:leading-snug xl:text-xl">
+                      <span className="font-display min-w-0 flex-1 break-words text-sm font-extrabold leading-tight sm:text-lg sm:leading-snug xl:text-xl 2xl:text-2xl phone-landscape:text-xs! phone-landscape:leading-tight!">
                         <MathTextRenderer text={opt.label} />
                       </span>
                     </button>
@@ -1154,8 +1216,8 @@ export const TugOfWarGame: React.FC<GameStagePluginProps> = ({
       </section>
 
       {/* Separate Bottom-Right Teacher Control Dock (Single Compact Row + Upward Spotlight Popover) */}
-      <div className="relative flex shrink-0 flex-wrap items-center justify-between gap-2 px-1">
-        <p className="hidden text-xs font-semibold text-[#5F6A7B] xl:block">
+      <div className="relative flex shrink-0 flex-wrap items-center justify-between gap-2 px-1 phone-landscape:col-span-12! phone-landscape:px-0!">
+        <p className="hidden text-xs font-semibold text-[#5F6A7B] xl:block phone-landscape:hidden!">
           Target: {gameState.config.targetSteps} langkah ·{' '}
           {TURN_MODE_LABELS[gameState.config.turnMode]} ·{' '}
           {gameState.config.teamSize}v{gameState.config.teamSize}
@@ -1167,7 +1229,7 @@ export const TugOfWarGame: React.FC<GameStagePluginProps> = ({
             role="dialog"
             aria-label="Pengaturan sorotan peserta dan pembahasan"
             data-testid="tug-spotlight-popover"
-            className="absolute right-1 bottom-16 z-20 w-full max-w-md rounded-2xl border-2 border-[#CBD5E1] bg-white p-4 shadow-xl"
+            className="absolute right-1 bottom-16 z-20 w-full max-w-md rounded-2xl border-2 border-[#CBD5E1] bg-white p-4 shadow-xl phone-landscape:bottom-11! phone-landscape:max-h-[75dvh]! phone-landscape:overflow-y-auto! phone-landscape:p-3!"
           >
             <div className="flex items-center justify-between gap-2 border-b border-[#E2E8F0] pb-2.5">
               <div>
@@ -1301,9 +1363,9 @@ export const TugOfWarGame: React.FC<GameStagePluginProps> = ({
 
         <div
           data-testid="tug-teacher-controls"
-          className="flex w-full items-center justify-between gap-1 rounded-2xl border border-[#CBD5E1] bg-white px-1.5 py-1 sm:ml-auto sm:w-auto sm:flex-wrap sm:justify-end sm:gap-2 sm:px-2.5 sm:py-1.5"
+          className="flex w-full items-center justify-between gap-1 rounded-2xl border border-[#CBD5E1] bg-white px-1.5 py-1 sm:ml-auto sm:w-auto sm:flex-wrap sm:justify-end sm:gap-2 sm:px-2.5 sm:py-1.5 phone-landscape:w-full! phone-landscape:flex-nowrap! phone-landscape:justify-between! phone-landscape:gap-1! phone-landscape:rounded-xl! phone-landscape:px-2! phone-landscape:py-0.5!"
         >
-          <span className="hidden pr-0.5 text-[11px] font-extrabold text-[#5F6A7B] sm:inline">
+          <span className="hidden pr-0.5 text-[11px] font-extrabold text-[#5F6A7B] sm:inline phone-landscape:text-[10px]!">
             Kontrol Guru:
           </span>
 
@@ -1315,15 +1377,15 @@ export const TugOfWarGame: React.FC<GameStagePluginProps> = ({
             aria-label={`Sorotan peserta #${gameState.activePlayerByTeam.left} dan #${gameState.activePlayerByTeam.right}`}
             title="Sorotan Nomor Peserta & Pembahasan"
             onClick={() => setSpotlightPopoverOpen((prev) => !prev)}
-            className={`sdp-pressable inline-flex min-h-[38px] items-center justify-center gap-1 rounded-xl border px-2 text-[11px] font-extrabold whitespace-nowrap sm:min-h-[48px] sm:gap-1.5 sm:px-3 sm:text-sm ${
+            className={`sdp-pressable inline-flex min-h-[38px] items-center justify-center gap-1 rounded-xl border px-2 text-[11px] font-extrabold whitespace-nowrap sm:min-h-[48px] sm:gap-1.5 sm:px-3 sm:text-sm phone-landscape:min-h-[32px]! phone-landscape:rounded-lg! phone-landscape:px-2! phone-landscape:text-[11px]! ${
               spotlightPopoverOpen
                 ? 'border-[#1B4FD8] bg-[#EEF3FF] text-[#1B4FD8]'
                 : 'border-[#CBD5E1] bg-[#F8FAFC] text-[#151B26] hover:bg-[#E8EEF5]'
             }`}
           >
-            <Users className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <Users className="h-4 w-4 shrink-0 phone-landscape:h-3.5! phone-landscape:w-3.5!" aria-hidden="true" />
             <span className="tabular-nums">
-              <span className="hidden sm:inline">Sorotan </span>#
+              <span className="hidden sm:inline phone-landscape:hidden!">Sorotan </span>#
               {gameState.activePlayerByTeam.left}/#
               {gameState.activePlayerByTeam.right}
             </span>
@@ -1338,15 +1400,42 @@ export const TugOfWarGame: React.FC<GameStagePluginProps> = ({
               title="Tambah Waktu +10 detik"
               disabled={!canExtendTimer}
               onClick={handleExtendTimer}
-              className="sdp-pressable inline-flex min-h-[38px] items-center justify-center gap-0.5 rounded-xl border border-[#5EEAD4] bg-[#F0FDFA] px-2 text-[11px] font-extrabold text-[#0F766E] hover:bg-[#CCFBF1] disabled:opacity-50 whitespace-nowrap sm:min-h-[48px] sm:gap-1 sm:px-3 sm:text-sm"
+              className="sdp-pressable inline-flex min-h-[38px] items-center justify-center gap-0.5 rounded-xl border border-[#5EEAD4] bg-[#F0FDFA] px-2 text-[11px] font-extrabold text-[#0F766E] hover:bg-[#CCFBF1] disabled:opacity-50 whitespace-nowrap sm:min-h-[48px] sm:gap-1 sm:px-3 sm:text-sm phone-landscape:min-h-[32px]! phone-landscape:rounded-lg! phone-landscape:px-2! phone-landscape:text-[11px]!"
             >
-              <Plus className="h-3.5 w-3.5 shrink-0 sm:h-4 sm:w-4" aria-hidden="true" />
+              <Plus className="h-3.5 w-3.5 shrink-0 sm:h-4 sm:w-4 phone-landscape:h-3.5! phone-landscape:w-3.5!" aria-hidden="true" />
               <span>
-                10<span className="hidden sm:inline"> dtk</span>
-                <span className="sm:hidden">s</span>
+                10<span className="hidden sm:inline phone-landscape:hidden!"> dtk</span>
+                <span className="sm:hidden phone-landscape:inline!">s</span>
               </span>
             </button>
           )}
+
+          {/* Mid-Match Stadium Atmosphere Theme Switch (Siang -> Sore -> Malam) */}
+          <button
+            type="button"
+            data-testid="tug-atmosphere-btn"
+            aria-label={`Ubah suasana stadion (saat ini ${STADIUM_ATMOSPHERE_PRESETS[atmosphere].label})`}
+            title={`Suasana Stadion: ${STADIUM_ATMOSPHERE_PRESETS[atmosphere].label}`}
+            onClick={handleCycleAtmosphere}
+            className={`sdp-pressable inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-xl border px-2 text-xs font-extrabold whitespace-nowrap sm:min-h-[48px] sm:px-3 sm:text-sm phone-landscape:min-h-[32px]! phone-landscape:rounded-lg! phone-landscape:px-2! phone-landscape:text-[11px]! ${
+              atmosphere === 'malam'
+                ? 'border-[#1E3A8A] bg-[#0F172A] text-[#E0F2FE]'
+                : atmosphere === 'sore'
+                  ? 'border-[#F59E0B] bg-[#FFFBEB] text-[#B45309]'
+                  : 'border-[#7DD3FC] bg-[#F0F9FF] text-[#0369A1]'
+            }`}
+          >
+            {atmosphere === 'malam' ? (
+              <Moon className="h-4 w-4 shrink-0 phone-landscape:h-3.5! phone-landscape:w-3.5!" aria-hidden="true" />
+            ) : atmosphere === 'sore' ? (
+              <Sunset className="h-4 w-4 shrink-0 phone-landscape:h-3.5! phone-landscape:w-3.5!" aria-hidden="true" />
+            ) : (
+              <Sun className="h-4 w-4 shrink-0 phone-landscape:h-3.5! phone-landscape:w-3.5!" aria-hidden="true" />
+            )}
+            <span className="hidden sm:inline">
+              {STADIUM_ATMOSPHERE_PRESETS[atmosphere].shortLabel}
+            </span>
+          </button>
 
           {/* Mid-Match Reduced Motion Toggle */}
           <button
@@ -1356,13 +1445,13 @@ export const TugOfWarGame: React.FC<GameStagePluginProps> = ({
             aria-label={reducedMotion ? 'Animasi Hemat Aktif' : 'Kurangi Animasi'}
             title={reducedMotion ? 'Animasi: Hemat' : 'Kurangi Animasi'}
             onClick={handleToggleReducedMotion}
-            className={`sdp-pressable inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-xl border px-2.5 text-xs font-extrabold whitespace-nowrap sm:min-h-[48px] sm:px-3 sm:text-sm ${
+            className={`sdp-pressable inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-xl border px-2 text-xs font-extrabold whitespace-nowrap sm:min-h-[48px] sm:px-3 sm:text-sm phone-landscape:min-h-[32px]! phone-landscape:rounded-lg! phone-landscape:px-2! phone-landscape:text-[11px]! ${
               reducedMotion
                 ? 'border-[#1B4FD8] bg-[#EEF3FF] text-[#1B4FD8]'
                 : 'border-[#CBD5E1] bg-[#F8FAFC] text-[#151B26] hover:bg-[#E8EEF5]'
             }`}
           >
-            <Sparkles className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <Sparkles className="h-4 w-4 shrink-0 phone-landscape:h-3.5! phone-landscape:w-3.5!" aria-hidden="true" />
             <span className="hidden sm:inline">
               {reducedMotion ? 'Animasi: Hemat' : 'Animasi'}
             </span>
@@ -1374,16 +1463,16 @@ export const TugOfWarGame: React.FC<GameStagePluginProps> = ({
             aria-label={isPausedOverlayVisible ? 'Lanjutkan pertandingan' : 'Jeda pertandingan'}
             title={isPausedOverlayVisible ? 'Lanjutkan' : 'Jeda'}
             onClick={handleTogglePause}
-            className="sdp-pressable inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-xl border border-[#CBD5E1] bg-[#F8FAFC] px-2.5 text-xs font-extrabold text-[#151B26] hover:bg-[#E8EEF5] whitespace-nowrap sm:min-h-[48px] sm:px-3 sm:text-sm"
+            className="sdp-pressable inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-xl border border-[#CBD5E1] bg-[#F8FAFC] px-2 text-xs font-extrabold text-[#151B26] hover:bg-[#E8EEF5] whitespace-nowrap sm:min-h-[48px] sm:px-3 sm:text-sm phone-landscape:min-h-[32px]! phone-landscape:rounded-lg! phone-landscape:px-2! phone-landscape:text-[11px]!"
           >
             {isPausedOverlayVisible ? (
               <>
-                <Play className="h-4 w-4 shrink-0 text-[#0F766E]" aria-hidden="true" />
+                <Play className="h-4 w-4 shrink-0 text-[#0F766E] phone-landscape:h-3.5! phone-landscape:w-3.5!" aria-hidden="true" />
                 <span className="hidden sm:inline">Lanjutkan</span>
               </>
             ) : (
               <>
-                <Pause className="h-4 w-4 shrink-0 text-[#1B4FD8]" aria-hidden="true" />
+                <Pause className="h-4 w-4 shrink-0 text-[#1B4FD8] phone-landscape:h-3.5! phone-landscape:w-3.5!" aria-hidden="true" />
                 <span className="hidden sm:inline">Jeda</span>
               </>
             )}
@@ -1396,9 +1485,9 @@ export const TugOfWarGame: React.FC<GameStagePluginProps> = ({
             title={celebratingVictory ? 'Lihat Podium' : 'Lewati Soal'}
             disabled={isPausedOverlayVisible || gameState.phase === 'pack_exhausted'}
             onClick={handleSkipOrNext}
-            className="sdp-pressable inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-xl border border-[#CBD5E1] bg-[#F8FAFC] px-2.5 text-xs font-extrabold text-[#151B26] hover:bg-[#E8EEF5] disabled:opacity-50 whitespace-nowrap sm:min-h-[48px] sm:px-3 sm:text-sm"
+            className="sdp-pressable inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-xl border border-[#CBD5E1] bg-[#F8FAFC] px-2 text-xs font-extrabold text-[#151B26] hover:bg-[#E8EEF5] disabled:opacity-50 whitespace-nowrap sm:min-h-[48px] sm:px-3 sm:text-sm phone-landscape:min-h-[32px]! phone-landscape:rounded-lg! phone-landscape:px-2! phone-landscape:text-[11px]!"
           >
-            <SkipForward className="h-4 w-4 shrink-0 text-[#0F766E]" aria-hidden="true" />
+            <SkipForward className="h-4 w-4 shrink-0 text-[#0F766E] phone-landscape:h-3.5! phone-landscape:w-3.5!" aria-hidden="true" />
             <span className={celebratingVictory ? 'inline' : 'hidden sm:inline'}>
               {celebratingVictory ? 'Lihat Podium' : 'Lewati'}
             </span>
@@ -1413,9 +1502,9 @@ export const TugOfWarGame: React.FC<GameStagePluginProps> = ({
               setSpotlightPopoverOpen(false);
               setConfirmEndOpen(true);
             }}
-            className="sdp-pressable inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-xl border border-[#FCA5A5] bg-[#FEF2F2] px-2.5 text-xs font-extrabold text-[#B91C1C] hover:bg-[#FEE2E2] whitespace-nowrap sm:min-h-[48px] sm:px-3 sm:text-sm"
+            className="sdp-pressable inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-xl border border-[#FCA5A5] bg-[#FEF2F2] px-2 text-xs font-extrabold text-[#B91C1C] hover:bg-[#FEE2E2] whitespace-nowrap sm:min-h-[48px] sm:px-3 sm:text-sm phone-landscape:min-h-[32px]! phone-landscape:rounded-lg! phone-landscape:px-2! phone-landscape:text-[11px]!"
           >
-            <Flag className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <Flag className="h-4 w-4 shrink-0 phone-landscape:h-3.5! phone-landscape:w-3.5!" aria-hidden="true" />
             <span className="hidden sm:inline">Akhiri</span>
           </button>
         </div>
@@ -1428,74 +1517,80 @@ export const TugOfWarGame: React.FC<GameStagePluginProps> = ({
           aria-modal="true"
           aria-label="Pembahasan korektif soal"
           data-testid="tug-explanation-overlay"
-          className="absolute inset-0 z-20 flex items-center justify-center rounded-3xl bg-[#0F1B2D]/78 p-4"
+          className="absolute inset-0 z-20 flex items-center justify-center overflow-y-auto rounded-3xl bg-[#0F1B2D]/78 p-4 phone-landscape:rounded-xl! phone-landscape:p-2!"
         >
-          <div className="w-full max-w-2xl rounded-3xl border-2 border-[#5EEAD4] bg-white p-6 shadow-xl sm:p-7">
-            <div className="flex items-start gap-3.5">
-              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-[#FEF7E6] text-[#B45309]">
+          <div className="w-full max-w-2xl rounded-3xl border-2 border-[#5EEAD4] bg-white p-6 shadow-xl sm:p-7 phone-landscape:max-w-3xl! phone-landscape:rounded-2xl! phone-landscape:p-3!">
+            <div className="flex items-start gap-3.5 phone-landscape:items-center! phone-landscape:gap-2.5!">
+              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-[#FEF7E6] text-[#B45309] phone-landscape:h-9! phone-landscape:w-9! phone-landscape:rounded-xl!">
                 {gameState.lastOutcome?.isTimeout ? (
-                  <Clock className="h-6 w-6" aria-hidden="true" />
+                  <Clock className="h-6 w-6 phone-landscape:h-4! phone-landscape:w-4!" aria-hidden="true" />
                 ) : (
-                  <BookOpen className="h-6 w-6" aria-hidden="true" />
+                  <BookOpen className="h-6 w-6 phone-landscape:h-4! phone-landscape:w-4!" aria-hidden="true" />
                 )}
               </div>
               <div className="min-w-0 flex-1">
-                <h2 className="font-display text-xl font-extrabold text-[#151B26] sm:text-2xl">
+                <h2 className="font-display text-xl font-extrabold text-[#151B26] sm:text-2xl phone-landscape:text-base! phone-landscape:leading-tight!">
                   {gameState.lastOutcome?.isTimeout
                     ? 'Waktu Habis — Mari Lihat Jawabannya'
                     : 'Belum Tepat — Mari Pelajari Bersama'}
                 </h2>
-                <p className="mt-1 text-xs font-semibold text-[#5F6A7B] sm:text-sm">
+                <p className="mt-1 text-xs font-semibold text-[#5F6A7B] sm:text-sm phone-landscape:mt-0.5! phone-landscape:text-[11px]! phone-landscape:leading-snug!">
                   Tali tetap di posisi semula dan tidak mengurangi poin regu.
                   Simak kunci jawaban berikut sebelum melanjutkan.
                 </p>
               </div>
             </div>
 
-            {/* Correct Answer Box (KaTeX rendered) */}
             <div
-              data-testid="tug-explanation-correct-answer"
-              className="mt-4 rounded-2xl border-2 border-[#86EFAC] bg-[#ECFDF5] p-4"
+              className={`mt-4 flex flex-col gap-3 phone-landscape:mt-2! phone-landscape:gap-2! ${
+                hasPembahasan ? 'phone-landscape:grid! phone-landscape:grid-cols-2!' : ''
+              }`}
             >
-              <p className="text-xs font-extrabold uppercase tracking-wide text-[#065F46]">
-                Jawaban yang Benar
-              </p>
-              <div className="mt-1.5 flex items-center gap-3">
-                {correctOptionMatch && (
-                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#15803D] font-display text-base font-extrabold text-white">
-                    {correctOptionMatch.letter}
-                  </span>
-                )}
-                <div className="font-display min-w-0 flex-1 text-lg font-extrabold text-[#14532D] sm:text-xl">
-                  <MathTextRenderer text={correctDisplayLabel} />
+              {/* Correct Answer Box (KaTeX rendered) */}
+              <div
+                data-testid="tug-explanation-correct-answer"
+                className="rounded-2xl border-2 border-[#86EFAC] bg-[#ECFDF5] p-4 phone-landscape:rounded-xl! phone-landscape:p-2.5!"
+              >
+                <p className="text-xs font-extrabold uppercase tracking-wide text-[#065F46] phone-landscape:text-[10px]!">
+                  Jawaban yang Benar
+                </p>
+                <div className="mt-1.5 flex items-center gap-3 phone-landscape:mt-1! phone-landscape:gap-2!">
+                  {correctOptionMatch && (
+                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#15803D] font-display text-base font-extrabold text-white phone-landscape:h-7! phone-landscape:w-7! phone-landscape:rounded-lg! phone-landscape:text-xs!">
+                      {correctOptionMatch.letter}
+                    </span>
+                  )}
+                  <div className="font-display min-w-0 flex-1 text-lg font-extrabold text-[#14532D] sm:text-xl phone-landscape:text-sm! phone-landscape:leading-snug!">
+                    <MathTextRenderer text={correctDisplayLabel} />
+                  </div>
                 </div>
               </div>
+
+              {/* Optional Pembahasan Box (rendered ONLY if non-empty — never shows awkward blank box) */}
+              {hasPembahasan && (
+                <div
+                  data-testid="tug-explanation-body"
+                  className="rounded-2xl border border-[#D2DAE4] bg-[#F8FAFC] p-4 phone-landscape:rounded-xl! phone-landscape:p-2.5!"
+                >
+                  <p className="text-xs font-extrabold uppercase tracking-wide text-[#3D4756] phone-landscape:text-[10px]!">
+                    Pembahasan Singkat
+                  </p>
+                  <div className="mt-1.5 text-sm font-medium leading-relaxed text-[#151B26] sm:text-base phone-landscape:mt-1! phone-landscape:text-xs! phone-landscape:leading-snug!">
+                    <MathTextRenderer text={currentQuestion.pembahasan} />
+                  </div>
+                </div>
+              )}
             </div>
 
-            {/* Optional Pembahasan Box (rendered ONLY if non-empty — never shows awkward blank box) */}
-            {hasPembahasan && (
-              <div
-                data-testid="tug-explanation-body"
-                className="mt-3 rounded-2xl border border-[#D2DAE4] bg-[#F8FAFC] p-4"
-              >
-                <p className="text-xs font-extrabold uppercase tracking-wide text-[#3D4756]">
-                  Pembahasan Singkat
-                </p>
-                <div className="mt-1.5 text-sm font-medium leading-relaxed text-[#151B26] sm:text-base">
-                  <MathTextRenderer text={currentQuestion.pembahasan} />
-                </div>
-              </div>
-            )}
-
-            <div className="mt-5 flex justify-end">
+            <div className="mt-5 flex justify-end phone-landscape:mt-2.5!">
               <button
                 type="button"
                 data-testid="tug-explanation-next-btn"
                 onClick={handleAdvanceFromExplanation}
-                className="sdp-pressable inline-flex min-h-[60px] w-full items-center justify-center gap-2.5 rounded-2xl bg-[#1B4FD8] px-6 text-base font-extrabold text-white hover:bg-[#163FB0] sm:w-auto"
+                className="sdp-pressable inline-flex min-h-[60px] w-full items-center justify-center gap-2.5 rounded-2xl bg-[#1B4FD8] px-6 text-base font-extrabold text-white hover:bg-[#163FB0] sm:w-auto phone-landscape:min-h-[40px]! phone-landscape:rounded-xl! phone-landscape:px-5! phone-landscape:text-sm!"
               >
                 <span>Lanjut ke Soal Berikutnya</span>
-                <ArrowRight className="h-5 w-5 shrink-0" aria-hidden="true" />
+                <ArrowRight className="h-5 w-5 shrink-0 phone-landscape:h-4! phone-landscape:w-4!" aria-hidden="true" />
               </button>
             </div>
           </div>
@@ -1509,25 +1604,25 @@ export const TugOfWarGame: React.FC<GameStagePluginProps> = ({
           aria-modal="true"
           aria-label="Permainan dijeda"
           data-testid="tug-pause-overlay"
-          className="absolute inset-0 z-20 flex items-center justify-center rounded-3xl bg-[#0F1B2D]/75 p-4"
+          className="absolute inset-0 z-20 flex items-center justify-center overflow-y-auto rounded-3xl bg-[#0F1B2D]/75 p-4 phone-landscape:rounded-xl! phone-landscape:p-2!"
         >
-          <div className="w-full max-w-md rounded-3xl border-2 border-[#D2DAE4] bg-white p-7 text-center shadow-lg">
-            <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-[#EEF3FF] text-[#1B4FD8]">
-              <Pause className="h-8 w-8" aria-hidden="true" />
+          <div className="w-full max-w-md rounded-3xl border-2 border-[#D2DAE4] bg-white p-7 text-center shadow-lg phone-landscape:rounded-2xl! phone-landscape:p-4!">
+            <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-[#EEF3FF] text-[#1B4FD8] phone-landscape:h-10! phone-landscape:w-10! phone-landscape:rounded-xl!">
+              <Pause className="h-8 w-8 phone-landscape:h-5! phone-landscape:w-5!" aria-hidden="true" />
             </div>
-            <h2 className="font-display mt-4 text-2xl font-extrabold text-[#151B26]">
+            <h2 className="font-display mt-4 text-2xl font-extrabold text-[#151B26] phone-landscape:mt-2! phone-landscape:text-lg!">
               Permainan Dijeda
             </h2>
-            <p className="mt-2 text-sm text-[#3D4756]">
+            <p className="mt-2 text-sm text-[#3D4756] phone-landscape:mt-1! phone-landscape:text-xs!">
               Seluruh gerakan animasi, timer, dan tombol jawaban dikunci
               sementara agar guru dapat berdiskusi dengan kelas dengan tenang.
             </p>
-            <div className="mt-6 flex flex-col gap-2.5 sm:flex-row sm:justify-center">
+            <div className="mt-6 flex flex-col gap-2.5 sm:flex-row sm:justify-center phone-landscape:mt-3! phone-landscape:flex-row!">
               <button
                 type="button"
                 data-testid="tug-resume-btn"
                 onClick={handleTogglePause}
-                className="sdp-pressable inline-flex min-h-[58px] flex-1 items-center justify-center gap-2 rounded-2xl bg-[#15803D] px-6 text-base font-extrabold text-white hover:bg-[#166534]"
+                className="sdp-pressable inline-flex min-h-[58px] flex-1 items-center justify-center gap-2 rounded-2xl bg-[#15803D] px-6 text-base font-extrabold text-white hover:bg-[#166534] phone-landscape:min-h-[42px]! phone-landscape:rounded-xl! phone-landscape:text-sm!"
               >
                 <Play className="h-5 w-5 shrink-0 fill-current" aria-hidden="true" />
                 <span>Lanjutkan</span>
@@ -1535,7 +1630,7 @@ export const TugOfWarGame: React.FC<GameStagePluginProps> = ({
               <button
                 type="button"
                 onClick={() => setConfirmEndOpen(true)}
-                className="sdp-pressable inline-flex min-h-[58px] items-center justify-center gap-2 rounded-2xl border-2 border-[#FCA5A5] bg-[#FEF2F2] px-5 text-sm font-extrabold text-[#B91C1C] hover:bg-[#FEE2E2]"
+                className="sdp-pressable inline-flex min-h-[58px] items-center justify-center gap-2 rounded-2xl border-2 border-[#FCA5A5] bg-[#FEF2F2] px-5 text-sm font-extrabold text-[#B91C1C] hover:bg-[#FEE2E2] phone-landscape:min-h-[42px]! phone-landscape:rounded-xl!"
               >
                 <Flag className="h-4 w-4 shrink-0" aria-hidden="true" />
                 <span>Akhiri</span>
@@ -1552,13 +1647,13 @@ export const TugOfWarGame: React.FC<GameStagePluginProps> = ({
           aria-modal="true"
           aria-label="Soal dalam paket telah habis"
           data-testid="tug-exhausted-overlay"
-          className="absolute inset-0 z-20 flex items-center justify-center rounded-3xl bg-[#0F1B2D]/78 p-4"
+          className="absolute inset-0 z-20 flex items-center justify-center overflow-y-auto rounded-3xl bg-[#0F1B2D]/78 p-4 phone-landscape:items-start! phone-landscape:rounded-xl! phone-landscape:p-2!"
         >
-          <div className="w-full max-w-xl rounded-3xl border-2 border-[#FDE68A] bg-white p-6 text-center shadow-lg sm:p-7">
-            <h2 className="font-display text-2xl font-extrabold text-[#151B26]">
+          <div className="w-full max-w-xl rounded-3xl border-2 border-[#FDE68A] bg-white p-6 text-center shadow-lg sm:p-7 phone-landscape:rounded-2xl! phone-landscape:p-4!">
+            <h2 className="font-display text-2xl font-extrabold text-[#151B26] phone-landscape:text-lg!">
               Semua Soal di Paket Ini Sudah Ditampilkan
             </h2>
-            <p className="mt-2 text-sm leading-relaxed text-[#3D4756]">
+            <p className="mt-2 text-sm leading-relaxed text-[#3D4756] phone-landscape:mt-1! phone-landscape:text-xs!">
               Belum ada regu yang mencapai target {gameState.config.targetSteps}{' '}
               langkah (posisi tali saat ini:{' '}
               <strong className="tabular-nums text-[#151B26]">
@@ -1569,12 +1664,12 @@ export const TugOfWarGame: React.FC<GameStagePluginProps> = ({
               ). Pilih langkah selanjutnya untuk kelas:
             </p>
 
-            <div className="mt-5 grid grid-cols-1 gap-2.5">
+            <div className="mt-5 grid grid-cols-1 gap-2.5 phone-landscape:mt-3! phone-landscape:gap-1.5!">
               <button
                 type="button"
                 data-testid="exhausted-end-btn"
                 onClick={() => handleExhaustedChoice('end_now')}
-                className="sdp-pressable inline-flex min-h-[58px] items-center justify-center gap-2.5 rounded-2xl bg-[#1B4FD8] px-5 text-base font-extrabold text-white hover:bg-[#163FB0]"
+                className="sdp-pressable inline-flex min-h-[58px] items-center justify-center gap-2.5 rounded-2xl bg-[#1B4FD8] px-5 text-base font-extrabold text-white hover:bg-[#163FB0] phone-landscape:min-h-[42px]! phone-landscape:rounded-xl! phone-landscape:text-sm!"
               >
                 <Flag className="h-5 w-5 shrink-0" aria-hidden="true" />
                 <span>Akhiri dengan Hasil Saat Ini</span>
@@ -1584,7 +1679,7 @@ export const TugOfWarGame: React.FC<GameStagePluginProps> = ({
                 type="button"
                 data-testid="exhausted-repeat-btn"
                 onClick={() => handleExhaustedChoice('repeat_order')}
-                className="sdp-pressable inline-flex min-h-[56px] items-center justify-center gap-2.5 rounded-2xl border-2 border-[#D2DAE4] bg-[#F8FAFC] px-5 text-sm font-extrabold text-[#151B26] hover:bg-[#E8EEF5] sm:text-base"
+                className="sdp-pressable inline-flex min-h-[56px] items-center justify-center gap-2.5 rounded-2xl border-2 border-[#D2DAE4] bg-[#F8FAFC] px-5 text-sm font-extrabold text-[#151B26] hover:bg-[#E8EEF5] sm:text-base phone-landscape:min-h-[40px]! phone-landscape:rounded-xl! phone-landscape:text-xs!"
               >
                 <RefreshCw className="h-5 w-5 shrink-0 text-[#0F766E]" aria-hidden="true" />
                 <span>Ulangi Paket (Urutan Sama)</span>
@@ -1594,7 +1689,7 @@ export const TugOfWarGame: React.FC<GameStagePluginProps> = ({
                 type="button"
                 data-testid="exhausted-shuffle-btn"
                 onClick={() => handleExhaustedChoice('shuffle_continue')}
-                className="sdp-pressable inline-flex min-h-[56px] items-center justify-center gap-2.5 rounded-2xl border-2 border-[#D2DAE4] bg-[#F8FAFC] px-5 text-sm font-extrabold text-[#151B26] hover:bg-[#E8EEF5] sm:text-base"
+                className="sdp-pressable inline-flex min-h-[56px] items-center justify-center gap-2.5 rounded-2xl border-2 border-[#D2DAE4] bg-[#F8FAFC] px-5 text-sm font-extrabold text-[#151B26] hover:bg-[#E8EEF5] sm:text-base phone-landscape:min-h-[40px]! phone-landscape:rounded-xl! phone-landscape:text-xs!"
               >
                 <Shuffle className="h-5 w-5 shrink-0 text-[#1B4FD8]" aria-hidden="true" />
                 <span>Lanjutkan dengan Pengacakan Ulang</span>
@@ -1611,22 +1706,22 @@ export const TugOfWarGame: React.FC<GameStagePluginProps> = ({
           aria-modal="true"
           aria-label="Konfirmasi akhiri permainan"
           data-testid="tug-confirm-end-modal"
-          className="absolute inset-0 z-30 flex items-center justify-center rounded-3xl bg-[#0F1B2D]/80 p-4"
+          className="absolute inset-0 z-30 flex items-center justify-center overflow-y-auto rounded-3xl bg-[#0F1B2D]/80 p-4 phone-landscape:rounded-xl! phone-landscape:p-2!"
         >
-          <div className="w-full max-w-md rounded-3xl border-2 border-[#FCA5A5] bg-white p-6 text-center shadow-lg">
-            <h2 className="font-display text-xl font-extrabold text-[#151B26]">
+          <div className="w-full max-w-md rounded-3xl border-2 border-[#FCA5A5] bg-white p-6 text-center shadow-lg phone-landscape:rounded-2xl! phone-landscape:p-4!">
+            <h2 className="font-display text-xl font-extrabold text-[#151B26] phone-landscape:text-base!">
               Akhiri Permainan Sekarang?
             </h2>
-            <p className="mt-2 text-sm text-[#3D4756]">
+            <p className="mt-2 text-sm text-[#3D4756] phone-landscape:mt-1! phone-landscape:text-xs!">
               Hasil sementara akan ditampilkan di Layar Podium dan disimpan ke
               riwayat lokal perangkat ini.
             </p>
-            <div className="mt-5 flex items-center justify-center gap-3">
+            <div className="mt-5 flex items-center justify-center gap-3 phone-landscape:mt-3! phone-landscape:gap-2!">
               <button
                 type="button"
                 data-testid="tug-confirm-end-cancel"
                 onClick={() => setConfirmEndOpen(false)}
-                className="sdp-pressable min-h-[54px] flex-1 rounded-2xl border-2 border-[#D2DAE4] bg-[#F8FAFC] px-4 text-sm font-extrabold text-[#151B26] hover:bg-[#E8EEF5]"
+                className="sdp-pressable min-h-[54px] flex-1 rounded-2xl border-2 border-[#D2DAE4] bg-[#F8FAFC] px-4 text-sm font-extrabold text-[#151B26] hover:bg-[#E8EEF5] phone-landscape:min-h-[40px]! phone-landscape:rounded-xl! phone-landscape:text-xs!"
               >
                 Batal
               </button>
@@ -1634,7 +1729,7 @@ export const TugOfWarGame: React.FC<GameStagePluginProps> = ({
                 type="button"
                 data-testid="tug-confirm-end-accept"
                 onClick={handleConfirmEndNow}
-                className="sdp-pressable min-h-[54px] flex-1 rounded-2xl bg-[#B91C1C] px-4 text-sm font-extrabold text-white hover:bg-[#991B1B]"
+                className="sdp-pressable min-h-[54px] flex-1 rounded-2xl bg-[#B91C1C] px-4 text-sm font-extrabold text-white hover:bg-[#991B1B] phone-landscape:min-h-[40px]! phone-landscape:rounded-xl! phone-landscape:text-xs!"
               >
                 Ya, Akhiri
               </button>

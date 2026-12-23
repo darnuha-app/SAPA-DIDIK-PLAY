@@ -204,7 +204,7 @@ export const LongPressGuardButton: React.FC<LongPressGuardButtonProps> = ({
         onKeyDown={handleKeyDown}
         onKeyUp={handleKeyUp}
         onContextMenu={(event) => event.preventDefault()}
-        className={`relative inline-flex min-h-[48px] min-w-[48px] items-center justify-center gap-2 overflow-hidden rounded-xl border-2 px-3.5 py-2 text-xs font-extrabold select-none touch-none transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#B91C1C] whitespace-nowrap shrink-0 sm:px-4 sm:text-sm ${
+        className={`relative inline-flex min-h-[48px] min-w-[48px] items-center justify-center gap-2 overflow-hidden rounded-xl border-2 px-3.5 py-2 text-xs font-extrabold select-none touch-none transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#B91C1C] whitespace-nowrap shrink-0 sm:px-4 sm:text-sm phone-landscape:min-h-[34px]! phone-landscape:min-w-[34px]! phone-landscape:gap-1.5! phone-landscape:rounded-lg! phone-landscape:px-2.5! phone-landscape:py-1! phone-landscape:text-xs! ${
           isHolding
             ? 'border-[#991B1B] bg-[#FEF2F2] text-[#7F1D1D] ring-2 ring-[#DC2626]/30'
             : 'border-[#B91C1C] bg-white text-[#991B1B] hover:bg-[#FEF2F2]'

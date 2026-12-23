@@ -18,6 +18,8 @@ interface AudioSpeakerButtonProps {
   onToggleMute?: () => void;
   /** Larger 64x64px+ target for IFP / Fase A Child Touch Zone */
   ifpSize?: boolean;
+  /** Ultra-compact height for phone portrait / phone landscape splits */
+  compact?: boolean;
   companionModeActive?: boolean;
   onCompanionDispatch?: (
     payload: CompanionAudioTriggerPayload,
@@ -40,6 +42,7 @@ export const AudioSpeakerButton: React.FC<AudioSpeakerButtonProps> = ({
   muted = false,
   onToggleMute,
   ifpSize = true,
+  compact = false,
   companionModeActive = false,
   onCompanionDispatch,
   label = 'Dengarkan Soal',
@@ -87,8 +90,20 @@ export const AudioSpeakerButton: React.FC<AudioSpeakerButtonProps> = ({
     hybridAudioPlayer.stop();
   };
 
+  const primarySizeClass = compact
+    ? 'min-h-[34px] min-w-[34px] gap-1.5 rounded-xl px-2.5 text-[11px]'
+    : ifpSize
+      ? 'min-h-[64px] min-w-[64px] gap-2.5 rounded-2xl px-5 text-base'
+      : 'min-h-[48px] min-w-[48px] gap-2 rounded-2xl px-3.5 text-xs';
+
+  const iconSizeClass = compact
+    ? 'h-3.5 w-3.5 shrink-0'
+    : ifpSize
+      ? 'h-6 w-6 shrink-0'
+      : 'h-4 w-4 shrink-0';
+
   return (
-    <div className="inline-flex items-center gap-2">
+    <div className={`inline-flex items-center ${compact ? 'gap-1.5' : 'gap-2'}`}>
       <button
         type="button"
         data-testid="audio-speaker-btn"
@@ -101,9 +116,7 @@ export const AudioSpeakerButton: React.FC<AudioSpeakerButtonProps> = ({
               ? 'Putar suara di HP Guru (Companion Speaker)'
               : label
         }
-        className={`sdp-pressable inline-flex items-center justify-center gap-2.5 rounded-2xl border-2 font-extrabold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1B4FD8] whitespace-nowrap ${
-          ifpSize ? 'min-h-[64px] min-w-[64px] px-5 text-base' : 'min-h-[48px] min-w-[48px] px-3.5 text-xs'
-        } ${
+        className={`sdp-pressable inline-flex items-center justify-center border-2 font-extrabold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1B4FD8] whitespace-nowrap ${primarySizeClass} ${
           muted || !canSpeak
             ? 'cursor-not-allowed border-[#D2DAE4] bg-[#E2E8F0] text-[#64748B]'
             : companionFlash
@@ -116,22 +129,22 @@ export const AudioSpeakerButton: React.FC<AudioSpeakerButtonProps> = ({
         {isSpeaking ? (
           <span
             aria-hidden="true"
-            className="inline-flex h-5 items-end gap-0.5 px-0.5"
+            className="inline-flex h-4 items-end gap-0.5 px-0.5"
           >
             <span className="sdp-eq-bar" />
             <span className="sdp-eq-bar sdp-eq-bar-2" />
             <span className="sdp-eq-bar sdp-eq-bar-3" />
           </span>
         ) : companionModeActive ? (
-          <Smartphone className={ifpSize ? 'h-6 w-6 shrink-0' : 'h-4 w-4 shrink-0'} aria-hidden="true" />
+          <Smartphone className={iconSizeClass} aria-hidden="true" />
         ) : (
-          <Volume2 className={ifpSize ? 'h-6 w-6 shrink-0' : 'h-4 w-4 shrink-0'} aria-hidden="true" />
+          <Volume2 className={iconSizeClass} aria-hidden="true" />
         )}
         <span>
           {companionFlash
             ? 'Dikirim ke HP Guru'
             : isSpeaking
-              ? 'Sedang Memutar...'
+              ? 'Memutar...'
               : companionModeActive
                 ? 'Putar di HP Guru'
                 : label}
@@ -144,11 +157,15 @@ export const AudioSpeakerButton: React.FC<AudioSpeakerButtonProps> = ({
           data-testid="audio-stop-btn"
           onClick={handleStopTap}
           aria-label="Hentikan suara"
-          className={`inline-flex items-center justify-center rounded-2xl border-2 border-[#CBD5E1] bg-white text-[#0B1324] hover:bg-[#F1F5F9] ${
-            ifpSize ? 'min-h-[64px] min-w-[64px]' : 'min-h-[48px] min-w-[48px]'
+          className={`inline-flex items-center justify-center border-2 border-[#CBD5E1] bg-white text-[#0B1324] hover:bg-[#F1F5F9] ${
+            compact
+              ? 'min-h-[34px] min-w-[34px] rounded-xl'
+              : ifpSize
+                ? 'min-h-[64px] min-w-[64px] rounded-2xl'
+                : 'min-h-[48px] min-w-[48px] rounded-2xl'
           }`}
         >
-          <Square className={ifpSize ? 'h-6 w-6' : 'h-4 w-4'} aria-hidden="true" />
+          <Square className={iconSizeClass} aria-hidden="true" />
         </button>
       )}
 
@@ -162,8 +179,12 @@ export const AudioSpeakerButton: React.FC<AudioSpeakerButtonProps> = ({
             onToggleMute();
           }}
           aria-label={muted ? 'Aktifkan suara' : 'Bisukan suara'}
-          className={`inline-flex items-center justify-center gap-1.5 rounded-2xl border-2 font-bold transition-colors ${
-            ifpSize ? 'min-h-[64px] min-w-[64px] px-4 text-sm' : 'min-h-[48px] min-w-[48px] px-3 text-xs'
+          className={`inline-flex items-center justify-center gap-1.5 border-2 font-bold transition-colors ${
+            compact
+              ? 'min-h-[34px] min-w-[34px] rounded-xl px-2 text-[11px]'
+              : ifpSize
+                ? 'min-h-[64px] min-w-[64px] rounded-2xl px-4 text-sm'
+                : 'min-h-[48px] min-w-[48px] rounded-2xl px-3 text-xs'
           } ${
             muted
               ? 'border-[#B45309] bg-[#FFFBEB] text-[#92400E]'
@@ -171,11 +192,13 @@ export const AudioSpeakerButton: React.FC<AudioSpeakerButtonProps> = ({
           }`}
         >
           {muted ? (
-            <VolumeX className={ifpSize ? 'h-6 w-6' : 'h-4 w-4'} aria-hidden="true" />
+            <VolumeX className={iconSizeClass} aria-hidden="true" />
           ) : (
-            <Volume2 className={ifpSize ? 'h-6 w-6' : 'h-4 w-4'} aria-hidden="true" />
+            <Volume2 className={iconSizeClass} aria-hidden="true" />
           )}
-          <span className="hidden sm:inline">{muted ? 'Senyap' : 'Suara Aktif'}</span>
+          {!compact && (
+            <span className="hidden sm:inline">{muted ? 'Senyap' : 'Suara Aktif'}</span>
+          )}
         </button>
       )}
     </div>

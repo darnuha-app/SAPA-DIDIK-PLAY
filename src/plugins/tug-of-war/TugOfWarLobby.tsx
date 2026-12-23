@@ -5,10 +5,13 @@ import {
   BookOpen,
   Clock,
   Hand,
+  Moon,
   Play,
   Plus,
   Repeat,
   Sparkles,
+  Sun,
+  Sunset,
   Users,
   Volume2,
   VolumeX,
@@ -18,6 +21,10 @@ import type {
   EducationPhase,
   QuestionPackRecord,
 } from '../../core/storage/schema';
+import {
+  STADIUM_ATMOSPHERE_PRESETS,
+  type StadiumAtmosphereId,
+} from './stadium3dCamera';
 import {LeftTeamCrest, RightTeamCrest} from './TeamCrests';
 import {
   MAX_TEAM_NAME_LENGTH,
@@ -44,6 +51,8 @@ interface TugOfWarLobbyProps {
   reducedMotion: boolean;
   onToggleReducedMotion: () => void;
   childTouchZone: boolean;
+  atmosphere?: StadiumAtmosphereId;
+  onCycleAtmosphere?: () => void;
   onStartGame: () => void;
   onExitToHub?: () => void;
 }
@@ -141,9 +150,13 @@ export const TugOfWarLobby: React.FC<TugOfWarLobbyProps> = ({
   reducedMotion,
   onToggleReducedMotion,
   childTouchZone,
+  atmosphere = 'siang',
+  onCycleAtmosphere,
   onStartGame,
   onExitToHub,
 }) => {
+  const atmospherePreset =
+    STADIUM_ATMOSPHERE_PRESETS[atmosphere] ?? STADIUM_ATMOSPHERE_PRESETS.siang;
   const compatiblePacks = availablePacks.filter((pack) =>
     pack.supportedTypes.some(
       (type) => type === 'pilihan_ganda' || type === 'boolean',
@@ -262,10 +275,10 @@ export const TugOfWarLobby: React.FC<TugOfWarLobbyProps> = ({
   return (
     <div
       data-testid="tug-lobby"
-      className="flex min-h-0 flex-1 flex-col gap-2.5 overflow-y-auto lg:justify-between"
+      className="flex min-h-0 flex-1 flex-col gap-2.5 overflow-y-auto lg:justify-between phone-landscape:gap-1.5!"
     >
       {/* Compact Pack Selector & Quick Controls Strip */}
-      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-[#DFDCD4] bg-white px-4 py-2.5 sm:px-5">
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-[#DFDCD4] bg-white px-4 py-2.5 sm:px-5 phone-landscape:gap-1.5! phone-landscape:rounded-xl! phone-landscape:px-2.5! phone-landscape:py-1.5!">
         <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2.5">
           <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#ECFDF5] text-2xl">
             <span aria-hidden="true">🪢</span>
@@ -327,6 +340,31 @@ export const TugOfWarLobby: React.FC<TugOfWarLobbyProps> = ({
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+          {onCycleAtmosphere && (
+            <button
+              type="button"
+              data-testid="lobby-atmosphere-btn"
+              onClick={onCycleAtmosphere}
+              title={`Ganti Suasana Stadion (Saat ini: ${atmospherePreset.label})`}
+              className={`sdp-pressable inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border-2 px-2.5 text-xs font-extrabold whitespace-nowrap sm:min-h-[48px] sm:px-3 sm:text-sm ${
+                atmosphere === 'malam'
+                  ? 'border-[#1E3A8A] bg-[#0F172A] text-[#E0F2FE]'
+                  : atmosphere === 'sore'
+                    ? 'border-[#F59E0B] bg-[#FFFBEB] text-[#B45309]'
+                    : 'border-[#7DD3FC] bg-[#F0F9FF] text-[#0369A1]'
+              }`}
+            >
+              {atmosphere === 'malam' ? (
+                <Moon className="h-4 w-4 shrink-0" aria-hidden="true" />
+              ) : atmosphere === 'sore' ? (
+                <Sunset className="h-4 w-4 shrink-0" aria-hidden="true" />
+              ) : (
+                <Sun className="h-4 w-4 shrink-0" aria-hidden="true" />
+              )}
+              <span>Stadion: {atmospherePreset.shortLabel}</span>
+            </button>
+          )}
+
           <button
             type="button"
             data-testid="lobby-explanation-toggle-btn"
@@ -390,9 +428,9 @@ export const TugOfWarLobby: React.FC<TugOfWarLobbyProps> = ({
       </div>
 
       {/* Main 2-Column Compact Setup Grid */}
-      <div className="grid shrink-0 grid-cols-1 gap-3 lg:min-h-0 lg:flex-1 lg:grid-cols-12">
+      <div className="grid shrink-0 grid-cols-1 gap-3 lg:min-h-0 lg:flex-1 lg:grid-cols-12 phone-landscape:grid-cols-12! phone-landscape:gap-2!">
         {/* Left: Teams, Formation 3v3..7v7, and 3 Turn Modes */}
-        <section className="flex flex-col justify-between gap-3 rounded-3xl border border-[#D2DAE4] bg-white p-4 sm:p-4.5 lg:col-span-7">
+        <section className="flex flex-col justify-between gap-3 rounded-3xl border border-[#D2DAE4] bg-white p-4 sm:p-4.5 lg:col-span-7 phone-landscape:col-span-7! phone-landscape:gap-2! phone-landscape:rounded-2xl! phone-landscape:p-2.5!">
           <div>
             <p className="text-xs font-bold text-[#5F6A7B]">
               Nama &amp; Identitas Kedua Regu (Opsional, maks. 16 huruf)
@@ -567,7 +605,7 @@ export const TugOfWarLobby: React.FC<TugOfWarLobbyProps> = ({
         </section>
 
         {/* Right: Target Steps, Question Timer, & Difficulty */}
-        <section className="flex flex-col justify-between gap-3 rounded-3xl border border-[#D2DAE4] bg-white p-4 sm:p-4.5 lg:col-span-5">
+        <section className="flex flex-col justify-between gap-3 rounded-3xl border border-[#D2DAE4] bg-white p-4 sm:p-4.5 lg:col-span-5 phone-landscape:col-span-5! phone-landscape:gap-2! phone-landscape:rounded-2xl! phone-landscape:p-2.5!">
           {/* Target Steps (T = 3, 5, 7) */}
           <div>
             <p className="text-sm font-extrabold text-[#151B26]">
@@ -691,8 +729,8 @@ export const TugOfWarLobby: React.FC<TugOfWarLobbyProps> = ({
       </div>
 
       {/* Primary Instant-Start Footer Row (<= 2 taps from Hub!) */}
-      <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#D2DAE4] bg-white px-4 py-2.5 sm:px-5">
-        <p className="max-w-2xl text-xs font-semibold text-[#5F6A7B] sm:text-sm">
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#D2DAE4] bg-white px-4 py-2.5 sm:px-5 phone-landscape:gap-2! phone-landscape:rounded-xl! phone-landscape:px-3! phone-landscape:py-1.5!">
+        <p className="max-w-2xl text-xs font-semibold text-[#5F6A7B] sm:text-sm phone-landscape:max-w-md! phone-landscape:text-[11px]!">
           {ruleSummary}
         </p>
 
@@ -702,7 +740,7 @@ export const TugOfWarLobby: React.FC<TugOfWarLobbyProps> = ({
           data-start="true"
           disabled={!canStart}
           onClick={onStartGame}
-          className={`sdp-pressable inline-flex w-full items-center justify-center gap-3 rounded-2xl bg-[#15803D] px-8 text-base font-extrabold text-white shadow-sm hover:bg-[#166534] disabled:cursor-not-allowed disabled:bg-[#CBD5E1] disabled:text-[#64748B] whitespace-nowrap sm:w-auto sm:text-lg ${
+          className={`sdp-pressable inline-flex w-full items-center justify-center gap-3 rounded-2xl bg-[#15803D] px-8 text-base font-extrabold text-white shadow-sm hover:bg-[#166534] disabled:cursor-not-allowed disabled:bg-[#CBD5E1] disabled:text-[#64748B] whitespace-nowrap sm:w-auto sm:text-lg phone-landscape:min-h-[42px]! phone-landscape:w-auto! phone-landscape:rounded-xl! phone-landscape:px-5! phone-landscape:text-sm! ${
             childTouchZone ? 'min-h-[56px] sm:min-h-[64px]' : 'min-h-[52px] sm:min-h-[58px]'
           }`}
         >

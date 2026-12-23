@@ -230,7 +230,7 @@ export const MonopolyQuestionPanel: React.FC<MonopolyQuestionPanelProps> = ({
         </div>
 
         {/* Prompt Text + Optional Visual Media */}
-        <div className="rounded-2xl border border-[#E5D9C5] bg-[#FFFDF8] p-2.5 sm:p-3.5 lg:p-4">
+        <div className="rounded-2xl border border-[#E5D9C5] bg-[#FFFDF8] p-2.5 sm:p-3.5 lg:p-4 phone-landscape:rounded-xl! phone-landscape:p-2!">
           {hasVisual && (
             <div className="mb-2 flex justify-center sm:mb-3">
               <VisualMediaRenderer
@@ -278,7 +278,7 @@ export const MonopolyQuestionPanel: React.FC<MonopolyQuestionPanelProps> = ({
                     onClick={() =>
                       onSubmitAnswer({kind: 'pg_single', value: opt})
                     }
-                    className={`sdp-pressable flex items-center gap-2.5 rounded-2xl border-2 border-[#DDD0BC] bg-white px-3.5 py-2.5 text-left text-sm font-bold text-[#1E293B] transition-colors hover:border-[#0F766E] hover:bg-[#F0FDF9] focus-visible:outline-2 focus-visible:outline-[#0F766E] ${
+                    className={`sdp-pressable flex items-center gap-2.5 rounded-2xl border-2 border-[#DDD0BC] bg-white px-3.5 py-2.5 text-left text-sm font-bold text-[#1E293B] transition-colors hover:border-[#0F766E] hover:bg-[#F0FDF9] focus-visible:outline-2 focus-visible:outline-[#0F766E] phone-landscape:min-h-[42px]! phone-landscape:rounded-xl! phone-landscape:px-2.5! phone-landscape:py-1.5! phone-landscape:text-xs! ${
                       childTouchZone ? 'min-h-[56px]' : 'min-h-[50px]'
                     }`}
                   >
@@ -508,7 +508,7 @@ export const MonopolyQuestionPanel: React.FC<MonopolyQuestionPanelProps> = ({
           data-testid="monopoly-roll-dice-btn"
           disabled={isAnimatingDice}
           onClick={onRollDice}
-          className={`sdp-pressable inline-flex w-full shrink-0 items-center justify-center gap-2.5 rounded-2xl px-5 text-base font-extrabold text-white shadow-sm transition-all whitespace-nowrap ${
+          className={`sdp-pressable inline-flex w-full shrink-0 items-center justify-center gap-2.5 rounded-2xl px-5 text-base font-extrabold text-white shadow-sm transition-all whitespace-nowrap phone-landscape:min-h-[46px]! phone-landscape:rounded-xl! phone-landscape:text-sm! ${
             childTouchZone ? 'min-h-[72px] sm:min-h-[84px]' : 'min-h-[64px]'
           } ${
             feedback.diceMode === 'double'

@@ -297,7 +297,7 @@ export const TkaArena: React.FC<TkaArenaProps> = ({
       {/* =================================================================== */}
       {/* ALPINE TRAIL & SESSION BAR (ZERO DUPLICATE EXIT BUTTON!)            */}
       {/* =================================================================== */}
-      <div className="shrink-0 border-b border-[#E2E8F0] bg-white px-3 py-2 sm:px-5">
+      <div className="shrink-0 border-b border-[#E2E8F0] bg-white px-3 py-2 sm:px-5 phone-landscape:px-2.5! phone-landscape:py-1!">
         <div className="flex items-center justify-between gap-2">
           {/* Left: Trail Progress Basecamp -> Pos 1..N -> Puncak TKA! */}
           <div className="flex min-w-0 flex-1 items-center gap-2">
@@ -433,18 +433,18 @@ export const TkaArena: React.FC<TkaArenaProps> = ({
       {/* =================================================================== */}
       {/* MAIN CONTENT: MOBILE COLLAPSIBLE (<1024px) | SPLIT 2-COL (>=1024px) */}
       {/* =================================================================== */}
-      <div className="flex min-h-0 flex-1 flex-col overflow-hidden lg:flex-row">
+      <div className="flex min-h-0 flex-1 flex-col overflow-hidden lg:flex-row phone-landscape:flex-row!">
         {/* LEFT COLUMN (48% on lg+) / TOP COLLAPSIBLE STIMULUS (Mobile < lg) */}
         <section
           data-testid="tka-stimulus-panel"
-          className={`flex shrink-0 flex-col border-b border-[#E2E8F0] bg-white lg:w-[48%] lg:max-h-none lg:shrink-0 lg:border-r lg:border-b-0 ${
+          className={`flex shrink-0 flex-col border-b border-[#E2E8F0] bg-white lg:w-[48%] lg:max-h-none lg:shrink-0 lg:border-r lg:border-b-0 phone-landscape:h-full! phone-landscape:max-h-none! phone-landscape:w-[46%]! phone-landscape:border-r! phone-landscape:border-b-0! ${
             stimulusExpanded
               ? 'max-h-[min(75dvh,calc(100%-74px))]'
               : 'max-h-[32dvh]'
           } lg:h-full`}
         >
           {/* Stimulus Meta Header + Coretan Toggle + Mobile Expand Button */}
-          <div className="flex shrink-0 items-center justify-between gap-2 border-b border-[#F1F5F9] px-3.5 py-2 sm:px-5">
+          <div className="flex shrink-0 items-center justify-between gap-2 border-b border-[#F1F5F9] px-3.5 py-2 sm:px-5 phone-landscape:px-2.5! phone-landscape:py-1!">
             <div className="flex min-w-0 items-center gap-2 text-xs text-[#475569]">
               <span className="font-bold text-[#0F172A] tabular-nums whitespace-nowrap">
                 Pos {state.currentIndex + 1}
@@ -499,7 +499,7 @@ export const TkaArena: React.FC<TkaArenaProps> = ({
                 type="button"
                 data-testid="tka-expand-stimulus"
                 onClick={() => setStimulusExpanded((prev) => !prev)}
-                className="inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-[#CBD5E1] bg-[#F8FAFC] px-2.5 text-xs font-semibold text-[#1E293B] hover:bg-[#F1F5F9] whitespace-nowrap lg:hidden"
+                className="inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-[#CBD5E1] bg-[#F8FAFC] px-2.5 text-xs font-semibold text-[#1E293B] hover:bg-[#F1F5F9] whitespace-nowrap lg:hidden phone-landscape:hidden!"
               >
                 {stimulusExpanded ? (
                   <>
@@ -550,7 +550,7 @@ export const TkaArena: React.FC<TkaArenaProps> = ({
         {/* RIGHT COLUMN (52% on lg+) / BOTTOM INTERACTION + STICKY ACTION BAR */}
         <section
           data-testid="tka-interaction-panel"
-          className="flex min-h-0 flex-1 flex-col overflow-hidden bg-[#F8FAFC] lg:w-[52%]"
+          className="flex min-h-0 flex-1 flex-col overflow-hidden bg-[#F8FAFC] lg:w-[52%] phone-landscape:w-[54%]!"
         >
           {/* Desktop Tryout Navigator Strip (Inside Right Column on lg+) */}
           {isTryout && (

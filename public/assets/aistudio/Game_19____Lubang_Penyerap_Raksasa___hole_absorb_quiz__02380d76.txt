@@ -1,0 +1,259 @@
+==============================================================================
+SPESIFIKASI PRODUK & DESAIN GAME
+GAME 19 (#3 DARI 5 HIT): LUBANG PENYERAP RAKSASA! (HOLE ABSORB QUIZ)
+Versi 1.0 (FINAL — Deep Pre-Audited Studio-Grade & Eat-and-Grow 60fps)
+SapaDidik Play | Target: Semua Jenjang (SD Fase A - C s.d. SMA Fase F)
+Referensi Pengalaman: Hole.io (111 Juta Unduhan) & All in Hole (Eat & Grow)
+==============================================================================
+
+1. RINGKASAN EKSEKUTIF
+Lubang Penyerap Raksasa! (game_id: "hole_absorb_quiz") adalah game aksi
+fisika 60fps bertema "Eat & Grow": menjawab soal (`pilihan_ganda`,
+`boolean`, `group`) memberi energi pertumbuhan awal, waktu aksi, dan
+**Magnet Penyedot**, lalu pemain menggerakkan Lubang Penyerap di peta
+kota/taman untuk menelan ratusan benda—makin banyak ditelan, makin besar
+diameter lubang dan makin jauh kamera mundur (*zoom-out*) hingga mampu
+menelan gedung bertingkat!
+
+Keputusan Desain Inti (Eye-Candy, Adiktif, & Hasil Deep Pre-Audit):
+- **Rahasia Dopamin Asli `Hole.io` & `All in Hole` (Wajib 60fps):**
+  * **Efek Kedalaman Lubang & Pusaran Sedot:** Lubang bukan sekadar lingkaran
+    hitam datar! Bagian tepi memiliki cincin neon tebal berkilau dengan
+    kedalaman gradasi gelap di dalam. Saat benda masuk zona tangkap (`1.15 ×
+    radius`), benda **miring, mengecil berputar ke dalam pusaran, lalu
+    tenggelam masuk ke dasar lubang** (`ctx.clip`), memicu gelombang riak
+    pada cincin & denyut membesar (`+4%`)!
+  * **Dynamic Camera Zoom-Out (4 Tingkat Evolusi):**
+    - *Tier 1 (Mini, 22m):* Kamera zoom dekat (`1.55x`) -> telan Koin,
+      Apel, Kerucut Jalan, Sepeda.
+    - *Tier 2 (Sedang, 42m):* Kamera mundur (`1.2x`) -> telan Bangku Taman,
+      Kios Jus, Mobil Mini, Pohon Palem.
+    - *Tier 3 (Besar, 75m):* Kamera melebar (`0.9x`) -> telan Bus Sekolah,
+      Truk Pemadam, Rumah Tingkat!
+    - *Tier 4 (Raksasa, 120m+):* Kamera panorama (`0.65x`) -> telan Gedung
+      Pencakar Langit, Bianglala, & Pesawat/UFO!
+  * **Progres Berkelanjutan Antar-Gelombang:** Ukuran lubang **TIDAK
+    di-reset ke nol** setelah tiap fase soal! Lubang terus tumbuh makin
+    raksasa dari Gelombang 1 sampai Gelombang Terakhir!
+- **Kontrol Ganda Anti-Tersendat (HP Ibu Jari vs Papan IFP 86"):**
+  * **Floating Virtual Joystick (Default HP):** Sentuh di mana saja pada
+    arena untuk mengendalikan arah gerak tanpa ibu jari menutupi lubang di
+    tengah layar!
+  * **Tap-to-Glide Waypoint (Sangat Ramah IFP `childTouchZone`):** Siswa
+    di papan IFP cukup **mengetuk langsung objek/area tujuan** di layar ->
+    muncul cincin penanda tujuan dan lubang langsung meluncur ke sana
+    menyedot semua benda di jalurnya (tidak perlu menggesek jari di kaca)!
+- **Optimasi Performa Sekolah:** *Viewport Frustum Culling* (hanya merender
+  benda di dalam layar), *Offscreen Ground Tile Cache*, `dpr <= 2` (dengan
+  *auto-downscale* ke `1.5` bila terdeteksi FPS rendah!), & *Audio Rate-
+  Limiter* `65ms` untuk bunyi sedot *bloop* beruntun!
+
+2. PRINSIP NON-NEGOSIASI (PEDAGOGI & KEAMANAN VISUAL)
+1. **Zero Player-Eating / Anti-Bully (`vs_bot`):** Tidak seperti *Hole.io*
+   kompetitif yang membuat pemain kecil dimakan pemain besar hingga frustrasi,
+   bila lubang pemain & lubang Bot bertemu, keduanya cukup **memantul halus**
+   (lomba murni pada skor benda & ketepatan soal).
+2. **Zero Hukuman & Zero Deadlock:** Jawaban salah di Fase Soal tetap
+   memberi `+10 detik` waktu aksi & ukuran standar agar siswa selalu ikut
+   menyerap kota. Benda yang terlalu besar hanya mendorong lembut lubang ke
+   samping tanpa mengurangi skor; Lumpur Lengket (opsional) hanya memberi
+   efek pelambat lucu `1 dtk` (`0` minus).
+3. **Keterbacaan Visual Instan:** Benda yang sudah cukup kecil untuk ditelan
+   (`object.tier <= hole.tier`) otomatis memancarkan tepi kilau lembut atau
+   bergetar ringan saat didekati (*affordance* jelas tanpa teks!).
+4. Saat `Kurangi Animasi` (`gameMotion`) aktif: matikan efek putaran spiral
+   benda masuk lubang (ganti *fade* mulus), hilangkan getar tumbukan &
+   partikel berlebih, serta perlambat transisi *zoom* kamera.
+
+3. PENGATURAN PRA-MAIN (LOBBY CEPAT 5-10 DETIK)
+- Mode Bermain        :
+  * **Kota Penyerap Solo (`solo` — Default):** Tumbuhkan lubang dari Mini
+    menjadi Raksasa sepanjang paket soal.
+  * **Balap Telan Bot AI (`vs_bot`):** 1 Lubang Bot Rival (`../../sdk`)
+    ikut berburu benda di peta kota yang sama!
+  * **Estafet Gelombang Kelas (`local_teams` — 2-4 Regu):** Regu bergantian
+    mengendalikan Gelombang penyerapan di papan IFP, berlomba mengumpulkan
+    poin benda terbanyak untuk kelas!
+- Tema Peta Dunia     : **🏙️ Kota Ceria Siang (Default)** | **🌴 Taman
+                        Taman Safari & Pantai** | **🛸 Kota Cyber Neon**.
+- Skin Cincin Lubang  : **🔵 Cincin Plasma Biru** | **🌈 Pelangi Galaksi**
+                        | **🔥 Cincin Emas Naga**.
+- Lumpur Pengacau     : Nonaktif (Default Fase A/Santai) | Aktif (ada
+                        genangan lumpur pelambat `1 dtk` di jalanan).
+- Audio & SFX         : Bunyi *Gulp/Bloop* Nada Naik, Fanfare Naik Tier, &
+                        TTS Soal (Aktif / Senyap).
+- Kurangi Animasi     : Aktif / Nonaktif (tersinkron `gameMotion` SDK).
+
+4. ARENA UI/UX MEMANJAKAN MATA & TATA LETAK (5 BREAKPOINT)
+Tema visual: Diorama Kota Miniatur 2.5D Berwarna Cerah (*Isometric-feel Top
+Down* di mana bangunan punya sisi atap + bayangan miring sehingga tampak
+bervolume 3D saat terserap miring masuk ke lubang!).
+
+A. Pipeline `<canvas>` 60fps (`holeCanvasRenderer.ts`):
+   1) **Peta Kota `2000 × 2000` Virtual (`Offscreen Cached Roads & Parks`):**
+      Jalan raya beraspal lengkap zebra cross, taman rumput hijau, blok
+      perumahan, & bundaran kota. Hanya objek di dalam viewport kamera
+      (`+120 px` margin) yang di-render tiap frame (**Frustum Culling**).
+   2) **Animasi Menelan Berkedalaman:**
+      - Setiap benda yang tertangkap radius lubang disimpan di daftar
+        `swallowing[]` selama `260 ms`: posisinya ditarik menuju pusat lubang
+        sambil berputar `45°`, mengecil ke `0.15x`, dan dipotong rapi oleh
+        `ctx.clip()` lingkaran dalam lubang agar benar-benar tampak **jatuh
+        ke bawah tanah**!
+      - Di atas lubang melayang angka mini `+10`, `+50`, `+200` + cincin
+        riak energi!
+   3) **Evolusi Naik Tier ("LEVEL UP! LUBANG MEMBESAR!"):**
+      - Begitu lubang melampaui ambang massa ke Tier 2 / 3 / 4: kamera
+        mundur (*smooth zoom-out lerp*), ledakan cincin cahaya pelangi
+        memancar keluar dari lubang, dan banner emas berkilau muncul singkat
+        (**`"🔥 TIER 3! SEKARANG BISA TELAN BUS & RUMAH!"`**).
+   4) **Efek Magnet Emas (Hadiah Jawab Soal Tepat):**
+      - Cincin garis magnet berputar di sekitar lubang; benda kecil dalam
+        radius `2.4×` diameter lubang otomatis meluncur tersedot masuk
+        seperti tersapu penyedot debu raksasa!
+
+B. Tata Letak Multi-Device (`100dvh` & `childTouchZone`):
+   * **HP Portrait (`360x640` s.d. `390x844 px`):**
+     - Header (`48 px`): Gelombang (`Gelombang 2/4`), Ukuran & Tier (`Tier 3
+       • 75m`), Sisa Waktu Aksi (`12 dtk`), Skor, Jeda, Speaker. (Tanpa tombol
+       Keluar duplikat; pakai bawaan `IFPTeachingStage`).
+     - **Arena Kota Full-Bleed (`flex: 1; min-height: 0; touch-action: none`):**
+       Menampilkan bar progres massa menuju Tier berikutnya di sudut bawah
+       + penunjuk panah tipis menuju kumpulan benda terdekat bila area sekitar
+       sudah kosong!
+     - **Kontrol:** *Floating Virtual Joystick* muncul lembut di titik sentuh
+       jari (atau ketuk area tujuan untuk *Tap-to-Glide*).
+   * **Tablet (`640-1024 px`), Laptop (`1024-1440 px`), & IFP (`>= 1440 px`):**
+     - Area pandang peta lebih luas dengan detail bangunan 2.5D memukau.
+     - **Mode Kontrol Mudah IFP (`childTouchZone`):** Menyediakan opsi **D-Pad
+       Bawah (`68-80 px`: `[◀️]` `[🔼]` `[🔽]` `[▶️]`)** + **Tap-to-Glide**
+       (ketuk bangunan/area target di mana saja -> lubang otomatis meluncur
+       ke titik tersebut!).
+     - **Keyboard Laptop:** `Arrow Keys` / `WASD` untuk menggerakkan lubang,
+       `P` Jeda, `1-4` jawab soal.
+
+C. Modal Overlay Fase Soal (Kaca Gelap Tenang Baca):
+   * Di antara gelombang penyerapan, peta kota meredup halus dengan efek
+     *frosted glass* di belakang kartu soal (`MathTextRenderer`,
+     `VisualMediaRenderer`, `AudioSpeakerButton`, opsi `2x2` / `1x4` adaptif
+     untuk `pilihan_ganda`, `boolean`, & `group`).
+
+5. ATURAN SELANG-SELING, EKONOMI MASSA, & FORMULA SKOR
+A. Siklus Selang-Seling Terikat Paket Soal (`N` Soal):
+   - Total soal `N` dibagi ke `W` Gelombang (`3` s.d. `5` Gelombang @ `1-3`
+     soal per gelombang).
+   - **Alur Tiap Gelombang:**
+     1) **Fase Soal (Isi Ukuran & Magnet):**
+        - **Benar Percobaan 1:** `+150` poin + **Pertumbuhan Awal `+25%`
+          Diameter** + **`14 Detik` Waktu Aksi** + **🧲 Magnet Emas `5 dtk`**!
+        - **Benar Percobaan Ulang (`retry`):** `+80` poin + **`12 Detik`
+          Waktu Aksi** + pertumbuhan `+15%`.
+        - **Salah:** `0` minus poin + tampil `pembahasan` singkat + tetap
+          mendapat **`10 Detik` Waktu Aksi** agar siswa tetap ikut beraksi!
+     2) **Fase Aksi Menyerap Kota (`10-14 Detik` 60fps):**
+        - Pemain menggerakkan lubang menelan benda sebanyak mungkin!
+        - Benda Tier 1 (`+10` skor, `+1` massa), Tier 2 (`+30` skor, `+3`
+          massa), Tier 3 (`+80` skor, `+8` massa), Tier 4 (`+200` skor, `+20`
+          massa!).
+     3) **Puncak Gelombang Terakhir:** Lubang mencapai ukuran **MEGA RAKSASA**
+        menelan gedung pencakar langit & UFO sebelum selebrasi Podium!
+
+B. Mode `vs_bot` & `local_teams`:
+   - **`vs_bot` (SDK Bot AI):** Memakai `BOT_PROFILES`,
+     `generateBotDecision()`/`generateGenericBotDecision()`, &
+     `scheduleBotDecision()` (`cancel()` wajib saat jeda/unmount!). Lubang
+     Bot berjalan berburu benda di peta yang sama (memantul sopan saat
+     bersentuhan dengan lubang pemain!).
+   - **`local_teams` (2-4 Regu di IFP):** Regu bergantian memimpin per
+     Gelombang (jawab soal regu -> kendalikan lubang selama `12-14 dtk`),
+     berlomba membesarkan lubang & mencetak skor tim tertinggi!
+
+C. Formula Skor & Ambang Bintang (`GameResultPodium`):
+   - **Skor Total (`score`):** `(Poin Jawaban Soal + Bonus Combo)` + `(Total
+     Skor Benda Ditelan)` + `(Ukuran Akhir Lubang × 5)`.
+   - **Ambang Bintang (`stars`):** Berbasis ketepatan belajar (`70%` bobot
+     `correct_first_try / total_items`) dan pencapaian pertumbuhan Tier lubang
+     (`30%` bobot pencapaian Tier target):
+     * `3 Bintang` : Skor gabungan `>= 78%`
+     * `2 Bintang` : Skor gabungan `>= 50%` s.d. `< 78%`
+     * `1 Bintang` : `< 50%` (minimal 1 bintang apresiasi + **Rapor Statistik
+       Kota Ditelan: Total Benda, Ukuran Akhir, & Tier Tertinggi**!).
+
+6. INTEGRASI `src/sdk` & ARSITEKTUR PLUGIN ISOLASI
+- Folder Plugin    : `src/plugins/hole-absorb-quiz/` (Zero-Destruction:
+                     dilarang mengedit `src/core/*`, `src/shell/*`, `src/App.tsx`).
+- File Wajib       : `index.ts`, `cityObjects.ts` (katalog benda 4 Tier ×
+                     3 Tema Dunia), `engine.ts` (logika murni fisika gerak,
+                     *tap-to-glide waypoint*, penentuan bisa-telan & pantulan
+                     benda besar, kurva pertumbuhan Tier & zoom kamera,
+                     generator respawn aman, kalkulator skor & bintang),
+                     `engine.test.ts` (`node:test`), `holeCanvasRenderer.ts`
+                     (Offscreen map, Frustum Culling, clip-swallow spiral,
+                     2.5D buildings, magnet ring), dan komponen React UI.
+- 1 Pintu Impor    : Seluruh kontrak & komponen WAJIB diimpor dari `../../sdk`.
+- Kontrak Plugin   :
+  * `id`: `'hole_absorb_quiz'`, `name`: `'Lubang Penyerap Raksasa!'`,
+    `category`: `'kuis'`
+  * `supportedPhases`: `['A', 'B', 'C', 'D', 'E', 'F']`
+  * `supportedQuestionTypes`: `['pilihan_ganda', 'boolean', 'group']`
+  * `supportedPlayModes`: `['solo', 'vs_bot', 'local_teams']`
+  * `defaultPlayMode`: `'solo'`
+- Props Host Wajib : Hormati `childTouchZone`, `availablePacks`, `onSelectPack`,
+                     `onCreateNewPack`, `onExitToHub`, `onDataMutated`,
+                     `companionSpeakerActive`, `onCompanionAudioDispatch`.
+- Payload `saveSessionScore`:
+  * `game_id`, `package_id`, `grade`, `phase`, `subject`, `device_class`,
+    `game_mode`, `map_theme`, `hole_skin`, `total_items`, `score`, `stars`,
+    `correct_first_try`, `wrong_attempts`, `best_streak`, `objects_swallowed`,
+    `max_hole_tier`, `final_hole_size`, `duration`.
+
+7. KASUS TEPI (EDGE CASES)
+- Paket kosong atau tanpa soal cocok: Pesan ramah & arahkan pilih paket lain.
+- Semua benda kecil di sekitar lubang habis ditelan sementara masih ada
+  waktu aksi: Sistem memunculkan **panah kompas penunjuk** di tepi lubang
+  menuju klaster benda berikutnya + *auto-respawn* benda sesuai Tier di
+  area yang jauh dari pandangan kamera!
+- Lubang menabrak benda Tier lebih besar (misal Gedung saat masih Tier 1):
+  Memantul lembut di sepanjang tepi bangunan tanpa tersangkut permanen
+  (*sliding collision separation*) & tanpa minus skor!
+- `pointercancel` saat menggerakkan joystick sentuh di HP/IFP: Kecepatan
+  lubang melambat halus berhenti (`friction decay`), dan mode *Tap-to-Glide*
+  atau D-Pad bawah selalu siap dipakai.
+- `vs_bot` saat Jeda / Modal Soal terbuka: Wajib `cancel()` pada jadwal
+  Bot SDK & bekukan gerakan lubang Bot.
+- Perangkat HP lama dengan FPS turun `< 40fps`: Otomatis menurunkan batas
+  `dpr` kanvas dari `2` ke `1.5` dan membatasi partikel agar gerak tetap mulus.
+- Resize / rotasi layar saat aksi berjalan: Posisi peta `2000×2000`, ukuran
+  lubang, benda tersisa, & timer tetap utuh tanpa reset.
+- Mode Kurangi Animasi (`gameMotion`): Matikan putaran spiral saat menelan,
+  getar naik tier, & partikel berlebih; perlambat laju transisi zoom kamera.
+- Fullscreen ditolak browser HP/iOS: Tetap mulus di dalam `100dvh`.
+
+8. KRITERIA PENERIMAAN (ACCEPTANCE CRITERIA)
+[ ] Terdaftar sah di `src/plugins/hole-absorb-quiz/` (`['pilihan_ganda',
+    'boolean', 'group']`, Fase A-F), lolos Plugin Contract Guard Test &
+    unit test `engine.test.ts` (uji *Eat & Grow Tier*, *Sliding Collision*
+    benda besar, *Waypoint Glide*, & skor/bintang!).
+[ ] Kanvas 60fps dengan *Viewport Frustum Culling*, *Offscreen Ground Cache*,
+    animasi benda miring tersedot masuk lubang (`ctx.clip()`), & *Dynamic
+    Camera Zoom-Out* di 4 Tier!
+[ ] Ukuran lubang terus tumbuh berkelanjutan antar-gelombang tanpa reset;
+    benda yang bisa ditelan memberi penanda visual jelas & Magnet Emas aktif.
+[ ] Kontrol lengkap: *Floating Virtual Joystick*, *Tap-to-Glide Waypoint*
+    (untuk IFP `childTouchZone`), D-Pad opsional, & Keyboard `WASD`/Panah.
+[ ] Mode `solo`, `vs_bot` (memantul sopan tanpa saling telan!), & `local_teams`
+    berjalan utuh hingga `GameResultPodium` + `saveSessionScore`.
+[ ] Audit 5 Breakpoint (`360x640`, `390x844`, `768x1024`, `1280x720`,
+    `1920x1080`) menunjukkan 0 overflow, 0 duplikat tombol keluar, & 0 error.
+
+9. PEMBAGIAN TAHAP EKSEKUSI
+- Tahap 22A (MVP Eat & Grow Core): `cityObjects.ts`, `engine.ts` +
+  `engine.test.ts`, `holeCanvasRenderer.ts` (Kota Siang, Frustum Culling,
+  animasi spiral sedot `ctx.clip()`, 4 Tier + Dynamic Zoom-Out), Plugin
+  `hole_absorb_quiz`, Lobby + *Floating Joystick* & *Tap-to-Glide* + Fase
+  Soal + Podium + `session_scores`.
+- Tahap 22B (Tema, Magnet, & Mode Kelas): Tambah Tema Taman Safari & Kota
+  Cyber, 3 Skin Cincin Lubang, Magnet Emas & Lumpur Pelambat, `vs_bot`
+  (memantul sopan) & `local_teams` (Estafet IFP), Auto-DPR downscale FPS,
+  D-Pad `childTouchZone`, Kurangi Animasi, & Audit 5 Breakpoint.
+==============================================================================

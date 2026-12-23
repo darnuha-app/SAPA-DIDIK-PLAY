@@ -658,7 +658,7 @@ export const SortClassifyArena: React.FC<SortClassifyArenaProps> = ({
       className="relative flex h-full min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border border-[#D2DAE4] bg-[#F4F6F9] select-none"
     >
       {/* 1. COMPACT SINGLE-ROW TOP HUD (Zero collision on 375px!) */}
-      <header className="flex shrink-0 items-center justify-between gap-1.5 border-b border-[#D2DAE4] bg-white px-2 py-1.5 sm:gap-2 sm:px-4 sm:py-2">
+      <header className="flex shrink-0 items-center justify-between gap-1.5 border-b border-[#D2DAE4] bg-white px-2 py-1.5 sm:gap-2 sm:px-4 sm:py-2 phone-landscape:px-2.5! phone-landscape:py-1!">
         {/* Left: Round & Progress + Optional Timer */}
         <div className="flex min-w-0 items-center gap-1.5 sm:gap-2.5">
           <span
@@ -920,7 +920,7 @@ export const SortClassifyArena: React.FC<SortClassifyArenaProps> = ({
       {/* 3. CENTER ACTIVE STAGE (STRICTLY flex-1 min-h-0, ZERO fixed min-h 380px!) */}
       <div
         data-testid="sort-center-stage"
-        className="relative flex min-h-0 flex-1 flex-col items-center justify-center px-2.5 py-1.5 sm:px-5 sm:py-2.5 min-[1440px]:justify-end! min-[1440px]:pb-5!"
+        className="relative flex min-h-0 flex-1 flex-col items-center justify-center px-2.5 py-1.5 sm:px-5 sm:py-2.5 min-[1440px]:justify-end! min-[1440px]:pb-5! phone-landscape:px-2.5! phone-landscape:py-1!"
       >
         {/* Teacher Text Hint Banner (if optional hint metadata was revealed) */}
         {gameState.activeHintText && (
@@ -1362,7 +1362,7 @@ export const SortClassifyArena: React.FC<SortClassifyArenaProps> = ({
                           ? '#D1FAE5'
                           : profile.bgTintHex,
                   }}
-                  className={`sdp-pressable relative z-10 flex h-[clamp(72px,11.2dvh,102px)] w-full flex-col overflow-hidden rounded-2xl border-2 border-b-[5px] text-left shadow-xs transition-transform sm:h-[110px] lg:h-[118px] min-[1440px]:h-[136px]! ${
+                  className={`sdp-pressable relative z-10 flex h-[clamp(72px,11.2dvh,102px)] w-full flex-col overflow-hidden rounded-2xl border-2 border-b-[5px] text-left shadow-xs transition-transform sm:h-[110px] lg:h-[118px] min-[1440px]:h-[136px]! phone-landscape:h-[clamp(62px,22dvh,84px)]! ${
                     isEliminated
                       ? 'cursor-not-allowed opacity-50'
                       : isHovered

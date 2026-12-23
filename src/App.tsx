@@ -1194,6 +1194,17 @@ export default function App() {
         />
       )}
 
+      {mode === 'ifp_stage' && !activePlugin && (
+        <div className="flex min-h-dvh items-center justify-center bg-[#F7F6F2] px-6 text-center text-[#151B26]">
+          <div className="w-full max-w-sm space-y-3 rounded-3xl border border-[#DFDCD4] bg-white p-8">
+            <p className="font-display text-lg font-extrabold text-[#151B26]">
+              Menyiapkan Ruang Bermain...
+            </p>
+            <div className="sdp-skeleton mx-auto h-2.5 w-2/3 rounded-full" />
+          </div>
+        </div>
+      )}
+
       {mode === 'ifp_stage' && activePlugin && (
         <IFPTeachingStage
           stageTitle={activePlugin.name}

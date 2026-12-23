@@ -30,6 +30,18 @@ export function usePWAUpdate(isTeachingSessionActive: boolean): PWAUpdateState {
       return;
     }
 
+    if (import.meta.env.DEV) {
+      // Self-heal browsers that previously registered dev-sw.js during dev preview
+      setSwStatus('unsupported');
+      void navigator.serviceWorker
+        .getRegistrations()
+        .then((registrations) =>
+          Promise.all(registrations.map((reg) => reg.unregister())),
+        )
+        .catch(() => {});
+      return;
+    }
+
     try {
       const updateSW = registerSW({
         immediate: true,

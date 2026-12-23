@@ -42,15 +42,15 @@ function makeResolvedActivePlugin(params: {
   });
 }
 
-test('Showcase Roadmap manifest keeps 21 total showcase games as monopoly_quiz_tour auto-promotes from Segera Hadir to Siap Dimainkan', () => {
+test('Showcase Roadmap manifest keeps 21 total showcase games as monopoly_quiz_tour, hole_absorb_quiz & sky_climb_platformer auto-promote from Segera Hadir to Siap Dimainkan', () => {
   registerAllGamePlugins();
   const registeredPlugins = gamePluginRegistry.getAll();
   const nonSandboxRegistered = registeredPlugins.filter(
     (p) => !isSandboxPlugin(p),
   );
 
-  // 7 active real games (including Game 18 monopoly_quiz_tour) + 14 visible roadmap = 21 showcase games
-  assert.equal(nonSandboxRegistered.length, 7);
+  // 9 active real games (including Game 18, 19 & 20 sky_climb_platformer) + 12 visible roadmap = 21 showcase games
+  assert.equal(nonSandboxRegistered.length, 9);
   assert.equal(SHOWCASE_ROADMAP_GAMES.length, 15);
 
   const roadmapIds = new Set(SHOWCASE_ROADMAP_GAMES.map((g) => g.gameId));
@@ -59,11 +59,21 @@ test('Showcase Roadmap manifest keeps 21 total showcase games as monopoly_quiz_t
   const visibleRoadmap = getVisibleShowcaseComingSoonGames({
     registeredPluginIds: registeredPlugins.map((p) => p.id),
   });
-  assert.equal(visibleRoadmap.length, 14);
+  assert.equal(visibleRoadmap.length, 12);
   assert.equal(
     visibleRoadmap.some((g) => g.gameId === 'monopoly_quiz_tour'),
     false,
     'Game 18 (monopoly_quiz_tour) harus otomatis naik kelas dari Segera Hadir saat terdaftar di Plugin Registry',
+  );
+  assert.equal(
+    visibleRoadmap.some((g) => g.gameId === 'hole_absorb_quiz'),
+    false,
+    'Game 19 (hole_absorb_quiz) harus otomatis naik kelas dari Segera Hadir saat terdaftar di Plugin Registry',
+  );
+  assert.equal(
+    visibleRoadmap.some((g) => g.gameId === 'sky_climb_platformer'),
+    false,
+    'Game 20 (sky_climb_platformer) harus otomatis naik kelas dari Segera Hadir saat terdaftar di Plugin Registry',
   );
 
   // Ensure the 4 explicit "Tanpa Paket Soal" games are tagged accurately
@@ -85,13 +95,13 @@ test('Auto-Promote (Auto-Naik Kelas): registering a roadmap gameId in Plugin Reg
   const initialRoadmap = getVisibleShowcaseComingSoonGames({
     registeredPluginIds: baseIds,
   });
-  assert.equal(initialRoadmap.length, 14);
+  assert.equal(initialRoadmap.length, 12);
 
   // Simulate future release where catch_and_tap and block_blast_quiz are registered
   const promotedRoadmap = getVisibleShowcaseComingSoonGames({
     registeredPluginIds: [...baseIds, 'catch_and_tap', 'block_blast_quiz'],
   });
-  assert.equal(promotedRoadmap.length, 12);
+  assert.equal(promotedRoadmap.length, 10);
   assert.equal(
     promotedRoadmap.some((g) => g.gameId === 'catch_and_tap'),
     false,

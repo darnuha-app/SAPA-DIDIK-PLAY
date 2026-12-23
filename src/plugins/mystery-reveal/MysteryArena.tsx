@@ -169,7 +169,7 @@ export const MysteryArena: React.FC<MysteryArenaProps> = ({
       {/* 1. Compact Header HUD (NO duplicate Exit button — Host Shell owns Exit!) */}
       <header
         data-testid="mystery-hud"
-        className="flex min-h-[44px] shrink-0 items-center justify-between gap-1.5 rounded-xl border border-[#CBD5E1] bg-white px-2.5 py-1.5 shadow-2xs sm:min-h-[50px] sm:gap-2 sm:px-3.5"
+        className="flex min-h-[44px] shrink-0 items-center justify-between gap-1.5 rounded-xl border border-[#CBD5E1] bg-white px-2.5 py-1.5 shadow-2xs sm:min-h-[50px] sm:gap-2 sm:px-3.5 phone-landscape:min-h-[36px]! phone-landscape:px-2.5! phone-landscape:py-1!"
       >
         <div className="flex min-w-0 items-center gap-1.5 sm:gap-2">
           <span
@@ -381,7 +381,7 @@ export const MysteryArena: React.FC<MysteryArenaProps> = ({
               <div className="flex min-w-0 items-center gap-2.5 sm:gap-3">
                 <div
                   data-testid="mystery-peek-grid"
-                  className="relative h-[58px] w-[58px] shrink-0 overflow-hidden rounded-xl border-2 border-amber-300/50 bg-white sm:h-[96px] sm:w-[96px]"
+                  className="relative h-[58px] w-[58px] shrink-0 overflow-hidden rounded-xl border-2 border-amber-300/50 bg-white sm:h-[96px] sm:w-[96px] phone-landscape:h-[60px]! phone-landscape:w-[60px]!"
                 >
                   <div className="flex h-full w-full items-center justify-center">
                     <VisualMediaRenderer

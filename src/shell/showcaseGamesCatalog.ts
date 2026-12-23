@@ -238,15 +238,15 @@ export const SHOWCASE_ROADMAP_GAMES: readonly ShowcaseRoadmapGame[] = [
   {
     gameId: 'sky_climb_platformer',
     order: 20,
-    title: 'Lompat Awan Puncak!',
+    title: 'Lompat Awan Ke Puncak!',
     tagline:
-      'Lompat dari satu pijakan awan jawaban benar ke awan lebih tinggi untuk mencapai puncak langit.',
+      'Daki 5 puncak pulau langit 2.5D-3D ber-air terjun, isi ulang Stamina Sayap lewat soal, dan raih Sayap Garuda.',
     categoryLabel: 'Platformer',
     badgeBgHex: '#ECFAF8',
     badgeTextHex: '#0F766E',
-    educationLevels: ['paud', 'sd', 'smp'],
+    educationLevels: ['paud', 'sd', 'smp', 'sma'],
     needsQuestionPack: true,
-    questionFormatHint: 'Pilihan Ganda / Benar-Salah',
+    questionFormatHint: 'PG / B-S / Kelompok / Pasangan / Urutan',
   },
   {
     gameId: 'pizza_tycoon_quiz',

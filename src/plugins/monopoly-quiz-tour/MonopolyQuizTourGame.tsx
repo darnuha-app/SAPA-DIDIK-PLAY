@@ -1491,7 +1491,7 @@ export const MonopolyQuizTourGame: React.FC<GameStagePluginProps> = ({
       className="relative flex min-h-0 flex-1 flex-col overflow-hidden bg-[#F5EFE3]"
     >
       {/* Compact Top HUD Strip */}
-      <div className="flex h-11 shrink-0 items-center justify-between gap-1.5 border-b border-[#DFD2BE] bg-[#FFFDF8] px-2.5 sm:h-14 sm:gap-2 sm:px-5">
+      <div className="flex h-11 shrink-0 items-center justify-between gap-1.5 border-b border-[#DFD2BE] bg-[#FFFDF8] px-2.5 sm:h-14 sm:gap-2 sm:px-5 phone-landscape:h-9! phone-landscape:px-2.5!">
         <div className="flex min-w-0 items-center gap-1.5 sm:gap-3">
           <span
             className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-sm text-white sm:h-8 sm:w-8 sm:rounded-xl sm:text-base"
@@ -1604,13 +1604,13 @@ export const MonopolyQuizTourGame: React.FC<GameStagePluginProps> = ({
         </div>
       )}
 
-      {/* Main Responsive Split Arena (Phone Stacked / Tablet / Desktop-IFP 56%-44% 2-Column) */}
-      <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-hidden p-2 sm:gap-3 sm:p-4 lg:grid lg:grid-cols-12 lg:gap-5">
+      {/* Main Responsive Split Arena (Phone Stacked / Phone Landscape & Desktop-IFP 2-Column) */}
+      <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-hidden p-2 sm:gap-3 sm:p-4 lg:grid lg:grid-cols-12 lg:gap-5 phone-landscape:grid! phone-landscape:grid-cols-12! phone-landscape:gap-2! phone-landscape:p-1.5!">
         {/* Left/Top: 2.5D 5x5 Board Canvas + Child-Safe Online Reaction Bar */}
-        <div className="flex shrink-0 flex-col items-center justify-center gap-1.5 sm:gap-2 lg:col-span-7 lg:min-h-0 lg:flex-1">
+        <div className="flex shrink-0 flex-col items-center justify-center gap-1.5 sm:gap-2 lg:col-span-7 lg:min-h-0 lg:flex-1 phone-landscape:col-span-5! phone-landscape:min-h-0! phone-landscape:flex-1! phone-landscape:gap-1!">
           <div
             ref={canvasBoxRef}
-            className="relative aspect-square h-[min(90vw,39dvh)] w-[min(90vw,39dvh)] sm:h-[min(78vw,46dvh)] sm:w-[min(78vw,46dvh)] lg:h-[min(100%,76dvh,740px)] lg:w-[min(100%,76dvh,740px)]"
+            className="relative aspect-square h-[min(90vw,39dvh)] w-[min(90vw,39dvh)] sm:h-[min(78vw,46dvh)] sm:w-[min(78vw,46dvh)] lg:h-[min(100%,76dvh,740px)] lg:w-[min(100%,76dvh,740px)] phone-landscape:h-[min(100%,calc(100dvh-100px),39vw)]! phone-landscape:w-[min(100%,calc(100dvh-100px),39vw)]!"
           >
             <canvas
               ref={canvasRef}
@@ -1644,12 +1644,12 @@ export const MonopolyQuizTourGame: React.FC<GameStagePluginProps> = ({
         </div>
 
         {/* Right/Bottom: Standings Strip + Active Question / Bot Thinking / Tile Action */}
-        <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-hidden rounded-2xl border border-[#DFD2BE] bg-[#FFFDF8] p-2.5 shadow-xs sm:gap-2.5 sm:rounded-3xl sm:p-4 lg:col-span-5">
+        <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-hidden rounded-2xl border border-[#DFD2BE] bg-[#FFFDF8] p-2.5 shadow-xs sm:gap-2.5 sm:rounded-3xl sm:p-4 lg:col-span-5 phone-landscape:col-span-7! phone-landscape:gap-1.5! phone-landscape:rounded-2xl! phone-landscape:p-2!">
           {/* Multi-Player Standings Bar (2-4 Teams / Vs Bot / Online Match) */}
           {gameState.players.length > 1 && (
             <div
               data-testid="monopoly-team-scoreboard"
-              className="grid shrink-0 grid-cols-2 gap-1 border-b border-[#ECE2D0] pb-1.5 sm:grid-cols-4 sm:gap-1.5 sm:pb-2.5 lg:grid-cols-2"
+              className="grid shrink-0 grid-cols-2 gap-1 border-b border-[#ECE2D0] pb-1.5 sm:grid-cols-4 sm:gap-1.5 sm:pb-2.5 lg:grid-cols-2 phone-landscape:grid-cols-2! phone-landscape:gap-1! phone-landscape:pb-1!"
             >
               {gameState.players.map((p, idx) => {
                 const isTurn = idx === gameState.activePlayerIndex;
