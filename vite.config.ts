@@ -59,7 +59,7 @@ export default defineConfig(() => {
           maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
           globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2,ttf}'],
           navigateFallback: '/index.html',
-          navigateFallbackDenylist: [/^\/api\//, /^\/rpc\//, /^\/auth\//],
+          navigateFallbackDenylist: [/^\/api\//, /^\/rpc\//, /^\/auth\//, /^\/__/],
           runtimeCaching: [
             // API, License RPC, Cloud Sync & Media Storage routes MUST bypass Service Worker cache (Network-Only)
             {
@@ -143,20 +143,26 @@ self.addEventListener('install', () => { self.skipWaiting(); });
 self.addEventListener('activate', (event) => {
   event.waitUntil((async () => {
     try {
+      await self.clients.claim();
+    } catch {}
+    try {
       const keys = await caches.keys();
       await Promise.all(keys.map((k) => caches.delete(k)));
+    } catch {}
+    let openClients = [];
+    try {
+      openClients = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
     } catch {}
     try {
       await self.registration.unregister();
     } catch {}
-    try {
-      const clients = await self.clients.matchAll({ type: 'window' });
-      for (const client of clients) {
+    for (const client of openClients) {
+      try {
         if ('navigate' in client) {
-          client.navigate(client.url);
+          await client.navigate(client.url);
         }
-      }
-    } catch {}
+      } catch {}
+    }
   })());
 });
 `);
@@ -203,14 +209,36 @@ self.addEventListener('activate', (event) => {
         '@': path.resolve(__dirname, '.'),
       },
     },
+    build: {
+      rollupOptions: {
+        output: {
+          manualChunks(id) {
+            if (id.includes('node_modules/three/')) {
+              return 'vendor-three';
+            }
+            if (id.includes('node_modules/katex/')) {
+              return 'vendor-katex';
+            }
+            if (id.includes('node_modules/@supabase/')) {
+              return 'vendor-supabase';
+            }
+            return undefined;
+          },
+        },
+      },
+    },
     server: {
       // Allow AI Studio preview & reverse-proxy hostnames in Vite 8 dev server
       allowedHosts: true,
+      cors: true,
       // HMR is disabled in AI Studio via DISABLE_HMR env var.
       // Do not modify—file watching is disabled to prevent flickering during agent edits.
       hmr: process.env.DISABLE_HMR !== 'true',
       // Disable file watching when DISABLE_HMR is true to save CPU during agent edits.
       watch: process.env.DISABLE_HMR === 'true' ? null : {},
+    },
+    preview: {
+      allowedHosts: true,
     },
   };
 });

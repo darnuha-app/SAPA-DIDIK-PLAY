@@ -127,11 +127,13 @@ export function sanitizeDiscoveryPrefs(raw: unknown): PackDiscoveryPrefs {
 }
 
 export function loadPackDiscoveryPrefs(): PackDiscoveryPrefs {
-  if (typeof window === 'undefined' || !window.localStorage) {
+  if (typeof window === 'undefined') {
     return {pinnedIds: [], recentUses: {}};
   }
   try {
-    const raw = window.localStorage.getItem(PACK_DISCOVERY_STORAGE_KEY);
+    const storage = window.localStorage;
+    if (!storage) return {pinnedIds: [], recentUses: {}};
+    const raw = storage.getItem(PACK_DISCOVERY_STORAGE_KEY);
     if (!raw) return {pinnedIds: [], recentUses: {}};
     return sanitizeDiscoveryPrefs(JSON.parse(raw));
   } catch {
@@ -141,14 +143,14 @@ export function loadPackDiscoveryPrefs(): PackDiscoveryPrefs {
 
 export function savePackDiscoveryPrefs(prefs: PackDiscoveryPrefs): void {
   const clean = sanitizeDiscoveryPrefs(prefs);
-  if (typeof window !== 'undefined' && window.localStorage) {
+  if (typeof window !== 'undefined') {
     try {
-      window.localStorage.setItem(
-        PACK_DISCOVERY_STORAGE_KEY,
-        JSON.stringify(clean),
-      );
+      const storage = window.localStorage;
+      if (storage) {
+        storage.setItem(PACK_DISCOVERY_STORAGE_KEY, JSON.stringify(clean));
+      }
     } catch {
-      // Ignore storage quota errors gracefully
+      // Ignore storage quota or iframe SecurityError gracefully
     }
   }
   notifyListeners();

@@ -123,35 +123,41 @@ export function openSapaDidikDB(): Promise<IDBDatabase> {
   }
 
   dbPromise = new Promise((resolve, reject) => {
-    if (typeof indexedDB === 'undefined') {
-      reject(new Error('IndexedDB tidak tersedia pada peramban ini.'));
-      return;
-    }
-
-    const request = indexedDB.open(DB_NAME, DB_VERSION);
-
-    request.onupgradeneeded = (event) => {
-      const db = request.result;
-      applyMigrations(db, event.oldVersion, event.newVersion);
-    };
-
-    request.onsuccess = () => {
-      const db = request.result;
-      db.onversionchange = () => {
-        db.close();
+    try {
+      if (typeof indexedDB === 'undefined') {
         dbPromise = null;
+        reject(new Error('IndexedDB tidak tersedia pada peramban ini.'));
+        return;
+      }
+
+      const request = indexedDB.open(DB_NAME, DB_VERSION);
+
+      request.onupgradeneeded = (event) => {
+        const db = request.result;
+        applyMigrations(db, event.oldVersion, event.newVersion);
       };
-      resolve(db);
-    };
 
-    request.onerror = () => {
+      request.onsuccess = () => {
+        const db = request.result;
+        db.onversionchange = () => {
+          db.close();
+          dbPromise = null;
+        };
+        resolve(db);
+      };
+
+      request.onerror = () => {
+        dbPromise = null;
+        reject(request.error ?? new Error('Gagal membuka database lokal.'));
+      };
+
+      request.onblocked = () => {
+        // Another tab is holding an older connection; wait gracefully.
+      };
+    } catch (err) {
       dbPromise = null;
-      reject(request.error ?? new Error('Gagal membuka database lokal.'));
-    };
-
-    request.onblocked = () => {
-      // Another tab is holding an older connection; wait gracefully.
-    };
+      reject(err);
+    }
   });
 
   return dbPromise;
