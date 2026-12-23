@@ -55,6 +55,12 @@ const KNOWN_GAME_CATEGORY_META: Record<string, HomeGameCategoryMeta> = {
     textHex: '#1B4FD8',
     iconKind: 'compass',
   },
+  calistung_wonderland: {
+    label: 'PAUD & Calistung',
+    bgHex: '#ECFAF8',
+    textHex: '#0F766E',
+    iconKind: 'compass',
+  },
   'ergonomic-storage-sandbox': {
     label: 'Media Kelas',
     bgHex: '#FEF7E6',

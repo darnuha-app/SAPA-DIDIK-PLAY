@@ -928,34 +928,58 @@ function renderGameSceneSvg(
         </svg>
       );
 
-    // 16. Taman Pintar Calistung (calistung_wonderland)
+    // 16. Taman Pintar Calistung (calistung_wonderland) — 2.5D Storybook Wonderland
     case 'calistung_wonderland':
       return (
         <svg viewBox="0 0 360 202" className="h-full w-full" aria-hidden="true">
-          <rect x="0" y="0" width="360" height="202" fill="#FFFBEB" />
-          <path d="M56 156 A124 124 0 0 1 304 156" fill="none" stroke="#F87171" strokeWidth="14" opacity="0.55" />
-          <path d="M72 156 A108 108 0 0 1 288 156" fill="none" stroke="#FBBF24" strokeWidth="14" opacity="0.55" />
-          <path d="M88 156 A92 92 0 0 1 272 156" fill="none" stroke="#34D399" strokeWidth="14" opacity="0.55" />
-          <rect x="0" y="152" width="360" height="50" fill="#86EFAC" />
+          <defs>
+            <linearGradient id={`cal-sky-${uid}`} x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#FFFBEB" />
+              <stop offset="65%" stopColor="#E0F2FE" />
+              <stop offset="100%" stopColor="#DCFCE7" />
+            </linearGradient>
+          </defs>
+          <rect x="0" y="0" width="360" height="202" fill={`url(#cal-sky-${uid})`} />
+          <circle cx="312" cy="34" r="22" fill="#FDE047" opacity="0.85" />
+          <path d="M44 158 A136 136 0 0 1 316 158" fill="none" stroke="#F87171" strokeWidth="13" opacity="0.52" />
+          <path d="M60 158 A120 120 0 0 1 300 158" fill="none" stroke="#FBBF24" strokeWidth="13" opacity="0.52" />
+          <path d="M76 158 A104 104 0 0 1 284 158" fill="none" stroke="#34D399" strokeWidth="13" opacity="0.52" />
+          <path d="M92 158 A88 88 0 0 1 268 158" fill="none" stroke="#60A5FA" strokeWidth="13" opacity="0.45" />
 
+          {/* Rolling 2.5D Hills */}
+          <path d="M0 152 Q100 126 200 148 T360 138 L360 202 L0 202 Z" fill="#86EFAC" />
+          <path d="M0 168 Q180 148 360 166 L360 202 L0 202 Z" fill="#4ADE80" />
+
+          {/* 3D Clay Blocks with Living Kawaii Eyes */}
           {[
-            {x: 68, y: 74, bg: '#3B82F6', label: 'A', delay: '0ms'},
-            {x: 136, y: 54, bg: '#F59E0B', label: 'B', delay: '400ms'},
-            {x: 204, y: 68, bg: '#10B981', label: '1', delay: '800ms'},
-            {x: 266, y: 84, bg: '#EC4899', label: '2', delay: '1200ms'},
+            {x: 68, y: 78, bg: '#2563EB', lip: '#1E40AF', label: 'A', delay: '0ms'},
+            {x: 132, y: 58, bg: '#F59E0B', lip: '#B45309', label: 'B', delay: '350ms'},
+            {x: 196, y: 70, bg: '#10B981', lip: '#047857', label: '1', delay: '700ms'},
+            {x: 258, y: 84, bg: '#EC4899', lip: '#BE185D', label: '2', delay: '1050ms'},
           ].map((blk, i) => (
             <g key={`cal-${i}`} transform={`translate(${blk.x}, ${blk.y})`}>
               <g
                 style={{animationDelay: blk.delay}}
                 className="sdp-scene-anim sdp-anim-float"
               >
-                <rect x="-22" y="-22" width="44" height="44" rx="11" fill={blk.bg} />
-                <text x="0" y="7" textAnchor="middle" fontSize="20" fontWeight="800" fill="#FFFFFF" fontFamily="sans-serif">
+                <rect x="-22" y="-17" width="44" height="44" rx="11" fill={blk.lip} />
+                <rect x="-22" y="-23" width="44" height="44" rx="11" fill={blk.bg} />
+                <circle cx="-6" cy="-12" r="2" fill="#FFFFFF" />
+                <circle cx="6" cy="-12" r="2" fill="#FFFFFF" />
+                <text x="0" y="10" textAnchor="middle" fontSize="19" fontWeight="900" fill="#FFFFFF" fontFamily="sans-serif">
                   {blk.label}
                 </text>
               </g>
             </g>
           ))}
+
+          {/* Cute Woven Fruit Basket in Foreground */}
+          <g transform="translate(296, 156)">
+            <circle cx="-10" cy="-14" r="9" fill="#EF4444" />
+            <circle cx="6" cy="-15" r="9" fill="#F97316" />
+            <polygon points="-24,-6 24,-6 18,18 -18,18" fill="#F59E0B" stroke="#92400E" strokeWidth="2" />
+            <rect x="-27" y="-10" width="54" height="7" rx="3.5" fill="#D97706" stroke="#92400E" strokeWidth="1.8" />
+          </g>
         </svg>
       );
 

@@ -1,4 +1,5 @@
 import {gamePluginRegistry} from '../core/registry/pluginRegistry';
+import {calistungWonderlandPlugin} from './calistung-wonderland';
 import {ergonomicSandboxPlugin} from './ergonomic-sandbox';
 import {holeAbsorbQuizPlugin} from './hole-absorb-quiz';
 import {matchAndConnectPlugin} from './match-and-connect';
@@ -29,6 +30,7 @@ export function registerAllGamePlugins(): void {
   gamePluginRegistry.register(monopolyQuizTourPlugin);
   gamePluginRegistry.register(holeAbsorbQuizPlugin);
   gamePluginRegistry.register(skyClimbPlatformerPlugin);
+  gamePluginRegistry.register(calistungWonderlandPlugin);
   gamePluginRegistry.register(ergonomicSandboxPlugin);
   initialized = true;
 }

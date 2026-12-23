@@ -1,5 +1,5 @@
 import type React from 'react';
-import type {SubscriptionTier} from '../config/tierLogic';
+import type {EducationLevel, SubscriptionTier} from '../config/tierLogic';
 import type {CompanionAudioTriggerPayload} from '../media/audioEngine';
 import type {
   EducationPhase,
@@ -62,6 +62,8 @@ export interface GamePluginDefinition {
   name: string;
   description: string;
   supportedPhases: EducationPhase[];
+  /** Optional explicit education levels (e.g. ['paud', 'sd']) overriding phase-derived defaults */
+  educationLevels?: EducationLevel[];
   supportedQuestionTypes: QuestionType[];
   category: 'diagnostik' | 'kuis' | 'eksplorasi' | 'kolaborasi';
   /** Optional play modes supported by this plugin; defaults to ['local_teams'] when omitted */

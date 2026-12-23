@@ -211,7 +211,9 @@ export function resolveGameCatalogItem(params: {
   const educationLevels =
     override?.educationLevels && override.educationLevels.length > 0
       ? override.educationLevels
-      : deriveDefaultEducationLevels(supportedPhases);
+      : plugin.educationLevels && plugin.educationLevels.length > 0
+        ? plugin.educationLevels
+        : deriveDefaultEducationLevels(supportedPhases);
   const displayOrder =
     typeof override?.displayOrder === 'number' &&
     Number.isFinite(override.displayOrder)

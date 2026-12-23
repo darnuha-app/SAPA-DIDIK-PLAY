@@ -1,0 +1,268 @@
+==============================================================================
+SPESIFIKASI PRODUK & DESAIN GAME
+GAME 16 (PAUD & FASE A): TAMAN PINTAR CALISTUNG! (CALISTUNG WONDERLAND)
+Versi 1.0 (FINAL — Deep Pre-Audited Studio-Grade & Early-Childhood UI/UX)
+SapaDidik Play | Target Utama: PAUD / TK & SD Kelas 1-2 (Fase A)
+Referensi Pengalaman: Endless Alphabet / Khan Academy Kids / Toca Boca
+==============================================================================
+
+1. RINGKASAN EKSEKUTIF
+Taman Pintar Calistung! (game_id: "calistung_wonderland") adalah taman
+bermain edukasi multi-wahana (`isSandbox: true` + mendukung `activePack`
+Fase A) yang melatih tiga pondasi dasar anak usia 4-7 tahun—**Membaca
+(Baca), Menebalkan Huruf/Angka (Tulis), dan Berhitung Konkret (Hitung)**—
+dengan visual hangat, karakter hidup bermata ekspresif, suara pemandu
+hangat, serta hadiah stiker lucu.
+
+Keputusan Desain Inti (Ramah Anak 4-7 Tahun & Hasil Deep Pre-Audit):
+- **3 Wahana Calistung dalam 1 Taman Bermain Visual (1-Ketuk Tanpa Menu Rumit):**
+  1) **🔤 CA — Balon Kata & Suku Kata (*Phonic Builder*):** Anak merangkai
+     balok suku kata/huruf hidup bermata lucu (`BA + JU -> BAJU 👕!`)
+     atau memilih kata dari gambar (`🐱 Kucing`); saat lengkap, ilustrasi
+     menari gembira & dibacakan ejaan sukukata-demi-sukukata secara jelas!
+  2) **✏️ LIS — Pelangi Jejak Huruf & Angka (*Multi-Stroke Magic Tracing*):**
+     Anak menebalkan pola pra-menulis, angka `0-9`, serta huruf `A-Z` / `a-z`
+     di atas kanvas dengan kuas **Jejak Pelangi & Lebah Pemandu**!
+     *Audit Teknis Kritis:* Memakai **Mesin Vektor Multi-Stroke + Koridor
+     Checkpoint Toleran (`28-48 px`)**—sehingga huruf bertarikan terpisah
+     seperti `A, E, F, H, 4, 5` berganti stroke otomatis dengan rapi, dan
+     jari anak 4 tahun yang sedikit goyang tidak ditolak secara kaku!
+  3) **🍎 TUNG — Keranjang Hitung Kebun Buah (*Concrete Numeracy*):**
+     Menghitung buah/bintang hidup bermata lucu (*"Masukkan 4 Jeruk ke
+     Keranjang!"* atau penjumlahan/pengurangan visual `🍎🍎 + 🍎 = ?`).
+     Setiap buah yang masuk ke keranjang memantul sambil dihitung keras
+     satu per satu (`"Satu!... Dua!... Tiga!... Empat!"`).
+- **Pencegahan Bug Khas Anak PAUD & Layar IFP:**
+  * **Zero Timer & Zero Hukuman:** Dilarang keras memakai timer hitung
+    mundur atau tanda silang merah kasar! Salah ketuk hanya berbunyi *boing*
+    lucu lembut dengan ajakan hangat.
+  * **Peta Fonetik Indonesia Anti-Aksen Inggris:** Huruf tunggal (`B, C, D...`)
+    diberi kamus pelafalan ejaan Indonesia (`"Be"`, `"Ce"`, `"De"`) sebelum
+    dikirim ke TTS agar suara perangkat tidak membacanya dalam bahasa Inggris.
+  * **Seluruh Interaksi di 60% Zona Bawah (`childTouchZone` Aktif):** Anak
+    usia 5 tahun bertinggi ~110 cm dapat menjangkau seluruh tombol, buah,
+    dan kanvas jiplak di papan IFP `86"` tanpa harus melompat!
+
+2. PRINSIP NON-NEGOSIASI (PSIKOLOGI ANAK USIA DINI)
+1. **Ramah Anak Belum Bisa Membaca:** Seluruh tombol di Lobby memakai
+   **Ikon Raksasa + Suara Pemandu** saat diketuk/dipilih; setelan teknis
+   guru/orang tua dirapikan ke balik ikon kecil `⚙️ Pengaturan Guru` agar
+   anak tidak salah pencet saat bermain sendiri di HP.
+2. **Sentuhan Raksasa & Jarak Aman:** Seluruh kartu, buah, dan tombol
+   jawaban minimal **`72–96 CSS px`** (`min-h-[72px]`) dengan celah minimal
+   **`14–16 px`** agar telapak tangan kecil di papan IFP tidak memicu ketuk
+   ganda tak sengaja.
+3. **Hadiah Koleksi Stiker Ceria:** Setiap menyelesaikan 1 set (`5` tantangan),
+   anak membuka **Kotak Hadiah Kejutan** berisi stiker lucu (Singa, Roket,
+   Kupu-kupu, Pelangi, Dinosaurus) yang dipajang di `GameResultPodium`!
+4. Saat `Kurangi Animasi` (`gameMotion`) aktif: matikan pantulan mata
+   karakter berlebih, awan bergerak, percikan pelangi panjang, & konfeti;
+   pertahankan kejelasan garis bantu & feedback warna lembut.
+
+3. PENGATURAN PRA-MAIN (LOBBY IKONIK 1-KETUK)
+- **Layar Utama Anak (3 Kartu Wahana Raksasa Berwarna Hangat):**
+  * **🔤 BACA (Kenal Huruf & Kata)**
+  * **✏️ TULIS (Jiplak Pelangi)**
+  * **🍎 HITUNG (Kebun Angka)**
+  * *(Plus opsi **"🎲 Taman Campur"** — bergantian Baca -> Tulis -> Hitung!)*
+- **Panel `⚙️ Setelan Guru / Orang Tua` (Opsional / Cepat):**
+  * **Tingkat Usia:**
+    - *PAUD Pemula (4-5 th):* Huruf Vokal `A I U E O`, pola garis/lingkaran,
+      angka `1-5`, kata `2` suku kata sederhana.
+    - *TK B / SD Kelas 1 (5-7 th):* Seluruh `A-Z` & `a-z`, angka `0-9`,
+      kata `2-3` suku kata, tambah-kurang konkret `1-10` (atau `1-20`).
+  * **Sumber Konten:** Bank Kurikulum Calistung Bawaan (`isSandbox: true`) |
+    Pakai Paket Soal Guru (`activePack`: `pilihan_ganda`, `boolean`, atau
+    `sequence` untuk Wahana Baca & Hitung!).
+  * **Audio Pemandu:** Aktif (Default) | Nonaktif.
+  * **Kurangi Animasi:** Aktif / Nonaktif (tersinkron `gameMotion` SDK).
+
+4. ARENA UI/UX MEMANJAKAN MATA & 3 WAHANA DETAIL
+Tema visual: Dunia Dongeng Pastel Cerah (*Soft Sky Cream* `#FFFDF5` & hijau
+padang rumput hangat anti-silau proyektor, gaya ilustrasi vektor membulat
+ala *Sago Mini*, tanpa sudut tajam!).
+
+A. Wahana 1 — 🔤 BACA (Balon Kata & Suku Kata Hidup):
+   * **Panggung Atas (`32%` tinggi):** Kartu ilustrasi besar (Emoji/`VisualMediaRenderer`)
+     yang bernapas/berayun lembut + tombol Speaker raksasa **`[🔊 Dengarkan]`**.
+   * **Zona Bawah (`60%` tinggi — `childTouchZone`):**
+     - *Mode Susun Suku Kata / Huruf:* Slot kata besar di atas (`[ _ ] [ _ ]`)
+       + balok suku kata bermata lucu di bawah (misal `BA`, `JU`, `KO`, `PI`).
+       Anak mengetuk atau menyeret balok ke slot -> bunyi suku kata terdengar
+       (`"Ba!"` -> `"Ju!"`) -> saat lengkap, kartu gambar melompat menari
+       diiringi suara penuh **`"Baju!"`** + percikan bintang!
+     - *Mode Tebak Gambar / Huruf (`pilihan_ganda`/`boolean` dari `activePack`):*
+       2–4 kartu pilihan raksasa bergaya taktil dengan gambar/huruf besar.
+
+B. Wahana 2 — ✏️ TULIS (Pelangi Jejak Huruf & Angka — *Magic Tracing*):
+   * **Header & Contoh (`15%` tinggi):** Menampilkan huruf/angka contoh + kata
+     asosiasi bergambar (misal **`A — Apel 🍎`**), diketuk untuk dengar suara.
+   * **Kanvas Jiplak Tengah-Bawah (`touch-action: none`, `dpr <= 2`):**
+     - Ukuran: `min(88vw, 52dvh)` di HP (`~316x316 px`), dan `clamp(340px,
+       54dvh, 480px)` di Tablet/IFP (diletakkan di zona bawah yang mudah
+       dijangkau tangan anak!).
+     - **Visual Panduan Cerdas:**
+       * Huruf/angka tampil sebagai jalur aspal/pita lembut lebar (`44-56 px`!)
+         dengan garis putus-putus di tengahnya.
+       * **Titik Start Hijau Berdenyut** + **Animasi Lebah/Bintang Pemandu**
+         yang meluncur pelan memberi contoh arah tarikan garis saat stroke
+         baru dimulai!
+       * **Efek Kuas Pelangi:** Saat jari menyusuri jalur melewati *checkpoint*
+         berurutan (`0 -> 1 -> 2 ... -> end`), jalur terisi **warna pelangi
+         berkilau** dan memercikkan bintang kecil di ujung jari!
+       * **Multi-Stroke Otomatis (`A, B, E, F, H, 4, 5, ...`):** Stroke yang
+         sudah selesai tetap menyala pelangi; begitu jari diangkat, muncul
+         bunyi *cling!* dan lebah pemandu langsung berpindah ke titik awal
+         Stroke ke-2 (atau ke-3) hingga seluruh huruf selesai sempurna!
+     - **Bilah Kontrol Bawah (`64-72 px`):** `[↺ Ulangi Huruf]` | `[👁️ Contoh
+       Gerak Lebah]` | `[✓ Selesai / Lanjut >]`.
+
+C. Wahana 3 — 🍎 TUNG (Keranjang Hitung Kebun Buah):
+   * **Sub-Mode 1 — Masukkan Benda ke Keranjang (PAUD 4-5 th):**
+     - Panggung meminta: *"Ayo masukkan **4 Apel** ke keranjang!"* (dengan
+       simbol angka besar `4` + `🔊`).
+     - Di area bawah terdapat pohon/meja berisi 6–8 buah bermata lucu yang
+       bisa diketuk atau diseret masuk ke keranjang anyaman (keranjang memantul
+       kenyal tiap buah masuk!).
+     - **Penghitung Suara Langsung:** Setiap buah mendarat, suara TTS/audio
+       menghitung keras **`"Satu!"`, `"Dua!"`, `"Tiga!"`, `"Empat!"`** dan
+       angka konter membesar memantul! Jika anak memasukkan berlebih (misal 5),
+       1 buah keluar pelan kembali ke meja sambil berkata ramah *"Ups, sudah
+       lebih dari 4 — kita sisakan 4 ya!"* (tanpa marah/tanpa minus!).
+   * **Sub-Mode 2 — Hitung & Tambah-Kurang Konkret (TK B - Kelas 1-2 SD):**
+     - Menampilkan objek visual beranimasi (misal `3` bintang kuning + `2`
+       bintang biru terbang bergabung, atau `5` balon lalu `2` balon terbang
+       ke awan!) + 3–4 tombol pilihan angka raksasa di zona bawah dilengkapi
+       **pola titik dadu kecil** di sudut angka (membantu konsep bilangan!).
+
+D. Tata Letak 5 Breakpoint (`100dvh`):
+   * **HP (`360x640` & `390x844 px`):** Header `48 px` (ikon bintang progres
+     `⭐ 2/5`, Speaker, Jeda — tanpa tombol Keluar duplikat; pakai bawaan
+     `IFPTeachingStage`), Panggung Visual atas, Zona Sentuh bawah lega tanpa
+     *horizontal overflow*. Pada Kanvas Jiplak, `touch-action: none` terkunci
+     di dalam kotak kanvas agar geseran jari tidak menggulir halaman!
+   * **IFP (`>= 1440 px`):** Tipografi jumbo, seluruh elemen sentuh berada di
+     **Zona Jangkauan Bawah** (`min-h-[80px]` s.d. `112px`).
+
+5. ATURAN INTI, BANK DATA CALISTUNG, & PENILAIAN RAMAH
+A. Bank Kurikulum Bawaan Offline (`calistungBank.ts`, `isSandbox: true`):
+   - **Data Kata & Suku Kata (`60+` Kata Bergambar):** Hewan, Buah, Benda
+     Rumah, Kendaraan, Keluarga (dikelompokkan 2 suku kata KV-KV mudah hingga
+     3 suku kata).
+   - **Data Vektor Multi-Stroke (`calistungGlyphs.ts`):** Koordinat jalur
+     ternormalisasi (`0..1`) standar menulis permulaan Indonesia untuk:
+     * 6 Pola Pra-Menulis (Garis Tegak, Datar, Miring, Lengkung, Lingkaran,
+       Zig-Zag),
+     * Angka `0–9`,
+     * Huruf Besar `A–Z` & Huruf Kecil `a–z` (dilengkapi kamus ejaan fonetik
+       Indonesia aman TTS).
+   - **Generator Soal Hitung Konkret:** Membuat variasi tantangan masuk
+     keranjang, hitung jumlah, serta penjumlahan & pengurangan visual sesuai
+     rentang usia (`1-5` atau `1-20`).
+
+B. Adapter Paket Soal Guru (`activePack` Opsional):
+   - Mendukung `pilihan_ganda`, `boolean`, dan `sequence` dari `../../sdk`.
+   - Jika guru memilih paket Fase A di Game Hub: Wahana Baca memakai
+     `sequence` / `pilihan_ganda` / `boolean` paket tersebut (lengkap
+     dengan `MathTextRenderer`, `VisualMediaRenderer`, & `AudioSpeakerButton`),
+     sementara Wahana Tulis tetap menyediakan latihan motorik menulis yang
+     dapat menyaring huruf/angka awal dari jawaban soal paket!
+
+C. Audio Hybrid & Kamus Fonetik Indonesia:
+   - Memakai `hybridAudioPlayer` & `AudioSpeakerButton` (termasuk dukungan
+     rekaman suara guru di paket soal bila ada!).
+   - Sebelum membaca huruf tunggal ke TTS, konversi lewat `PHOENETIC_ID_MAP`
+     (`B -> "Be"`, `C -> "Ce"`, `H -> "Ha"`, `Q -> "Ki"`, dst.) + `sanitizeForTTS`
+     + pembatalan suara sebelumnya (`cancel()` + debounce `100 ms`).
+
+D. Sistem Bintang & Koleksi Stiker (Selalu Memotivasi!):
+   - Setiap tantangan selesai memberi `+100` poin ceria (tetap mendapat
+     bintang meski butuh beberapa kali mencoba!).
+   - Setiap `5` tantangan tuntas -> **Kotak Hadiah Stiker** terbuka dengan
+     animasi memantul!
+   - Di `GameResultPodium` + `GameConfettiCanvas`: menampilkan total stiker
+     yang terkumpul hari ini + minimal **2–3 Bintang Semangat** (3 Bintang
+     bila mayoritas tepat langsung, 2 Bintang bila selesai dengan ketekunan —
+     menjaga semangat anak PAUD tanpa rasa gagal!).
+
+6. INTEGRASI `src/sdk` & ARSITEKTUR PLUGIN ISOLASI
+- Folder Plugin    : `src/plugins/calistung-wonderland/` (Zero-Destruction:
+                     dilarang mengedit `src/core/*`, `src/shell/*`, `src/App.tsx`).
+- File Wajib       : `index.ts`, `calistungBank.ts` (60+ kata suku kata &
+                     kamus fonetik Indonesia), `calistungGlyphs.ts` (vektor
+                     *multi-stroke* pola, `0-9`, `A-Z`, `a-z`), `engine.ts`
+                     (logika murni evaluasi checkpoint toleran multi-stroke,
+                     penghitung buah keranjang + koreksi lembut berlebih,
+                     generator soal hitung konkret, adapter `activePack`,
+                     kalkulator stiker & bintang), `engine.test.ts`
+                     (`node:test`), `tracingCanvas.ts` (kuas pelangi + lebah
+                     pemandu + `dpr <= 2`), dan komponen React UI.
+- 1 Pintu Impor    : Seluruh kontrak & komponen WAJIB diimpor dari `../../sdk`.
+- Kontrak Plugin   :
+  * `id`: `'calistung_wonderland'`, `name`: `'Taman Pintar Calistung!'`,
+    `category`: `'eksplorasi'`, `isSandbox`: `true`
+  * `supportedPhases`: `['A']` (khusus PAUD & Kelas 1-2 SD!)
+  * `supportedQuestionTypes`: `['pilihan_ganda', 'boolean', 'sequence']`
+  * `supportedPlayModes`: `['solo', 'local_teams']`, `defaultPlayMode`: `'solo'`
+- Props Host Wajib : Hormati `childTouchZone` (default `true` untuk Fase A!),
+                     `availablePacks`, `onSelectPack`, `onCreateNewPack`,
+                     `onExitToHub`, `onDataMutated`, `companionSpeakerActive`,
+                     `onCompanionAudioDispatch`.
+- Payload `saveSessionScore`:
+  * `game_id`: `'calistung_wonderland'`
+  * `package_id`: `activePack?.id ?? 'sandbox_calistung'`
+  * `grade`, `phase`: `'A'`, `subject`, `device_class`, `game_mode`,
+    `station_mode` ("baca"|"tulis"|"hitung"|"campur"), `total_items`,
+    `score`, `stars`, `correct_first_try`, `wrong_attempts`, `stickers_earned`,
+    `duration`.
+
+7. KASUS TEPI (EDGE CASES)
+- `activePack` bernilai `null`: Berjalan 100% normal menggunakan Bank Kata,
+  Vektor Jiplak, & Generator Hitung bawaan offline (`isSandbox: true`).
+- Anak menggeser jari keluar jalur di Wahana Tulis (`Magic Tracing`): Koridor
+  toleran (`28-48 px`) & penguncian checkpoint berurutan mencegah frustrasi;
+  tombol `[↺ Ulangi]` dan `[✓ Lanjut]` selalu dapat ditekan kapan saja
+  tanpa macet!
+- `pointercancel` di tengah tarikan garis IFP atau seret buah: Garis stroke
+  atau buah kembali rapi ke posisi sebelumnya tanpa hilang.
+- Anak memasukkan buah melebihi target di Wahana Hitung: Buah berlebih
+  memantul keluar pelan dengan suara ramah dan hitungan tetap akurat.
+- Telapak tangan anak menyentuh 2 kartu sekaligus di papan IFP: Input lock
+  `250 ms` dan celah antar-tombol `14-16 px` mencegah pencocokan ganda keliru.
+- Resize / rotasi layar saat menjiplak di kanvas: Progress stroke & jejak
+  tergambar ulang bersih mengikuti skala koordinat ternormalisasi (`0..1`).
+- Mode Kurangi Animasi (`gameMotion`): Matikan kilau pelangi bergerak,
+  pantulan karakter, & konfeti; jalur tetap terlihat terang kontras tinggi.
+- Fullscreen ditolak browser HP/iOS: Tetap mulus di dalam `100dvh`.
+
+8. KRITERIA PENERIMAAN (ACCEPTANCE CRITERIA)
+[ ] Terdaftar sah di `src/plugins/calistung-wonderland/` (`isSandbox: true`,
+    `supportedPhases: ['A']`, `['pilihan_ganda', 'boolean', 'sequence']`),
+    lolos Plugin Contract Guard Test & seluruh unit test `engine.test.ts`
+    (termasuk uji *multi-stroke checkpoint*, koreksi kelebihan keranjang, &
+    kamus fonetik Indonesia!).
+[ ] Lobby ikonik ramah anak non-pembaca berjalan 1-ketuk, dengan setelan
+    teknis guru rapi di balik tombol `⚙️`.
+[ ] Ketiga Wahana (**Baca** suku kata hidup, **Tulis** *multi-stroke* jejak
+    pelangi + lebah pemandu, **Hitung** keranjang benda konkret bersuara)
+    berjalan mulus tanpa timer & tanpa skor minus.
+[ ] Seluruh elemen interaktif berada di 60% Zona Bawah IFP (`childTouchZone`),
+    ukuran sentuh `>= 72 px`, celah `>= 14 px`, dan `touch-action: none`
+    aman di kanvas jiplak HP `360x640 px`.
+[ ] Kotak Hadiah Stiker terbuka tiap 5 tantangan -> tampil di `GameResultPodium`
+    + `saveSessionScore` + `onDataMutated()`.
+[ ] Audit 5 Breakpoint (`360x640`, `390x844`, `768x1024`, `1280x720`,
+    `1920x1080`) menunjukkan 0 overflow, 0 duplikat tombol keluar, & 0 error.
+
+9. PEMBAGIAN TAHAP EKSEKUSI
+- Tahap 19A (MVP 3 Wahana Calistung Core): `calistungBank.ts`,
+  `calistungGlyphs.ts` (pola dasar + `0-9` + `A-Z`), `engine.ts` +
+  `engine.test.ts`, `tracingCanvas.ts` (multi-stroke corridor + kuas
+  pelangi + lebah pemandu), Plugin `calistung_wonderland`, Lobby Ikonik,
+  Wahana Baca, Tulis, & Hitung, Kotak Stiker + Podium + `session_scores`.
+- Tahap 19B (Huruf Kecil, Paket Guru, & Polish): Lengkapi `a-z` pada
+  `calistungGlyphs.ts`, adapter penuh `activePack` (`pilihan_ganda`/
+  `boolean`/`sequence`), mode Campur & `local_teams` (bergantian di depan
+  IFP), animasi buah bermata lucu & tarian selebrasi kata, Kurangi Animasi,
+  & Audit 5 Breakpoint.
+==============================================================================
