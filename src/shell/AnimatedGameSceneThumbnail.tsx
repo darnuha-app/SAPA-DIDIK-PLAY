@@ -1772,6 +1772,235 @@ function renderGameSceneSvg(
         </svg>
       );
 
+    // 28. Panggung Juara Cerdas Cermat 3D! (lcc_champion_stage)
+    case 'lcc_champion_stage':
+      return (
+        <svg viewBox="0 0 360 202" className="h-full w-full" aria-hidden="true">
+          <defs>
+            <linearGradient id={`lcc-bg-${uid}`} x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#050C1D" />
+              <stop offset="55%" stopColor="#0E2144" />
+              <stop offset="100%" stopColor="#172F5E" />
+            </linearGradient>
+            <linearGradient id={`lcc-beam-l-${uid}`} x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stopColor="#22D3EE" stopOpacity="0.46" />
+              <stop offset="100%" stopColor="#22D3EE" stopOpacity="0" />
+            </linearGradient>
+            <linearGradient id={`lcc-beam-r-${uid}`} x1="1" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#FBBF24" stopOpacity="0.46" />
+              <stop offset="100%" stopColor="#FBBF24" stopOpacity="0" />
+            </linearGradient>
+            <linearGradient id={`lcc-floor-${uid}`} x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#0D1C3A" />
+              <stop offset="100%" stopColor="#040A18" />
+            </linearGradient>
+          </defs>
+
+          {/* Deep TV Broadcast Studio Backdrop */}
+          <rect x="0" y="0" width="360" height="202" fill={`url(#lcc-bg-${uid})`} />
+
+          {/* Sweeping Overhead Studio Truss & Dual Spotlights */}
+          <path
+            d="M0 18 Q180 4 360 18 L360 24 Q180 10 0 24 Z"
+            fill="#1E293B"
+          />
+          <g className="sdp-scene-anim sdp-anim-sway" style={{transformOrigin: '48px 18px'}}>
+            <polygon points="36,18 62,18 168,162 88,162" fill={`url(#lcc-beam-l-${uid})`} />
+          </g>
+          <g className="sdp-scene-anim sdp-anim-sway" style={{transformOrigin: '312px 18px', animationDelay: '650ms'}}>
+            <polygon points="298,18 324,18 272,162 192,162" fill={`url(#lcc-beam-r-${uid})`} />
+          </g>
+
+          {/* Curved Panoramic LED Studio Wall */}
+          <path
+            d="M42 32 Q180 18 318 32 L310 92 Q180 80 50 92 Z"
+            fill="#07142C"
+            stroke="#22D3EE"
+            strokeWidth="2.2"
+          />
+          <path
+            d="M54 39 Q180 27 306 39"
+            fill="none"
+            stroke="#F59E0B"
+            strokeWidth="2"
+            opacity="0.88"
+          />
+          <text
+            x="180"
+            y="58"
+            textAnchor="middle"
+            fontSize="11"
+            fontWeight="900"
+            fill="#FDE68A"
+            fontFamily="sans-serif"
+            letterSpacing="1.2"
+          >
+            GRAND FINAL LCC 3D
+          </text>
+          <rect
+            x="124"
+            y="66"
+            width="112"
+            height="14"
+            rx="7"
+            fill="#0F2A54"
+            stroke="#38BDF8"
+            strokeWidth="1.2"
+          />
+          <text
+            x="180"
+            y="76"
+            textAnchor="middle"
+            fontSize="7.5"
+            fontWeight="800"
+            fill="#67E8F9"
+            fontFamily="sans-serif"
+          >
+            BABAK REBUTAN · LIVE
+          </text>
+
+          {/* Floating Golden Stage Envelopes A / B / C */}
+          {[
+            {x: 64, y: 66, label: 'A', delay: '0ms'},
+            {x: 296, y: 66, label: 'B', delay: '450ms'},
+          ].map((env) => (
+            <g key={`lcc-env-${env.label}`} transform={`translate(${env.x}, ${env.y})`}>
+              <g className="sdp-scene-anim sdp-anim-bob" style={{animationDelay: env.delay}}>
+                <rect
+                  x="-15"
+                  y="-10"
+                  width="30"
+                  height="20"
+                  rx="4"
+                  fill="#F59E0B"
+                  stroke="#FEF3C7"
+                  strokeWidth="1.5"
+                />
+                <polyline
+                  points="-14,-9 0,1 14,-9"
+                  fill="none"
+                  stroke="#92400E"
+                  strokeWidth="1.5"
+                />
+                <circle cx="0" cy="2" r="5" fill="#78350F" />
+                <text
+                  x="0"
+                  y="4.5"
+                  textAnchor="middle"
+                  fontSize="6.5"
+                  fontWeight="900"
+                  fill="#FEF3C7"
+                  fontFamily="sans-serif"
+                >
+                  {env.label}
+                </text>
+              </g>
+            </g>
+          ))}
+
+          {/* Reflective Circular Studio Floor */}
+          <ellipse cx="180" cy="170" rx="172" ry="44" fill={`url(#lcc-floor-${uid})`} />
+          <ellipse
+            cx="180"
+            cy="166"
+            rx="148"
+            ry="32"
+            fill="none"
+            stroke="#22D3EE"
+            strokeWidth="1.8"
+            opacity="0.55"
+          />
+          <ellipse
+            cx="180"
+            cy="166"
+            rx="116"
+            ry="23"
+            fill="none"
+            stroke="#F59E0B"
+            strokeWidth="1.4"
+            opacity="0.5"
+          />
+
+          {/* 5 Curved Broadcast Podiums with Silhouettes, Glowing Buzzers & LED Scores */}
+          {[
+            {x: 42, y: 120, color: '#EF4444', score: '300', active: false},
+            {x: 110, y: 114, color: '#3B82F6', score: '350', active: false},
+            {x: 180, y: 109, color: '#10B981', score: '450', active: true},
+            {x: 250, y: 114, color: '#F59E0B', score: '250', active: false},
+            {x: 318, y: 120, color: '#8B5CF6', score: '300', active: false},
+          ].map((p, idx) => (
+            <g key={`lcc-pod-${idx}`} transform={`translate(${p.x}, ${p.y})`}>
+              {/* Contestant Silhouette Behind Podium */}
+              <circle cx="0" cy="-14" r="8.5" fill="#F5C8A3" />
+              <path
+                d="M-11 4 C-11 -6, 11 -6, 11 4 Z"
+                fill={p.color}
+              />
+              {/* Podium Desk Body */}
+              <polygon
+                points="-22,4 22,4 18,52 -18,52"
+                fill="#0F1C36"
+                stroke={p.active ? '#FBBF24' : p.color}
+                strokeWidth={p.active ? '2.4' : '1.8'}
+              />
+              {/* Neon Trim Strip */}
+              <rect x="-18" y="8" width="36" height="4" rx="2" fill={p.color} />
+              {/* Glowing Buzzer Dome */}
+              <ellipse
+                cx="0"
+                cy="3"
+                rx="6.5"
+                ry="3"
+                fill={p.active ? '#FDE047' : '#DC2626'}
+                className={p.active ? 'sdp-scene-anim sdp-anim-pulse' : undefined}
+              />
+              {/* Crisp LED Score Display */}
+              <rect x="-15" y="18" width="30" height="16" rx="4" fill="#040B1A" />
+              <text
+                x="0"
+                y="29.5"
+                textAnchor="middle"
+                fontSize="9.5"
+                fontWeight="900"
+                fill={p.active ? '#FDE68A' : '#E2E8F0'}
+                fontFamily="monospace"
+              >
+                {p.score}
+              </text>
+              {/* Team Slot Number */}
+              <text
+                x="0"
+                y="45"
+                textAnchor="middle"
+                fontSize="7"
+                fontWeight="800"
+                fill="#94A3B8"
+                fontFamily="sans-serif"
+              >
+                TIM {idx + 1}
+              </text>
+            </g>
+          ))}
+
+          {/* Twinkling Studio Star Sparkles */}
+          {[
+            {x: 34, y: 34, delay: '0ms'},
+            {x: 326, y: 34, delay: '500ms'},
+            {x: 180, y: 20, delay: '900ms'},
+          ].map((sp, i) => (
+            <circle
+              key={`lcc-sp-${i}`}
+              cx={sp.x}
+              cy={sp.y}
+              r="2.6"
+              fill="#FDE68A"
+              style={{animationDelay: sp.delay}}
+              className="sdp-scene-anim sdp-anim-twinkle"
+            />
+          ))}
+        </svg>
+      );
+
     case 'ergonomic-storage-sandbox':
       return (
         <svg viewBox="0 0 360 202" className="h-full w-full" aria-hidden="true">

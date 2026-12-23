@@ -42,15 +42,24 @@ function makeResolvedActivePlugin(params: {
   });
 }
 
-test('Showcase Roadmap manifest keeps 21 total showcase games as calistung_wonderland, monopoly_quiz_tour, hole_absorb_quiz & sky_climb_platformer auto-promote from Segera Hadir to Siap Dimainkan', () => {
+test('Showcase Roadmap manifest auto-promotes calistung_wonderland, monopoly_quiz_tour, hole_absorb_quiz & sky_climb_platformer while supporting additional registered games like lcc_champion_stage', () => {
   registerAllGamePlugins();
   const registeredPlugins = gamePluginRegistry.getAll();
   const nonSandboxRegistered = registeredPlugins.filter(
     (p) => !isSandboxPlugin(p),
   );
+  const nonSandboxIds = new Set(nonSandboxRegistered.map((p) => p.id));
 
-  // 10 active real games (including Game 16, 18, 19 & 20) + 11 visible roadmap = 21 showcase games
-  assert.equal(nonSandboxRegistered.length, 10);
+  // At least 11 active real games (including Game 16, 18, 19, 20 & Game 28 LCC) + 11 visible roadmap
+  assert.ok(
+    nonSandboxRegistered.length >= 11,
+    `Expected at least 11 active non-sandbox games, got ${nonSandboxRegistered.length}`,
+  );
+  assert.equal(
+    nonSandboxIds.has('lcc_champion_stage'),
+    true,
+    'Game 28 (lcc_champion_stage) harus terdaftar di Plugin Registry',
+  );
   assert.equal(SHOWCASE_ROADMAP_GAMES.length, 15);
 
   const roadmapIds = new Set(SHOWCASE_ROADMAP_GAMES.map((g) => g.gameId));

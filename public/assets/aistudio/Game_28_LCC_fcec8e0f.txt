@@ -1,0 +1,275 @@
+==============================================================================
+SPESIFIKASI PRODUK & DESAIN GAME
+GAME 28 (PLATINUM STAGE): PANGGUNG JUARA CERDAS CERMAT 3D!
+(game_id: "lcc_champion_stage")
+Versi 1.1 (FINAL — Deep-Audited Futuristic 2.5D-3D TV Show, Jury-Safe & Landscape)
+SapaDidik Play | Target: SD, SMP, SMA/SMK (Fase B - F + Fase A Latihan)
+Referensi Pengalaman: Panggung Siaran TV Cerdas Cermat Nasional Futuristik
+==============================================================================
+
+1. RINGKASAN EKSEKUTIF
+Panggung Juara Cerdas Cermat 3D! (game_id: "lcc_champion_stage") adalah
+game kompetisi akademik berbalut **studio siaran TV futuristik 2.5D–3D**
+yang siap dipakai pada **Lomba Cerdas Cermat (LCC) Panggung Resmi (`3–7`
+Tim, `@ 1–3` peserta/podium)** sekaligus **Simulator Latihan Anak (`solo`,
+`vs_bot`, & `online_match`)**.
+
+Pembaruan Kunci Versi 1.1 (Hasil Audit Mendalam Putaran Kedua):
+- **Keaslian & Keadilan Lomba Resmi Indonesia:**
+  * **Kuota Soal Seragam (`Standardized Round Quota`):** Menjamin seluruh
+    tim mendapat jumlah soal Wajib & Lemparan yang **sama persis** (mis.
+    3 atau 5 soal/tim) meski jumlah isi paket amplop berbeda, disertai
+    peringatan dini di Lobby bila ada paket yang kurang soal!
+  * **Layar Pilih Amplop 3D (`Amplop A..G`):** Pada awal Babak Wajib &
+    Lemparan, perwakilan tim dapat memilih amplop melayang 3D langsung di
+    panggung (atau gunakan urutan tetap dari Lobby).
+  * **Kontrol Pengaman Panitia & Juri:** Tersedia sakelar **`[🔔 MC Buka
+    Bel]`** (Manual oleh MC vs Otomatis `500 ms`), **`[↺ Reset Bel Teknis]`**
+    (bila peserta kepencet sebelum soal dibacakan, bebas penalti!), serta
+    panel **`[🔧 Koreksi Skor Juri]`** di menu Jeda!
+- **Visual Studio Futuristik 2.5D–3D (`2–7` Podium × `1–3` Peserta):**
+  * Menampilkan tepat jumlah tim peserta (`2` podium di 1v1 Online/Duel,
+    `3–7` podium di LCC & Bot Grand Prix), masing-masing menampilkan **`1`,
+    `2`, atau `3` karakter siswa beranimasi** (pada mode `solo` / `1`
+    peserta tampil 1 karakter penuh di tengah podium!).
+  * Lantai panggung melengkung neon cyan-emas, layar LED babak di latar,
+    **Spotlight Volumetrik**, & skor LED dinamis.
+- **Ergonomi HP Landscape (`640×360`–`844×390 px`) Tanpa Sesak:**
+  * Menerapkan **Pemisahan Fase Sekuensial** di dek kanan bawah (fase bel
+    hanya menampilkan tombol bel `[1..7]`; setelah bel terkunci baru
+    berubah menjadi opsi `[A..D]` atau verifikasi Juri!) + susunan podium
+    2-baris `4+3` pada layar sempit saat `>= 5` tim.
+
+2. PANDUAN PAKET SOAL & PRINSIP NON-NEGOSIASI
+- **Panduan Susunan Paket Soal:**
+  * *Mode Lomba Resmi (Multi-Paket via `availablePacks` & `getQuestionItemsByPack`):*
+    Siapkan `N` (`3–7`) paket Wajib + `N` (`3–7`) paket Lemparan + `1` paket
+    Rebutan. Sistem memotong/menyamakan kuota soal per tim agar adil 100%.
+  * *Mode Instan / Latihan / Bot / Online (1 `activePack`):* Ideal **15–30
+    soal** (otomatis di-*Auto-Split* ke 3 Babak; bila paket kecil `< 9` soal,
+    otomatis diisi via *Cyclic Mastery Deck*!).
+- **Prinsip Non-Negosiasi:**
+  1. **Sakelar Penalti Rebutan (Resmi vs Ramah SD):**
+     - *Preset Lomba Resmi:* Benar `+100`, Salah **`-50` atau `-100`** di
+       papan lomba (bisa disetel apakah skor boleh minus sementara atau
+       ditahan `0`; saat simpan ke `saveSessionScore` selalu disanitasi
+       `Math.max(0, score)`!).
+     - *Preset Latihan Ramah SD:* Benar `+100`, Salah `0` (hanya lockout
+       tim pada soal aktif).
+  2. **Penyesuaian Timer Soal Kompleks:** Jika Babak Rebutan dijalankan
+     dalam Mode Klik Layar dan memuat soal `group`/`pair`/`sequence`,
+     timer jawab otomatis diperpanjang dari `8–10 dtk` menjadi **`20 dtk`**
+     (sedangkan `pilihan_ganda` & `boolean` tetap `8–10 dtk` cepat!).
+  3. **Zero Buzzer Kasar & Zero Ejekan:** Nada lembut netral + pesan
+     sportif (**`"Kurang Tepat (-50) — Kesempatan Tim Lain!"`**).
+
+3. PENGATURAN PRA-MAIN (LOBBY STUDIO PANITIA & ANAK)
+- Mode Bermain        :
+  * **Lomba Panggung LCC (`local_teams` — Default IFP/Proyektor):** `3–7` Tim.
+  * **Simulator Latihan Solo (`solo`):** 1 Anak (`1` peserta di podium!).
+  * **Adu Cerdas Bot AI (`vs_bot`):** Lawan `2–6` Tim Bot AI (`../../sdk`).
+  * **Duel LCC Online 6-Digit (`online_match` — aktif bila `isOnline`):**
+    `2` Podium (Tim Kamu vs Tim Lawan Online / Bot AI jujur!).
+- Jumlah Peserta/Tim  : **`1 Peserta`** (Default Solo) | **`2 Peserta`** |
+                        **`3 Peserta`** (Default Panggung LCC).
+- Skala Pertandingan  : **Kilat (2 Wajib, 1 Lempar, 5 Rebutan)** | **Standar
+                        (3 Wajib, 2 Lempar, 8 Rebutan)** | **Lomba Penuh
+                        (5 Wajib, 3 Lempar, 10 Rebutan)**.
+- Sumber Paket Soal   : **Auto-Bagi Paket Aktif** | **Konfigurator Amplop
+                        Resmi (`3-7` Wajib + `3-7` Lemparan + `1` Rebutan +
+                        `🎲 Kocok Amplop` + `💾 Simpan Preset`)**.
+- Metode Menjawab     : **Klik Jawaban di Layar** | **Verifikasi Lisan Juri/MC**
+                        (lengkap opsi `MC Buka Bel Manual` vs `Auto 500ms`).
+- Aturan Babak        :
+  * *Wajib:* Tuntas per Tim | Bergilir 1 Soal per Tim; *Pilih Amplop di
+    Panggung* (Aktif / Tetap dari Lobby).
+  * *Lemparan:* Lempar Urut (`Maks 1x / 2x / Semua Tim`) | Lempar Rebutan
+    Terbuka; Poin Lemparan (`+100` / `+75` / `+50`).
+  * *Rebutan:* Penalti Salah (`-50` / `-100` / `0`); Waktu Jawab (`8`/`12 dtk`).
+- Tema Studio         : **Cyber Cyan-Gold (Default)** | **Merah Putih Gala**
+                        | **Emerald Arena**.
+- Kurangi Animasi     : Aktif / Nonaktif (tersinkron `gameMotion` SDK).
+
+4. ARENA UI/UX MEMANJAKAN MATA & TATA LETAK (LANDSCAPE + PORTRAIT + IFP)
+A. Pipeline Panggung `<canvas>` 60fps (`lccStageRenderer.ts`, `dpr <= 2`, Zero `shadowBlur`):
+   1) **Panggung Studio Broadcast 2.5D–3D:** Lantai reflektif neon melengkung,
+      layar LED babak raksasa, lampu sorot volumetrik (*spotlight cones*)
+      mengarah ke tim aktif, & bumper animasi transisi antar-babak (`1.6 dtk`).
+   2) **Podium & 1–3 Avatar Beranimasi:**
+      - Menampilkan tepat `2` (1v1) atau `3–7` podium tim.
+      - Tiap podium menampilkan `1`, `2`, atau `3` karakter siswa sesuai
+        pilihan Lobby (`1`: tengah `1.0x`; `2`: sejajar `0.88x`; `3`: Kapten
+        tengah + 2 anggota kiri-kanan `0.82x`), layar skor LED (`>= 13px`),
+        simbol non-warna `[1]..[7]`, serta tombol bel meja yang menyala!
+      - Pada lebar `< 760 px` dengan `5–7` tim, podium otomatis tersusun 2
+        baris melengkung (`4 + 3`) agar skor & karakter tetap tajam terbaca!
+
+B. Tata Letak 3 Orientasi Utama (`100dvh` & `childTouchZone`):
+   * **1) HP Mode Landscape (`640×360` s.d. `844×390 px`):**
+     - **HUD Melayang Tipis (`32 px`):** Nama Babak, Nomor Soal, Timer,
+       Jeda (`🔧 Koreksi Juri`), Speaker. (Tanpa tombol Keluar duplikat;
+       `IFPTeachingStage`).
+     - **Panggung Podium Atas (`40%` tinggi = `~144-156 px`):** Menampilkan
+       seluruh podium tim; podium yang sedang menjawab membesar lembut
+       `1.12x` di bawah sorot lampu!
+     - **Dek Interaksi 2-Kolom Bawah (`flex: 1` = `~190 px`):**
+       * *Kiri (`48%`):* Kartu Soal (`MathTextRenderer` + `VisualMediaRenderer`
+         mini + `AudioSpeakerButton`, scroll internal aman).
+       * *Kanan (`52%`) — Pemisahan Fase Sekuensial (Anti-Sesak!):*
+         - Saat menunggu bel Rebutan -> HANYA tampil **Tombol Bel `[1..7]`**
+           dalam grid rapi `min-h-[44px]`.
+         - Setelah 1 Tim mengunci bel (atau di Wajib/Lemparan) -> HANYA
+           tampil **Banner Tim Menjawab + Opsi `[A..D]`** (atau Tombol
+           Juri `[✓ BENAR]`, `[✕ SALAH]`, `[↺ Reset Bel Teknis]`)!
+   * **2) HP Portrait (`360x640` s.d. `390x844 px`):**
+     - Header (`48 px`) -> Panggung Podium (`clamp(140px, 26dvh, 215px)`)
+       -> Dek Soal & Tombol Bawah (`flex: 1; min-height: 0`, `childTouchZone`).
+   * **3) Laptop (`1024-1440 px`) & IFP (`>= 1440 px`):**
+     - Panggung Studio Raksasa di `44%` atas; Kartu Soal di tengah; Tombol
+       Bel `[1..7]` / Opsi / Tombol Juri di **Zona Bawah `childTouchZone`
+       (`min-h-[76px]` s.d. `104px`)**.
+     - **Keyboard Lomba (Laptop / Bel USB Keyboard):** `1–7` (Bel Tim 1–7),
+       `B` (MC Buka Bel), `Y`/`Enter` (Benar), `N`/`Backspace` (Salah),
+       `X` (Reset Bel Teknis), `A/B/C/D` (Opsi Layar), `P` (Jeda).
+
+5. ATURAN 3 BABAK, SIMULATOR BOT CEPAT, ONLINE MATCH, & TIE-BREAKER
+A. Alur 3 Babak Resmi + Layar Pilih Amplop:
+   - **Babak 1 — Soal Wajib:** (Opsional *Layar Pilih Amplop 3D `A..G`* per
+     tim). Tiap tim mengerjakan tepat `K` soal kuota seragam (`+100` benar,
+     `0` salah, tidak dilempar).
+   - **Babak 2 — Soal Lemparan:** (Opsional *Pilih Amplop*). Salah ->
+     **`"🔁 SOAL DILEMPAR!"`** sesuai aturan (`Urut Maks 1x/2x/Semua` atau
+     `Rebutan Terbuka`) dengan poin lemparan (`+100`/`+75`/`+50`).
+   - **Babak 3 — Soal Rebutan (`1` Paket Bersama + Penalti & Lockout):**
+     * Bel terbuka (Manual MC atau `400 ms` pasca-tampil). Tim tercepat
+       (`e.timeStamp`) mengunci panggung!
+     * **Benar:** `+100` poin + Spotlight Konfeti!
+     * **Salah:** Penalti (`-50` / `-100` / `0`), tim tersebut terkunci
+       (`🔒 Menunggu Soal Berikut`) khusus untuk soal aktif, panggung
+       terbuka lagi bagi tim tersisa! (Jika semua tim lockout -> buka kunci
+       & `pembahasan` hangat -> lanjut soal berikutnya).
+     * **Reset Bel Teknis (`[↺]`):** Membatalkan bel & timer soal aktif tanpa
+       penalti bila terjadi salah pencet teknis di panggung!
+   - **Tie-Breaker (*Sudden Death*):** Otomatis muncul bila skor Juara imbang!
+
+B. Simulator Anak (`solo`, `vs_bot`) & `online_match`:
+   - **`solo`:** 1 siswa (`1` avatar default di podium) berlatih Wajib ->
+     Lemparan -> Rebutan cepat melawan timer podium.
+   - **`vs_bot` (`2–6` Tim Bot AI SDK):** Memakai `BOT_PROFILES`,
+     `generateBotDecision()`/`generateGenericBotDecision()`, &
+     `scheduleBotDecision()` (`cancel()` wajib saat jeda/unmount!).
+     * **Optimasi Anti-Bosan Wajib Bot:** Setelah pemain menyelesaikan set
+       Wajibnya, seluruh tim Bot menyelesaikan set Wajib mereka dalam
+       **sapuan sorot cepat paralel (`~1.8 dtk`/Bot)** agar siswa tidak
+       menunggu lama—lalu di Babak Lemparan & Rebutan, Bot ikut berebut
+       secara real-time dan ikut terkena penalti `-50` bila salah menjawab!
+   - **`online_match` (Duel 2 Podium Online 6-Digit via `../../sdk`):**
+     * Cek `isOnline`; dukung `createPrivateRoom`, `joinPrivateRoom`
+       (`isValidRoomCode`), `startQuickMatch` (badge jujur **`🤖 Bot AI`**
+       bila fallback!), `CHILD_SAFE_REACTIONS` (`sendReaction`, cooldown
+       `1.5 dtk`), timeout `18 dtk`, `finishMatch()`, `resolveOnlineMatchWinner()`,
+       & **WAJIB `session.leave()`** saat unmount!
+     * Memainkan 3 Babak Mini (`3` Wajib paralel -> `2` Lemparan saling
+       curi bila lawan salah -> `3–5` Rebutan cepat via `submitAnswer` +
+       penalti bila salah!) sinkron penuh di `advanceRound()`.
+
+C. Formula Skor & Podium (`GameResultPodium`):
+   - Menampilkan klasemen lengkap Tim 1..N beserta rincian skor *Wajib /
+     Lemparan / Rebutan*.
+   - **Ambang Bintang (`stars`):** Pada `solo`/`vs_bot`/`online_match`
+     berbasis `unique_first_try_accuracy` (`>= 80%` = 3★, `50-79%` = 2★,
+     `< 50%` = 1★); pada `local_teams` LCC panggung memberi **3 Bintang
+     Kebanggaan Lomba** untuk seluruh tim peserta!
+
+6. INTEGRASI `src/sdk` & ARSITEKTUR PLUGIN ISOLASI
+- Folder Plugin    : `src/plugins/lcc-champion-stage/` (Zero-Destruction:
+                     dilarang mengedit `src/core/*`, `src/shell/*`, `src/App.tsx`).
+- File Wajib       : `index.ts`, `multiPackLoader.ts` (`availablePacks` +
+                     `getQuestionItemsByPack()`, kuota seragam, validasi
+                     paket kurang, *Kocok Amplop*, *Auto-Split*, *Cyclic
+                     Mastery Deck*, & simpan preset `sapadidik_lcc_preset_v1`),
+                     `engine.ts` (3 Babak + Pilih Amplop + Lockout Rebutan +
+                     Reset Bel Teknis + Koreksi Skor Juri + Lemparan + Tie-
+                     Breaker + Fast-Batch Bot Wajib + sanitasi `>= 0`),
+                     `engine.test.ts` (`node:test`), `lccStageRenderer.ts`
+                     (panggung 2.5D-3D, `2-7` podium + `4+3` double-arc
+                     sempit, **`1-3` avatar/podium**, spotlight, LED skor), &
+                     UI Sekuensial Landscape 2-Kolom + Portrait + IFP.
+- 1 Pintu Impor    : Seluruh kontrak & komponen WAJIB diimpor dari `../../sdk`.
+- Kontrak Plugin   :
+  * `id`: `'lcc_champion_stage'`, `name`: `'Panggung Juara Cerdas Cermat 3D'`,
+    `category`: `'kolaborasi'`
+  * `supportedPhases`: `['A', 'B', 'C', 'D', 'E', 'F']`
+  * `supportedQuestionTypes`: `['pilihan_ganda', 'boolean', 'group', 'pair', 'sequence']`
+  * `supportedPlayModes`: `['solo', 'vs_bot', 'local_teams', 'online_match']`
+  * `defaultPlayMode`: `'local_teams'`
+- Props Host Wajib : Hormati `isOnline`, `childTouchZone`, `availablePacks`,
+                     `onSelectPack`, `onCreateNewPack`, `onExitToHub`,
+                     `onDataMutated`, `companionSpeakerActive`,
+                     `onCompanionAudioDispatch`.
+- Payload `saveSessionScore`:
+  * `game_id`, `package_id`, `grade`, `phase`, `subject`, `device_class`,
+    `game_mode`, `team_count` (2..7), `members_per_team` (1|2|3),
+    `screen_orientation`, `total_items`, `questions_cycled`, `score`
+    (`Math.max(0, topOrPlayerScore)`), `stars`, `correct_first_try`,
+    `wrong_attempts`, `penalty_points`, `duration`.
+
+7. KASUS TEPI (EDGE CASES)
+- Paket kosong (`0` soal valid): Pesan ramah & arahkan ke `availablePacks`.
+- Salah satu paket tim hanya punya `3` soal sedangkan tim lain `7` soal:
+  Kuota seragam mengunci semua tim pada `3` soal (atau memberi peringatan
+  dini di Lobby untuk pilih mode Auto-Bagi / tambah soal).
+- Panitia hanya punya 1 `activePack`: Otomatis *Auto-Split* ke 3 Babak +
+  *Cyclic Mastery Deck* bila soal sedikit.
+- `1`, `2`, atau `3` peserta per tim: Renderer podium menyesuaikan simetri
+  karakter secara otomatis di `2` s.d. `7` podium.
+- Salah pencet bel teknis di panggung sebelum MC selesai membaca: Tombol
+  `[↺ Reset Bel Teknis]` mengembalikan keadaan soal tanpa penalti.
+- Juri salah klik Benar/Salah: Menu **`[🔧 Koreksi Skor Juri]`** dalam
+  Jeda memungkinkan penyesuaian skor darurat yang tercatat aman.
+- Tim yang salah di Babak Rebutan menekan bel lagi: Diblokir `lockedOutTeamIds`
+  hingga soal berikutnya; bila semua tim lockout -> buka kunci & `pembahasan`.
+- Soal kompleks (`group`/`pair`/`sequence`) di Babak Rebutan Mode Klik
+  Layar: Diprioritaskan ke Wajib/Lemparan atau otomatis diberi timer `20 dtk`.
+- Skor papan lomba `< 0` akibat penalti Rebutan: Disanitasi `Math.max(0,
+  score)` saat memanggil `saveSessionScore`.
+- `isOnline === false` / fallback Bot / Unmount Online / `vs_bot` Pause /
+  Rotasi Landscape <-> Portrait / `Kurangi Animasi` / Fullscreen ditolak:
+  Tertangani bersih dengan `session.leave()`, `bot.cancel()`, tata letak
+  sekuensial Landscape 2-Kolom, & `gameMotion`.
+
+8. KRITERIA PENERIMAAN (ACCEPTANCE CRITERIA)
+[ ] Terdaftar sah di `src/plugins/lcc-champion-stage/` (5 tipe soal, Fase
+    A-F, 4 playModes termasuk `'online_match'`), lolos Plugin Contract Guard
+    Test & unit test `engine.test.ts` (uji Kuota Seragam, Pilih Amplop,
+    Lockout Rebutan, Reset Bel Teknis, Lemparan, Tie-Breaker, & sanitasi
+    `>= 0`!).
+[ ] Panggung TV Futuristik 2.5D–3D menampilkan `2–7` podium (2 baris `4+3`
+    di layar sempit) & `1–3` avatar beranimasi per podium (termasuk `1`
+    peserta di tengah saat Solo) + Spotlight + skor LED tajam (`>= 13px`).
+[ ] Konfigurator Multi-Paket (`3-7 Wajib + 3-7 Lemparan + 1 Rebutan` via
+    `availablePacks` & `getQuestionItemsByPack`), Layar Pilih Amplop `A..G`,
+    `🎲 Kocok Amplop`, `💾 Simpan Preset`, & `Auto-Bagi 1 Paket` berjalan utuh.
+[ ] Fitur Panitia Panggung lengkap: Mode Juri Lisan vs Klik Layar, `[🔔 MC
+    Buka Bel]`, `[↺ Reset Bel Teknis]`, `[🔧 Koreksi Skor Juri]`, & Bel USB
+    Keyboard `[1]–[7]`.
+[ ] Mode `solo`, `vs_bot` (Wajib paralel cepat + Bot ikut Rebutan & kena
+    penalti!), `local_teams` (`3-7` Tim), & `online_match` (`session.leave()`
+    & `CHILD_SAFE_REACTIONS` aman) tuntas hingga `GameResultPodium`.
+[ ] Audit **6 Breakpoint** (Landscape HP `844x390` + `640x360`, Portrait
+    `360x640`, `768x1024`, `1280x720`, `1920x1080`) menunjukkan 0 overflow
+    (berkat Pemisahan Fase Sekuensial bel -> opsi!) & 0 error.
+
+9. PEMBAGIAN TAHAP EKSEKUSI
+- Tahap 31A-V1.1 (MVP Panggung Futuristik, 3 Babak, & Kuota Seragam Core):
+  `multiPackLoader.ts` (kuota seragam + preset), `engine.ts` + `engine.test.ts`
+  (3 Babak, Lockout, Reset Bel, Koreksi Juri, Tie-Breaker), `lccStageRenderer.ts`
+  (`2-7` podium, `1-3` avatar, `4+3` sempit, spotlight), Plugin
+  `lcc_champion_stage`, Lobby + Pilih Amplop 3D + Podium + `session_scores`.
+- Tahap 31B-V1.1 (Bot Cepat, Online Match, Landscape Sekuensial, & Polish):
+  Simulator `vs_bot` (Wajib paralel cepat + Rebutan Bot), `online_match`
+  (Room 6-Digit + Bot jujur + `CHILD_SAFE_REACTIONS` + `session.leave()`),
+  Mode Pemisahan Fase Sekuensial di HP Landscape `640×360`, Bel USB
+  Keyboard `[1]–[7]`, penyesuaian timer soal kompleks, Kurangi Animasi, &
+  Audit 6 Breakpoint.
+==============================================================================
