@@ -834,30 +834,302 @@ function renderGameSceneSvg(
         </svg>
       );
 
-    // 18. Monopoli Nusantara! (monopoly_quiz_tour)
+    // 18. Game 18: Monopoli Keliling Nusantara! (monopoly_quiz_tour) — Studio 2.5D Board Showcase
     case 'monopoly_quiz_tour':
       return (
         <svg viewBox="0 0 360 202" className="h-full w-full" aria-hidden="true">
-          <rect x="0" y="0" width="360" height="202" fill="#FEF7E6" />
-          <rect x="44" y="26" width="272" height="150" rx="16" fill="#FFFFFF" stroke="#D97706" strokeWidth="3" />
-          <rect x="86" y="64" width="188" height="74" rx="10" fill="#ECFAF8" />
-          <text x="180" y="106" textAnchor="middle" fontSize="13" fontWeight="800" fill="#0F766E" fontFamily="sans-serif">
-            NUSANTARA
-          </text>
-          <rect x="52" y="34" width="36" height="24" rx="5" fill="#EF4444" />
-          <rect x="96" y="34" width="36" height="24" rx="5" fill="#F59E0B" />
-          <rect x="140" y="34" width="36" height="24" rx="5" fill="#10B981" />
-          <rect x="184" y="34" width="36" height="24" rx="5" fill="#3B82F6" />
-          <rect x="228" y="34" width="36" height="24" rx="5" fill="#8B5CF6" />
+          <defs>
+            <linearGradient id={`mp-sky-${uid}`} x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#0F766E" />
+              <stop offset="52%" stopColor="#14B8A6" />
+              <stop offset="100%" stopColor="#FEF3C7" />
+            </linearGradient>
+            <radialGradient id={`mp-sun-${uid}`} cx="50%" cy="44%" r="54%">
+              <stop offset="0%" stopColor="#FEF08A" stopOpacity="0.65" />
+              <stop offset="55%" stopColor="#FDE68A" stopOpacity="0.18" />
+              <stop offset="100%" stopColor="#0F766E" stopOpacity="0" />
+            </radialGradient>
+            <linearGradient id={`mp-wood-${uid}`} x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stopColor="#B45309" />
+              <stop offset="50%" stopColor="#78350F" />
+              <stop offset="100%" stopColor="#451A03" />
+            </linearGradient>
+            <linearGradient id={`mp-sea-${uid}`} x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stopColor="#99F6E4" />
+              <stop offset="100%" stopColor="#38BDF8" />
+            </linearGradient>
+            <linearGradient id={`mp-gold-${uid}`} x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stopColor="#FEF08A" />
+              <stop offset="55%" stopColor="#F59E0B" />
+              <stop offset="100%" stopColor="#B45309" />
+            </linearGradient>
+            <linearGradient id={`mp-ivory-${uid}`} x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stopColor="#FFFFFF" />
+              <stop offset="100%" stopColor="#E2E8F0" />
+            </linearGradient>
+          </defs>
 
-          <g transform="translate(274, 126)">
-            <g className="sdp-scene-anim sdp-anim-bob">
-              <rect x="-18" y="-18" width="36" height="36" rx="8" fill="#1B4FD8" />
-              <circle cx="-7" cy="-7" r="3.5" fill="#FFFFFF" />
-              <circle cx="7" cy="7" r="3.5" fill="#FFFFFF" />
-              <circle cx="0" cy="0" r="3.5" fill="#FFFFFF" />
+          {/* Rich Tropical Teal-to-Gold Sky Backdrop + Sunburst Glow */}
+          <rect x="0" y="0" width="360" height="202" fill={`url(#mp-sky-${uid})`} />
+          <rect x="0" y="0" width="360" height="202" fill={`url(#mp-sun-${uid})`} />
+
+          {/* Subtle Decorative Sunburst Rays */}
+          <g opacity="0.16" fill="#FEF9C3">
+            <polygon points="180,98 82,0 132,0" />
+            <polygon points="180,98 228,0 278,0" />
+            <polygon points="180,98 360,36 360,82" />
+            <polygon points="180,98 0,36 0,82" />
+          </g>
+
+          {/* Soft Tropical Horizon Clouds */}
+          <g fill="#FFFFFF" opacity="0.28">
+            <ellipse cx="42" cy="30" rx="28" ry="10" />
+            <ellipse cx="62" cy="27" rx="18" ry="8" />
+            <ellipse cx="316" cy="34" rx="30" ry="10" />
+            <ellipse cx="294" cy="31" rx="18" ry="7" />
+          </g>
+
+          {/* Ground Contact Shadow under 2.5D Perspective Board */}
+          <ellipse cx="180" cy="176" rx="152" ry="20" fill="#0F172A" opacity="0.26" />
+
+          {/* 2.5D Extruded Luxury Teakwood Board Base (Trapezoid Perspective) */}
+          <polygon
+            points="26,154 68,46 292,46 334,154 328,167 32,167"
+            fill="#3B1606"
+          />
+          <polygon
+            points="32,152 70,42 290,42 328,152"
+            fill={`url(#mp-wood-${uid})`}
+            stroke="#FBBF24"
+            strokeWidth="2"
+            strokeLinejoin="round"
+          />
+
+          {/* Recessed Warm Cream Board Playing Surface */}
+          <polygon
+            points="44,145 77,50 283,50 316,145"
+            fill="#F5EAD6"
+          />
+
+          {/* Top Row Tiles (Sumatra Crimson + START + Kejutan) */}
+          <g stroke="#D6C4A8" strokeWidth="1.2">
+            {/* START Corner (Top-Left) */}
+            <polygon points="78,52 114,52 110,72 71,72" fill="#FEF3C7" />
+            {/* 3 Sumatra Crimson Cities */}
+            <polygon points="116,52 158,52 156,72 112,72" fill="#FFFDF8" />
+            <polygon points="160,52 200,52 200,72 158,72" fill="#FFFDF8" />
+            <polygon points="202,52 244,52 246,72 202,72" fill="#FFFDF8" />
+            {/* Kejutan Corner (Top-Right) */}
+            <polygon points="246,52 282,52 289,72 248,72" fill="#F3E8FF" />
+          </g>
+          {/* Top Crimson Region Ribbons */}
+          <polygon points="116,52 158,52 157,59 115,59" fill="#EF4444" />
+          <polygon points="160,52 200,52 200,59 159,59" fill="#EF4444" />
+          <polygon points="202,52 244,52 245,59 202,59" fill="#EF4444" />
+          {/* START & Kejutan Accents */}
+          <text x="92" y="65" textAnchor="middle" fontSize="8" fontWeight="900" fill="#B45309" fontFamily="sans-serif">
+            START
+          </text>
+          <rect x="260" y="57" width="12" height="10" rx="2" fill="#A855F7" />
+          <rect x="264.5" y="57" width="3" height="10" fill="#FDE047" />
+
+          {/* Left Column Tiles (Papua/Sulawesi Amber + Bandara Corner) */}
+          <g stroke="#D6C4A8" strokeWidth="1.2">
+            <polygon points="70,74 109,74 104,96 62,96" fill="#FFFDF8" />
+            <polygon points="61,98 103,98 98,120 53,120" fill="#FFFDF8" />
+            <polygon points="52,122 97,122 92,143 45,143" fill="#E0F2FE" />
+          </g>
+          <polygon points="101,74 109,74 104,96 96,96" fill="#D97706" />
+          <polygon points="95,98 103,98 98,120 90,120" fill="#D97706" />
+
+          {/* Right Column Tiles (Java Royal Blue + Istirahat Corner) */}
+          <g stroke="#D6C4A8" strokeWidth="1.2">
+            <polygon points="251,74 290,74 298,96 256,96" fill="#FFFDF8" />
+            <polygon points="257,98 299,98 307,120 262,120" fill="#FFFDF8" />
+            <polygon points="263,122 308,122 315,143 268,143" fill="#D1FAE5" />
+          </g>
+          <polygon points="251,74 259,74 264,96 256,96" fill="#2563EB" />
+          <polygon points="257,98 265,98 270,120 262,120" fill="#2563EB" />
+
+          {/* Bottom Row Tiles (Bali/NT Emerald Cities — Front Showcase Edge!) */}
+          <g stroke="#D6C4A8" strokeWidth="1.2">
+            <polygon points="99,122 152,122 150,143 94,143" fill="#FFFDF8" />
+            <polygon points="154,122 206,122 206,143 152,143" fill="#FFFDF8" />
+            <polygon points="208,122 261,122 266,143 208,143" fill="#FFFDF8" />
+          </g>
+          <polygon points="99,122 152,122 151,129 97,129" fill="#059669" />
+          <polygon points="154,122 206,122 206,129 153,129" fill="#059669" />
+          <polygon points="208,122 261,122 262,129 208,129" fill="#059669" />
+
+          {/* Living Central Plaza — Sunlit Emerald Nusantara Archipelago */}
+          <polygon
+            points="111,74 249,74 259,119 101,119"
+            fill={`url(#mp-sea-${uid})`}
+            stroke="#0F766E"
+            strokeWidth="1.6"
+          />
+          {/* Stylized Nusantara Islands Silhouettes inside Central Plaza */}
+          <g fill="#0D9488" opacity="0.42">
+            <ellipse cx="134" cy="94" rx="14" ry="5.5" transform="rotate(24 134 94)" />
+            <ellipse cx="164" cy="108" rx="18" ry="4.5" transform="rotate(5 164 108)" />
+            <ellipse cx="176" cy="88" rx="12" ry="9" />
+            <ellipse cx="204" cy="95" rx="8" ry="9.5" transform="rotate(15 204 95)" />
+            <ellipse cx="232" cy="101" rx="15" ry="6.5" transform="rotate(10 232 101)" />
+          </g>
+          {/* Crisp Ocean Wave Highlights */}
+          <path
+            d="M116 83 Q134 79 152 83 T188 83 T224 83"
+            fill="none"
+            stroke="#FFFFFF"
+            strokeWidth="1.5"
+            strokeLinecap="round"
+            opacity="0.65"
+          />
+          <path
+            d="M112 111 Q136 107 160 111 T208 111 T246 111"
+            fill="none"
+            stroke="#FFFFFF"
+            strokeWidth="1.5"
+            strokeLinecap="round"
+            opacity="0.55"
+          />
+
+          {/* === 2.5D GROWING LANDMARK 1: JAM GADANG (Top-Left Red Strip) === */}
+          <g transform="translate(136, 52)">
+            <ellipse cx="0" cy="7" rx="13" ry="4" fill="#0F172A" opacity="0.2" />
+            <rect x="-7" y="-14" width="14" height="20" rx="1.5" fill="#FFFBEB" stroke="#B45309" strokeWidth="1" />
+            <rect x="0" y="-14" width="7" height="20" fill="#FDE68A" />
+            <circle cx="0" cy="-6" r="4.2" fill="#1E293B" />
+            <circle cx="0" cy="-6" r="3" fill="#FFFFFF" />
+            {/* Iconic Minang Bagonjong Horn Roof */}
+            <path d="M-14,-24 Q0,-12 14,-24 L9,-13 L-9,-13 Z" fill="#B45309" stroke="#78350F" strokeWidth="1" />
+          </g>
+
+          {/* === 2.5D GROWING LANDMARK 2: MONAS EMAS + MERAH PUTIH (Right Blue Strip) === */}
+          <g transform="translate(284, 86)">
+            <ellipse cx="0" cy="8" rx="16" ry="5" fill="#0F172A" opacity="0.24" />
+            {/* Golden Pedestal */}
+            <rect x="-13" y="1" width="26" height="6" rx="2" fill="#D97706" />
+            <rect x="-10" y="-4" width="20" height="6" rx="1.5" fill="#FCD34D" />
+            {/* Sleek Obelisk Tower */}
+            <polygon points="-6,-4 -3,-40 3,-40 6,-4" fill="#FFFDF5" stroke="#CBD5E1" strokeWidth="0.9" />
+            <polygon points="0,-4 0,-40 3,-40 6,-4" fill="#E2E8F0" />
+            {/* Glowing Golden Flame Apex */}
+            <path d="M0,-54 Q6,-44 0,-39 Q-6,-44 0,-54 Z" fill="#F59E0B" stroke="#FEF08A" strokeWidth="1" />
+            {/* Fluttering Merah-Putih Flag */}
+            <line x1="9" y1="-3" x2="9" y2="-30" stroke="#78350F" strokeWidth="1.5" />
+            <g className="sdp-scene-anim sdp-anim-sway">
+              <rect x="9" y="-30" width="11" height="4.5" fill="#DC2626" />
+              <rect x="9" y="-25.5" width="11" height="4.5" fill="#FFFFFF" />
             </g>
           </g>
+
+          {/* === 2.5D GROWING LANDMARK 3: PURA BALI MERU PAGODA (Bottom-Left Emerald Strip) === */}
+          <g transform="translate(120, 134)">
+            <ellipse cx="0" cy="6" rx="16" ry="4.5" fill="#0F172A" opacity="0.22" />
+            <rect x="-11" y="-2" width="22" height="7" rx="2" fill="#92400E" />
+            <polygon points="-14,-2 0,-12 14,-2" fill="#F59E0B" stroke="#92400E" strokeWidth="0.8" />
+            <rect x="-8" y="-12" width="16" height="4" fill="#78350F" />
+            <polygon points="-11,-12 0,-21 11,-12" fill="#FBBF24" stroke="#92400E" strokeWidth="0.8" />
+            <rect x="-5" y="-21" width="10" height="4" fill="#78350F" />
+            <polygon points="-8,-21 0,-30 8,-21" fill="#FDE047" stroke="#92400E" strokeWidth="0.8" />
+          </g>
+
+          {/* === HERO CENTERPIECE: TWIN 3D TUMBLING DICE + ELECTRIC-BLUE COMBO AURA === */}
+          {/* Dice Ground Shadows on Central Plaza */}
+          <ellipse cx="163" cy="112" rx="19" ry="5.5" fill="#0F172A" opacity="0.24" />
+          <ellipse cx="203" cy="115" rx="16" ry="5" fill="#0F172A" opacity="0.22" />
+
+          {/* Left Golden Combo Die with Electric-Blue Halo */}
+          <g transform="translate(161, 86)">
+            <g className="sdp-scene-anim sdp-anim-hop">
+              {/* Electric-blue Combo Flame Aura */}
+              <circle cx="0" cy="0" r="24" fill="#38BDF8" opacity="0.34" className="sdp-scene-anim sdp-anim-pulse" />
+              <circle cx="0" cy="0" r="19" fill="#0EA5E9" opacity="0.4" />
+              <g transform="rotate(-12)">
+                {/* 3D Extruded Golden Edge */}
+                <rect x="-16" y="-13" width="32" height="32" rx="7" fill="#B45309" />
+                {/* Front Golden Face */}
+                <rect x="-16" y="-17" width="32" height="32" rx="7" fill={`url(#mp-gold-${uid})`} stroke="#78350F" strokeWidth="1.6" />
+                {/* 6 Crisp Pips */}
+                <circle cx="-7.5" cy="-9" r="2.7" fill="#78350F" />
+                <circle cx="7.5" cy="-9" r="2.7" fill="#78350F" />
+                <circle cx="-7.5" cy="-1" r="2.7" fill="#78350F" />
+                <circle cx="7.5" cy="-1" r="2.7" fill="#78350F" />
+                <circle cx="-7.5" cy="7" r="2.7" fill="#78350F" />
+                <circle cx="7.5" cy="7" r="2.7" fill="#78350F" />
+              </g>
+            </g>
+          </g>
+
+          {/* Right Ivory 3D Die Tilted Dynamically */}
+          <g transform="translate(204, 93)">
+            <g className="sdp-scene-anim sdp-anim-bob" style={{animationDelay: '220ms'}}>
+              <g transform="rotate(14)">
+                <rect x="-14" y="-11" width="28" height="28" rx="6.5" fill="#94A3B8" />
+                <rect x="-14" y="-15" width="28" height="28" rx="6.5" fill={`url(#mp-ivory-${uid})`} stroke="#64748B" strokeWidth="1.4" />
+                {/* Classic Lucky 5 Pips with Red Center */}
+                <circle cx="-6.5" cy="-7.5" r="2.4" fill="#1E293B" />
+                <circle cx="6.5" cy="-7.5" r="2.4" fill="#1E293B" />
+                <circle cx="0" cy="-1" r="2.9" fill="#DC2626" />
+                <circle cx="-6.5" cy="5.5" r="2.4" fill="#1E293B" />
+                <circle cx="6.5" cy="5.5" r="2.4" fill="#1E293B" />
+              </g>
+            </g>
+          </g>
+
+          {/* === HOPPING MASCOT PAWN TOKEN (Front Right Emerald Tile) === */}
+          <g transform="translate(232, 134)">
+            <ellipse cx="0" cy="11" rx="14" ry="4.5" fill="#0F172A" opacity="0.28" />
+            <g className="sdp-scene-anim sdp-anim-hop" style={{animationDelay: '480ms'}}>
+              {/* Active Golden Turn Ring */}
+              <circle cx="0" cy="-2" r="17" fill="none" stroke="#F59E0B" strokeWidth="2.5" />
+              {/* 2.5D Enamel Pawn Base */}
+              <circle cx="0" cy="1" r="14" fill="#047857" />
+              <circle cx="0" cy="-2" r="14" fill="#ECFDF5" stroke="#059669" strokeWidth="2.4" />
+              <circle cx="0" cy="-2" r="10.5" fill="none" stroke="#FFFFFF" strokeWidth="1.2" opacity="0.85" />
+              {/* Stylized Cute Komodo Mascot Face inside Enamel Token */}
+              <circle cx="0" cy="-1" r="7.5" fill="#10B981" />
+              <circle cx="-2.8" cy="-2.8" r="1.5" fill="#FFFFFF" />
+              <circle cx="2.8" cy="-2.8" r="1.5" fill="#FFFFFF" />
+              <circle cx="-2.6" cy="-2.8" r="0.8" fill="#0F172A" />
+              <circle cx="3" cy="-2.8" r="0.8" fill="#0F172A" />
+              <path d="M-3,1.5 Q0,4 3,1.5" fill="none" stroke="#064E3B" strokeWidth="1.3" strokeLinecap="round" />
+            </g>
+          </g>
+
+          {/* === FLOATING 3D GOLDEN COINS RISING FROM BOARD === */}
+          {[
+            {x: 68, y: 84, r: 9.5, delay: '0ms'},
+            {x: 318, y: 112, r: 8.5, delay: '380ms'},
+            {x: 244, y: 40, r: 7.5, delay: '680ms'},
+          ].map((coin, idx) => (
+            <g key={`mp-coin-${idx}`} transform={`translate(${coin.x}, ${coin.y})`}>
+              <g className="sdp-scene-anim sdp-anim-float" style={{animationDelay: coin.delay}}>
+                <circle cx="0" cy="2" r={coin.r} fill="#B45309" />
+                <circle cx="0" cy="0" r={coin.r} fill={`url(#mp-gold-${uid})`} stroke="#78350F" strokeWidth="1.3" />
+                <circle cx="0" cy="0" r={coin.r * 0.65} fill="none" stroke="#FEF9C3" strokeWidth="1.1" />
+                <circle cx={-coin.r * 0.28} cy={-coin.r * 0.28} r={coin.r * 0.18} fill="#FFFFFF" opacity="0.85" />
+              </g>
+            </g>
+          ))}
+
+          {/* === CRISP FOUR-POINT GOLDEN SPARKLES === */}
+          {[
+            {x: 132, y: 26, s: 7, delay: '100ms'},
+            {x: 284, y: 24, s: 8.5, delay: '420ms'},
+            {x: 42, y: 122, s: 6, delay: '750ms'},
+            {x: 326, y: 74, s: 6.5, delay: '260ms'},
+          ].map((sp, idx) => (
+            <g key={`mp-sp-${idx}`} transform={`translate(${sp.x}, ${sp.y})`}>
+              <g className="sdp-scene-anim sdp-anim-twinkle" style={{animationDelay: sp.delay}}>
+                <path
+                  d={`M0,${-sp.s} Q0,0 ${sp.s},0 Q0,0 0,${sp.s} Q0,0 ${-sp.s},0 Q0,0 0,${-sp.s} Z`}
+                  fill="#FEF08A"
+                />
+              </g>
+            </g>
+          ))}
         </svg>
       );
 

@@ -2,6 +2,7 @@ import {gamePluginRegistry} from '../core/registry/pluginRegistry';
 import {ergonomicSandboxPlugin} from './ergonomic-sandbox';
 import {matchAndConnectPlugin} from './match-and-connect';
 import {millionaireQuizPlugin} from './millionaire-quiz';
+import {monopolyQuizTourPlugin} from './monopoly-quiz-tour';
 import {mysteryRevealPlugin} from './mystery-reveal';
 import {sortAndClassifyPlugin} from './sort-and-classify';
 import {tkaQuestClimbPlugin} from './tka-quest-climb';
@@ -23,6 +24,7 @@ export function registerAllGamePlugins(): void {
   gamePluginRegistry.register(sortAndClassifyPlugin);
   gamePluginRegistry.register(mysteryRevealPlugin);
   gamePluginRegistry.register(tkaQuestClimbPlugin);
+  gamePluginRegistry.register(monopolyQuizTourPlugin);
   gamePluginRegistry.register(ergonomicSandboxPlugin);
   initialized = true;
 }

@@ -1,0 +1,254 @@
+==============================================================================
+SPESIFIKASI PRODUK & DESAIN GAME
+GAME 18 (#2 DARI 5 HIT): MONOPOLI KELILING NUSANTARA! (MONOPOLY QUIZ TOUR)
+Versi 1.0 (FINAL — Deep Pre-Audited Studio-Grade & 2.5D Board 60fps)
+SapaDidik Play | Target: Semua Jenjang (SD Fase A - C s.d. SMA Fase F)
+Referensi Pengalaman: Monopoly GO! (#1 Grossing Dunia 2026) + Tur Budaya
+==============================================================================
+
+1. RINGKASAN EKSEKUTIF
+Monopoli Keliling Nusantara! (game_id: "monopoly_quiz_tour") adalah game
+papan strategi keliling kota 60fps: menjawab soal (`pilihan_ganda`,
+`boolean`, `group`) memberi tiket lempar **Dadu 3D** dan Koin Wisata untuk
+melompat mengitari peta Nusantara, membuka Kartu Kejutan, serta membangun
+**Monumen Ikonik Level 1 -> 2 -> 3** di setiap kota!
+
+Keputusan Desain Inti (Eye-Candy, Adiktif, & Hasil Deep Pre-Audit):
+- **Arsitektur Papan `5×5` (16 Petak Luas) + Plaza Tengah Hidup:**
+  * Berbeda dari papan Monopoli klasik 40 petak yang menjadi sangat kecil
+    di layar HP, papan `5×5` memberi ukuran petak **`64×64 px`** (4x lebih
+    lega!) di HP `360px` sekaligus membuat 1-2 putaran penuh tuntas pas
+    dalam 1 sesi kelas 10-15 menit!
+  * **Plaza Tengah (`3×3` di tengah papan)** TIDAK kosong: menampilkan
+    **Dadu 3D Berputar**, **Spotlight Kartu Kota Aktif**, serta efek hujan
+    koin & bangunan muncul!
+- **Visual 2.5D Memanjakan Mata (`<canvas>` 60fps + 3 Tema Dunia):**
+  * **3 Tema Papan:** 🏝️ Jelajah Nusantara (Default — *Jam Gadang, Monas,
+    Tugu Jogja, Pura Bali, Pinisi, Raja Ampat*), 🚀 Koloni Planet Angkasa,
+    & 🌳 Kerajaan Hutan Satwa.
+  * **Pertumbuhan Landmark 3 Tingkat:** Setiap kota yang dibangun tumbuh
+    secara visual tepat di atas petaknya (Lv 1 Pondasi Rumah -> Lv 2 Gedung
+    Bertingkat -> Lv 3 **Monumen Emas Berkilau + Bendera Berkibar!**).
+  * **4 Maskot Pion Nusantara:** Komodo 🦎, Garuda Emas 🦅, Orangutan 🦧,
+    Harimau 🐯 — melompat memantul (*parabolic hop*) petak demi petak!
+- **Aturan Anti-Stres & Ramah Anak (Blueprint 4.0):**
+  * Pengganti "Penjara": **☕ Istirahat Nyaman** (+50 Koin Santai).
+  * Pengganti "Sewa Rampok": **🤝 Wisata Kunjungan** — mampir ke kota
+    lawan tetap memberi tuan rumah `+50` Koin Turis DAN tamu mendapat
+    `+30` Bonus Foto Wisata (tidak ada yang bangkrut/menangis!).
+  * Jawaban salah pada soal tetap memberi **Dadu Langkah Kecil (1–3)** +
+    `+50` Koin Usaha agar pion pemain tidak pernah mogok di Start!
+- **Sinkronisasi Online Presisi:** Memakai **Deterministic Seeded PRNG**
+  pada mode `online_match` agar lemparan dadu & Kartu Kejutan tampil
+  identik 100% di kedua layar pemain!
+
+2. PRINSIP NON-NEGOSIASI (PEDAGOGI & ERGONOMI)
+1. Dilarang ada skor/koin minus, denda bangkrut, atau perusakan gedung
+   milik lawan (semua interaksi papan bersifat membangun & suportif).
+2. Jika 2-4 pion berada di petak yang sama, susun rapi dalam sub-grid `2×2`
+   di petak tersebut + sorot cincin cahaya pada pion yang sedang aktif agar
+   tetap jelas di HP `360px` maupun IFP `86"`.
+3. Dilarang chat teks bebas pada mode `online_match`; hanya gunakan reaksi
+   positif `CHILD_SAFE_REACTIONS` yang tampil di atas pion di papan.
+4. Saat `Kurangi Animasi` (`gameMotion`) aktif: matikan efek guncangan
+   dadu, lompatan parabola tinggi, & kembang api; tampilkan hasil angka
+   dadu seketika dan geser pion secara halus.
+
+3. PENGATURAN PRA-MAIN (LOBBY WISATA CEPAT 5-10 DETIK)
+- Mode Bermain        :
+  * **Tur Solo Nusantara (`solo` — Default saat offline):** Bangun sebanyak
+    mungkin Monumen Lv 3 sepanjang paket soal.
+  * **Adu Tur Bot AI (`vs_bot`):** Lawan 1-3 Bot AI (`../../sdk`) di satu
+    papan keliling!
+  * **Pesta 2-4 Regu Kelas (`local_teams`):** Hingga 4 regu berlomba di
+    papan IFP!
+  * **Tanding Online (`online_match` — aktif bila `isOnline === true`):**
+    Room Privat 6-Digit, Gabung Room (`isValidRoomCode`), atau Quick Match
+    (tampilkan badge jujur **`🤖 Bot AI`** bila fallback ke Bot!).
+- Pilih Tema Papan    : **🏝️ Jelajah Nusantara (Default)** | **🚀 Koloni
+                        Planet** | **🌳 Kerajaan Satwa**.
+- Pilih Maskot Pion   : Komodo 🦎 | Garuda 🦅 | Orangutan 🦧 | Harimau 🐯.
+- Audio & SFX         : Bunyi Dadu Kayu, Lompat *Boing*, Fanfare Monumen,
+                        & TTS Soal (Aktif / Senyap).
+- Kurangi Animasi     : Aktif / Nonaktif (tersinkron `gameMotion` SDK).
+
+4. ARENA UI/UX MEMANJAKAN MATA & TATA LETAK (5 BREAKPOINT)
+Tema visual: Papan Kayu/Marmer Premium Berwarna Hangat dengan sudut tepi
+membulat lembut, petak kota ber-pita warna cerah per wilayah, dan ilustrasi
+landmark yang tampak mencuat secara 2.5D.
+
+A. Komposisi `5×5` (16 Petak: 4 Sudut + 12 Kota/Kejutan):
+   * **4 Petak Sudut:**
+     1) **🏁 START (+250 🪙):** Melewati atau mendarat memberi hujan koin
+        & +1 Bintang Putaran!
+     2) **🎁 TAMAN KEJUTAN:** Membuka 1 Kartu Flip Emas (*Maju 3 Langkah*,
+        *Bonus +200 Koin*, *Diskon Bangun 50%*).
+     3) **☕ ISTIRAHAT NYAMAN:** Minum es kelapa segar (+50 Koin Santai).
+     4) **✈️ BANDARA / KERETA CEPAT:** Meluncurkan pion terbang melintasi
+        papan langsung ke kota tujuan di seberangnya dengan jejak awan!
+   * **12 Petak Kota Nusantara (4 Kelompok Warna Wilayah @ 3 Kota):**
+     - Mengoleksi/membangun seluruh kota dalam 1 Kelompok Warna memicu bonus
+       **🌟 SET WILAYAH SEMPURNA (+300 Skor)!**
+
+B. Tata Letak Multi-Device (`100dvh` & `childTouchZone`):
+   * **HP Portrait (`360x640` s.d. `390x844 px`):**
+     - Header (`48 px`): Giliran/Putaran (`Soal 3/10`), Koin (`🪙 450`),
+       Skor Total, Jeda, Speaker. (Tanpa tombol Keluar duplikat; pakai
+       bawaan `IFPTeachingStage`).
+     - **Papan `5×5` (`<canvas>` 60fps):** Persegi `min(94vw, 50dvh)`
+       (`~320×320 px`, tiap petak `~64×64 px`, Plaza Tengah `~192×192 px`).
+     - **Panel Aksi Bawah (`flex: 1; min-height: 0` — `childTouchZone` aman):**
+       * Kartu Info Lokasi Saat Ini (*"📍 Tugu Yogyakarta — Bangun Lv 2?
+         (150🪙)"*) + tombol raksasa **`[🎲 LEMPAR DADU!]`** / **`[🏗️ BANGUN
+         MONUMEN!]`** (`min-h-[68px]`).
+       * Saat Fase Soal: Panel soal bersih (`MathTextRenderer`, `VisualMediaRenderer`,
+         `AudioSpeakerButton`, opsi `2x2` atau `1x4` adaptif KaTeX!).
+   * **Tablet Landscape, Laptop (`1024-1440 px`), & IFP (`>= 1440 px`):**
+     - **Split 2-Kolom Elegan:**
+       * Kiri (`56%` lebar): **Papan `5×5` Raksasa** (`clamp(460px, 76dvh,
+         760px)`) menampilkan seluruh 12 Landmark tumbuh 2.5D, gelombang air
+         di tepi pulau Nusantara, & animasi pion melompat!
+       * Kanan (`44%` lebar): Papan Skor 1-4 Regu di atas, Kartu Kota / Soal
+         di tengah, serta **`[🎲 LEMPAR DADU!]` / `[🏗️ BANGUN!]` di Zona
+         Bawah (`min-h-[84px] s.d. 112px`)** sesuai `childTouchZone`!
+     - **Keyboard Laptop:** `Space` / `Enter` (Lempar Dadu / Bangun), `1-4`
+       (Jawab Soal), `P` (Jeda).
+
+C. Detail Animasi 60fps (`monopolyCanvasRenderer.ts`, `dpr <= 2`, Zero `shadowBlur`):
+   1) **Dadu 3D Berputar (*Tumbling Dice*):** Saat dilempar, 1 dadu (atau
+      **2 Dadu Emas** bila *Combo 3x*!) berputar perspektif 3D di Plaza
+      Tengah selama `750 ms` dengan pantulan bayangan di bawahnya lalu
+      mendarat mulus pada angka hasil!
+   2) **Pion Lompat Parabola (*Step-by-Step Hop*):** Pion melompat satu
+      petak setiap `220 ms` dengan kurva melengkung ke atas (`scale` memanjang
+      saat loncat, memendek kenyal saat mendarat!), meninggalkan jejak debu
+      emas & nada *marimba/kalimba* naik tiap langkah!
+   3) **Tumbuh Bangunan & Hujan Koin:** Saat menekan `[🏗️ BANGUN MONUMEN!]`,
+      bangunan tumbuh menyembul dari petak dengan partikel bintang emas
+      meluncur ke skor HUD!
+
+5. ATURAN SELANG-SELING, ONLINE SYNC, & FORMULA SKOR
+A. Siklus Giliran (`1 Soal = 1 Giliran Jalan`):
+   1) **Fase Soal (`pilihan_ganda`, `boolean`, `group`):**
+      - **Benar Percobaan 1:** Dapat **`1x Lempar Dadu Standar (1-6)`** +
+        **`+150` Koin**! (Bila *Combo Streak >= 3x*: aktifkan **⚡ DADU
+        GANDA (2-12 langkah!)** + api biru di sekitar dadu!).
+      - **Salah:** Tanpa minus! Tetap mendapat **`Dadu Langkah Kecil (1-3)`**
+        + **`+50` Koin Usaha** + tampil `pembahasan` singkat!
+   2) **Fase Aksi Papan (`~2.5-4 dtk`):**
+      - Pemain mengetuk **`[🎲 LEMPAR DADU!]`** -> dadu berputar -> pion
+        melompat ke petak tujuan!
+      - Jika mendarat di Petak Kota: pemain mengetuk **`[🏗️ BANGUN /
+        UPGRADE!]`** (atau pilih *"Simpan Koin"* bila koin belum cukup untuk
+        Lv berikutnya—biaya: Lv 1 `100🪙`, Lv 2 `180🪙`, Lv 3 `260🪙`!).
+        *Catatan anti-macet:* Di `Solo`/`Online`, bila koin cukup saat mendarat
+        di kota sendiri/kosong, tampil 1 tombol besar **`[🏗️ BANGUN! (+Skor)]`**
+        dan 1 tombol sekunder `[Lewati]`.
+
+B. Aturan `online_match`, `vs_bot`, & `local_teams`:
+   - **`online_match` (`createOnlineMatchSession`):**
+     * Cek `isOnline`: bila offline, nonaktifkan kartu Online secara ramah.
+     * Dukung `createPrivateRoom`, `joinPrivateRoom` (`isValidRoomCode`),
+       `startQuickMatch` (badge jujur `🤖 Bot AI` bila fallback!),
+       `CHILD_SAFE_REACTIONS` (`sendReaction`, cooldown `1.5 dtk`), batas
+       waktu sektor `18 dtk` agar tidak *hang*, `finishMatch()`,
+       `resolveOnlineMatchWinner()`, dan **WAJIB `session.leave()`** saat
+       unmount!
+     * **Deterministic Seeded PRNG:** Angka dadu & Kartu Kejutan dihitung
+       dari *seed* deterministik (`roomCode + roundIndex + playerId +
+       answerCorrect`) sehingga kedua layar pemain melihat gerakan pion &
+       kejutan yang **100% identik tanpa desync**!
+   - **`vs_bot` (Offline):** Memakai `BOT_PROFILES`, `generateBotDecision()`/
+     `generateGenericBotDecision()`, & `scheduleBotDecision()` (`cancel()`
+     wajib saat jeda/unmount!).
+   - **`local_teams` (2-4 Regu di IFP):** Regu bergantian menjawab 1 soal ->
+     melempar dadu -> membangun monumen milik regunya di 1 papan bersama!
+
+C. Formula Skor & Ambang Bintang (`GameResultPodium`):
+   - **Skor Total (`score`):** `(Poin Jawaban Soal) + (Total Nilai Monumen
+     Terbangun: Lv1=150, Lv2=350, Lv3=700) + (Bonus Set Wilayah +300) +
+     (Putaran Start × 250) + (Sisa Koin × 0.5)`.
+   - **Ambang Bintang (`stars`):** Kombinasi ketepatan belajar (`75%` bobot
+     `correct_first_try / total_items`) dan progres pembangunan kota (`25%`
+     bobot landmark terbangun):
+     * `3 Bintang` : Skor gabungan `>= 78%`
+     * `2 Bintang` : Skor gabungan `>= 50%` s.d. `< 78%`
+     * `1 Bintang` : `< 50%` (minimal 1 bintang apresiasi + **Kartu Koleksi
+       Monumen Nusantara** yang berhasil dibangun selama tur!).
+
+6. INTEGRASI `src/sdk` & ARSITEKTUR PLUGIN ISOLASI
+- Folder Plugin    : `src/plugins/monopoly-quiz-tour/` (Zero-Destruction:
+                     dilarang mengedit `src/core/*`, `src/shell/*`, `src/App.tsx`).
+- File Wajib       : `index.ts`, `boardCities.ts` (data 16 petak × 3 tema
+                     papan lengkap ikon & warna wilayah), `engine.ts` (logika
+                     murni *Seeded PRNG*, pergerakan melingkar `mod 16`,
+                     ekonomi bangun Lv 1-3 & Set Wilayah, aturan Wisata
+                     Kunjungan & Istirahat Nyaman, kalkulasi skor & bintang),
+                     `engine.test.ts` (`node:test`), `monopolyCanvasRenderer.ts`
+                     (papan 2.5D, dadu 3D Plaza Tengah, pion melompat parabola,
+                     landmark tumbuh 3 tingkat), dan komponen React UI.
+- 1 Pintu Impor    : Seluruh kontrak & komponen WAJIB diimpor dari `../../sdk`.
+- Kontrak Plugin   :
+  * `id`: `'monopoly_quiz_tour'`, `name`: `'Monopoli Keliling Nusantara!'`,
+    `category`: `'kolaborasi'`
+  * `supportedPhases`: `['A', 'B', 'C', 'D', 'E', 'F']`
+  * `supportedQuestionTypes`: `['pilihan_ganda', 'boolean', 'group']`
+  * `supportedPlayModes`: `['solo', 'vs_bot', 'local_teams', 'online_match']`
+  * `defaultPlayMode`: `'solo'`
+- Props Host Wajib : Hormati `isOnline`, `childTouchZone`, `availablePacks`,
+                     `onSelectPack`, `onCreateNewPack`, `onExitToHub`,
+                     `onDataMutated`, `companionSpeakerActive`,
+                     `onCompanionAudioDispatch`.
+- Payload `saveSessionScore`:
+  * `game_id`, `package_id`, `grade`, `phase`, `subject`, `device_class`,
+    `game_mode`, `board_theme`, `total_items`, `score`, `stars`,
+    `correct_first_try`, `wrong_attempts`, `best_streak`, `landmarks_built`,
+    `laps_completed`, `duration`.
+
+7. KASUS TEPI (EDGE CASES)
+- Paket kosong atau tanpa soal cocok: Pesan ramah & arahkan pilih paket lain.
+- `isOnline === false`: Nonaktifkan Mode Online dengan pesan ramah offline;
+  mode `solo`, `vs_bot`, & `local_teams` tetap 100% berjalan offline.
+- `startQuickMatch()` beralih ke Bot: Tampilkan badge **`🤖 Lawan Bot AI`**
+  secara jujur; wajib panggil `session.leave()` saat unmount/keluar.
+- 4 pion berdiri di 1 petak yang sama di HP `360x640 px`: Susun sub-grid
+  `2×2` rapi di dalam petak `64×64 px` + cincin sorot pada pion aktif.
+- Pemain mendarat di kota milik sendiri yang sudah Lv 3 (Maksimal): Langsung
+  diberi **`+150 Koin Festival Kota Sempurna!`** agar mendarat di Lv 3
+  tetap terasa membahagiakan.
+- Pemain mendarat di kota tapi koin kurang untuk Lv berikutnya: Tombol
+  `Bangun` menampilkan kekurangan koin secara lembut & menyediakan tombol
+  utama `[Lanjut Putaran + Simpan Koin]` agar tidak pernah terjebak.
+- Resize / rotasi layar saat dadu berputar / pion melompat: Posisi petak,
+  kepemilikan kota, level bangunan, koin, & skor tetap utuh; `dpr <= 2`.
+- Mode Kurangi Animasi (`gameMotion`): Matikan putaran dadu 3D lama,
+  lompatan parabola tinggi, & kembang api; tampilkan hasil instan rapi.
+- Fullscreen ditolak browser HP/iOS: Tetap mulus di dalam `100dvh`.
+
+8. KRITERIA PENERIMAAN (ACCEPTANCE CRITERIA)
+[ ] Terdaftar sah di `src/plugins/monopoly-quiz-tour/` (`['pilihan_ganda',
+    'boolean', 'group']`, Fase A-F, 4 playModes termasuk `'online_match'`),
+    lolos Plugin Contract Guard Test & unit test `engine.test.ts` (wajib
+    menguji *Seeded PRNG*, putaran `mod 16`, Set Wilayah, & Wisata Kunjungan!).
+[ ] Papan `5×5` (16 petak luas) dengan Plaza Tengah (Dadu 3D + Spotlight Kota)
+    tampil tanpa *overflow* di `360x640 px` hingga Split 2-Kolom di IFP `86"`.
+[ ] 3 Tema Papan (Nusantara, Planet, Satwa), 4 Maskot Pion melompat parabola,
+    dan Landmark tumbuh visual Level 1-3 di atas petak berjalan mulus 60fps.
+[ ] Aturan ramah anak aktif penuh (tanpa Penjara, tanpa Sewa Merampok,
+    Dadu Langkah Kecil saat salah, `CHILD_SAFE_REACTIONS` tanpa chat bebas).
+[ ] Mode `solo`, `vs_bot`, `local_teams` (2-4 regu), & `online_match`
+    (`session.leave()` aman) tuntas hingga `GameResultPodium` + `saveSessionScore`.
+[ ] Audit 5 Breakpoint (`360x640`, `390x844`, `768x1024`, `1280x720`,
+    `1920x1080`) menunjukkan 0 overflow, 0 duplikat tombol keluar, & 0 error.
+
+9. PEMBAGIAN TAHAP EKSEKUSI
+- Tahap 21A (MVP Papan 5x5 & Core Nusantara): `boardCities.ts`, `engine.ts`
+  + `engine.test.ts` (*Seeded PRNG*, `mod 16`, ekonomi bangun, skor/bintang),
+  `monopolyCanvasRenderer.ts` (Tema Nusantara, Plaza Tengah + Dadu 3D,
+  pion melompat, Landmark Lv 1-3), Plugin `monopoly_quiz_tour`, Lobby + Mode
+  `solo` + `local_teams` + Koleksi Monumen + Podium + `session_scores`.
+- Tahap 21B (Online Match, Bot AI, & Tema Tambahan): Integrasi penuh
+  `createOnlineMatchSession` (Room 6-Digit, Quick Match + Bot jujur,
+  `CHILD_SAFE_REACTIONS`, `session.leave()`), `vs_bot` (1-3 Bot SDK), Tema
+  Planet & Satwa, Keyboard shortcuts, Kurangi Animasi, & Audit 5 Breakpoint.
+==============================================================================
