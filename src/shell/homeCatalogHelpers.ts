@@ -25,6 +25,12 @@ const KNOWN_GAME_CATEGORY_META: Record<string, HomeGameCategoryMeta> = {
     textHex: '#1B4FD8',
     iconKind: 'teams',
   },
+  tug_of_war_premium: {
+    label: 'Kuis Beregu Premium',
+    bgHex: '#FFFBEB',
+    textHex: '#B45309',
+    iconKind: 'teams',
+  },
   match_and_connect: {
     label: 'Jodohkan',
     bgHex: '#FFF1EC',
@@ -59,6 +65,12 @@ const KNOWN_GAME_CATEGORY_META: Record<string, HomeGameCategoryMeta> = {
     label: 'PAUD & Calistung',
     bgHex: '#ECFAF8',
     textHex: '#0F766E',
+    iconKind: 'compass',
+  },
+  number_ghost_hunter: {
+    label: 'Tantangan Belajar',
+    bgHex: '#FEF7E6',
+    textHex: '#B45309',
     iconKind: 'compass',
   },
   'ergonomic-storage-sandbox': {
