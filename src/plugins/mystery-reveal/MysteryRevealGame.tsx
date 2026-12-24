@@ -83,7 +83,6 @@ export const MysteryRevealGame: React.FC<GameStagePluginProps> = ({
   const [shakingOptionId, setShakingOptionId] = useState<string | null>(null);
 
   const userManuallyPickedModeRef = useRef<boolean>(false);
-  const userManuallySetAutoReadRef = useRef<boolean>(false);
   const savedSessionRef = useRef<boolean>(false);
   const lockTimerRef = useRef<number | null>(null);
   const shakeTimerRef = useRef<number | null>(null);
@@ -166,7 +165,6 @@ export const MysteryRevealGame: React.FC<GameStagePluginProps> = ({
         savedSessionRef.current = false;
         setSavedLocally(false);
         userManuallyPickedModeRef.current = false;
-        userManuallySetAutoReadRef.current = false;
         setConfig((prev) => ({
           ...prev,
           stage8bSlots: {
@@ -279,7 +277,6 @@ export const MysteryRevealGame: React.FC<GameStagePluginProps> = ({
 
     const speakKey = `${activeQuestionForTts.id}::clue-${ttsRevealedCount}`;
     if (lastSpokenKeyRef.current === speakKey) return;
-    lastSpokenKeyRef.current = speakKey;
 
     const latestClue =
       activeQuestionForTts.petunjuk[ttsRevealedCount - 1] ?? '';
@@ -294,6 +291,7 @@ export const MysteryRevealGame: React.FC<GameStagePluginProps> = ({
 
     ttsDebounceRef.current = window.setTimeout(() => {
       ttsDebounceRef.current = null;
+      lastSpokenKeyRef.current = speakKey;
       void hybridAudioPlayer.play({
         questionId: activeQuestionForTts.id,
         audioType:
@@ -356,14 +354,8 @@ export const MysteryRevealGame: React.FC<GameStagePluginProps> = ({
 
   const handleConfigChange = useCallback((next: MysteryConfig) => {
     userManuallyPickedModeRef.current = true;
-    if (
-      next.stage8bSlots.autoReadCluesEnabled !==
-      config.stage8bSlots.autoReadCluesEnabled
-    ) {
-      userManuallySetAutoReadRef.current = true;
-    }
     setConfig(next);
-  }, [config.stage8bSlots.autoReadCluesEnabled]);
+  }, []);
 
   const handleToggleSfxMute = useCallback(() => {
     const nextMuted = gameSfx.toggleMuted();
@@ -377,7 +369,6 @@ export const MysteryRevealGame: React.FC<GameStagePluginProps> = ({
   }, []);
 
   const handleToggleAutoReadInGame = useCallback(() => {
-    userManuallySetAutoReadRef.current = true;
     const currentVal =
       gameStateRef.current?.config.stage8bSlots.autoReadCluesEnabled ??
       configRef.current.stage8bSlots.autoReadCluesEnabled;
@@ -416,8 +407,18 @@ export const MysteryRevealGame: React.FC<GameStagePluginProps> = ({
     setSavedLocally(false);
     setShakingOptionId(null);
     setIsTransitionLocked(false);
-    setGameState(createMysteryGameState(questions, config, Date.now()));
-  }, [activePack, questions, config]);
+
+    const rec = resolveRecommendedMysteryMode(viewportWidth, questions);
+    const effectiveConfig: MysteryConfig =
+      config.gameMode === 'solo_mcq' && !rec.hasEnoughForMcq
+        ? {...config, gameMode: 'solo_selfcheck'}
+        : config;
+    if (effectiveConfig !== config) {
+      setConfig(effectiveConfig);
+    }
+
+    setGameState(createMysteryGameState(questions, effectiveConfig, Date.now()));
+  }, [activePack, questions, config, viewportWidth]);
 
   const handleBackToLobby = useCallback(() => {
     gameSfx.playClick();
@@ -586,6 +587,7 @@ export const MysteryRevealGame: React.FC<GameStagePluginProps> = ({
         gameMode: gameState.config.gameMode,
         classVariant: gameState.config.classVariant,
         isTimedDetective: isTimedDetectiveEnabled(gameState.config),
+        timerFrozenByHold: gameState.timerFrozenByHold,
         canUnlockMoreClues: canRevealNextClue(gameState),
         optionCount: gameState.currentOptions.length,
         unopenedTileNumbers,
@@ -606,6 +608,9 @@ export const MysteryRevealGame: React.FC<GameStagePluginProps> = ({
           break;
         case 'hold_timer':
           handleHoldTimer();
+          break;
+        case 'resume_timer':
+          handleResumeTimerFromHold();
           break;
         case 'reveal_curtain':
           handleRevealCurtain();
@@ -642,6 +647,7 @@ export const MysteryRevealGame: React.FC<GameStagePluginProps> = ({
     handleDismissLuckyBanner,
     handleUnlockNextClue,
     handleHoldTimer,
+    handleResumeTimerFromHold,
     handleRevealCurtain,
     handlePassClassTeam,
     handleJudgeRevealed,
@@ -682,6 +688,7 @@ export const MysteryRevealGame: React.FC<GameStagePluginProps> = ({
         sfxMuted={sfxMuted}
         childTouchZone={childTouchZone}
         reducedMotion={reducedMotion}
+        isTransitionLocked={isTransitionLocked}
         onSelectTile={handleSelectBoardTile}
         onToggleSfxMute={handleToggleSfxMute}
         onTogglePause={handleTogglePause}

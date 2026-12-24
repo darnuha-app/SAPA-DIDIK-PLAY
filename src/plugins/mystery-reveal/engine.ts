@@ -1266,7 +1266,7 @@ export function selectMysteryBoardTile(
       teamName: activeTeam?.name ?? null,
       message: activeTeam
         ? `Kotak Berkah! +${MYSTERY_LUCKY_BOX_BONUS} Bonus untuk ${activeTeam.name} — Lanjut pecahkan misterinya!`
-        : `Kotak Berkah! +${MYSTERY_LUCKY_BOX_BONUS} Bonus Regu — Lanjut pecahkan misterinya!`,
+        : `Kotak Berkah! +${MYSTERY_LUCKY_BOX_BONUS} Bonus Kelas — Lanjut pecahkan misterinya!`,
     };
   }
 
@@ -1316,8 +1316,27 @@ export function dismissMysteryLuckyBanner(
   };
 }
 
+const KEYCAP_EMOJI_PATTERN = /[0-9#*]\uFE0F?\u20E3/gu;
+const TEXT_CHAR_PATTERN = /[\p{L}\p{N}]/u;
+
+export function isPeekVisualAvailable(
+  question: Pick<MysteryQuestion, 'hasVisual' | 'visualType' | 'visualContent'>,
+  isOnline: boolean,
+): boolean {
+  if (!question.hasVisual) return false;
+  if (question.visualType === 'url' && !isOnline) return false;
+  if (question.visualType === 'emoji') {
+    const withoutKeycaps = question.visualContent.trim().replace(KEYCAP_EMOJI_PATTERN, '');
+    if (TEXT_CHAR_PATTERN.test(withoutKeycaps)) {
+      return false;
+    }
+  }
+  return true;
+}
+
 /**
- * 3D Peek Tile guard: automatically disables when question has no visual (`visual_type === 'none'`).
+ * 3D Peek Tile guard: automatically disables when question has no visual (`visual_type === 'none'`)
+ * or when visual cannot fit/load safely (offline external URL or wide text badge).
  */
 export function shouldUsePeekTiles(
   tileRevealMode: MysteryStage8BSlots['tileRevealMode'],
@@ -1489,6 +1508,7 @@ export interface MysteryKeyboardContext {
   gameMode: MysteryGameMode;
   classVariant: MysteryClassVariant;
   isTimedDetective: boolean;
+  timerFrozenByHold?: boolean;
   canUnlockMoreClues: boolean;
   optionCount: number;
   unopenedTileNumbers: readonly number[];
@@ -1499,6 +1519,7 @@ export type MysteryKeyboardAction =
   | {type: 'dismiss_lucky_banner'}
   | {type: 'unlock_clue'}
   | {type: 'hold_timer'}
+  | {type: 'resume_timer'}
   | {type: 'reveal_curtain'}
   | {type: 'pass_team'}
   | {type: 'judge_correct'}
@@ -1543,13 +1564,12 @@ export function resolveMysteryKeyboardAction(
     return {type: 'toggle_pause'};
   }
 
-  // Number Board (`1..N`) selection: keys `1`–`4` pick visible unopened tiles
+  // Number Board (`1..N`) selection: keys `1`–`9` pick the matching visible unopened tile number
   if (ctx.awaitingBoardPick) {
-    if (key >= '1' && key <= '4') {
-      const slotIdx = Number(key) - 1;
-      const tileNumber = ctx.unopenedTileNumbers[slotIdx];
-      if (typeof tileNumber === 'number') {
-        return {type: 'pick_board_tile', tileNumber};
+    if (key >= '1' && key <= '9') {
+      const requestedTile = Number(key);
+      if (ctx.unopenedTileNumbers.includes(requestedTile)) {
+        return {type: 'pick_board_tile', tileNumber: requestedTile};
       }
     }
     return null;
@@ -1564,9 +1584,22 @@ export function resolveMysteryKeyboardAction(
       ctx.isTimedDetective &&
       !ctx.isCurtainRevealed
     ) {
-      return {type: 'hold_timer'};
+      return ctx.timerFrozenByHold
+        ? {type: 'resume_timer'}
+        : {type: 'hold_timer'};
     }
     if (!ctx.isCurtainRevealed && ctx.canUnlockMoreClues) {
+      return {type: 'unlock_clue'};
+    }
+    return null;
+  }
+
+  if (lower === 'c') {
+    if (
+      !ctx.isCurtainRevealed &&
+      !ctx.isCurrentResolved &&
+      ctx.canUnlockMoreClues
+    ) {
       return {type: 'unlock_clue'};
     }
     return null;
@@ -1657,7 +1690,7 @@ function convertSimpleMathExpressionToSpeech(expr: string): string | null {
     (_, num: string, den: string) => `${num.trim()} per ${den.trim()}`,
   );
 
-  // Convert standard arithmetic operators & symbols to natural Indonesian speech
+  // Convert standard arithmetic operators, subscripts & symbols to natural Indonesian speech
   text = text
     .replace(/\\times\b/g, ' kali ')
     .replace(/\\cdot\b/g, ' kali ')
@@ -1670,6 +1703,10 @@ function convertSimpleMathExpressionToSpeech(expr: string): string | null {
     .replace(/\^2\b/g, ' kuadrat ')
     .replace(/\^3\b/g, ' pangkat tiga ')
     .replace(/\^\{([^{}]+)\}/g, ' pangkat $1 ')
+    .replace(/_\{([^{}]+)\}/g, '$1')
+    .replace(/_([0-9a-zA-Z]+)/g, '$1')
+    .replace(/_/g, ' ')
+    .replace(/([0-9a-zA-Z)])\s*-\s*([0-9a-zA-Z(])/g, '$1 kurang $2')
     .replace(/\+/g, ' tambah ')
     .replace(/=/g, ' sama dengan ');
 

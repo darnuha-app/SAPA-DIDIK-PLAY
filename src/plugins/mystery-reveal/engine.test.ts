@@ -20,6 +20,7 @@ import {
   getMysteryPotentialTier,
   getMysteryTimerRemainingSec,
   holdMysteryTimer,
+  isPeekVisualAvailable,
   passClassTeamTurn,
   resolveDefaultAutoReadForPhase,
   resolveMysteryKeyboardAction,
@@ -472,6 +473,36 @@ test('8B 3D Peek Tiles automatically disables on visual_type none and keeps at l
   assert.deepEqual(computePeekTileMask(3, false), [true, true, true, false]);
   assert.deepEqual(computePeekTileMask(4, false), [true, true, true, false]);
   assert.deepEqual(computePeekTileMask(1, true), [true, true, true, true]);
+
+  // Offline URL & text badge visuals must gracefully disable peek tiles
+  assert.equal(
+    isPeekVisualAvailable(
+      {hasVisual: true, visualType: 'url', visualContent: 'https://example.com/a.png'},
+      false,
+    ),
+    false,
+  );
+  assert.equal(
+    isPeekVisualAvailable(
+      {hasVisual: true, visualType: 'url', visualContent: 'https://example.com/a.png'},
+      true,
+    ),
+    true,
+  );
+  assert.equal(
+    isPeekVisualAvailable(
+      {hasVisual: true, visualType: 'emoji', visualContent: 'H2O'},
+      true,
+    ),
+    false,
+  );
+  assert.equal(
+    isPeekVisualAvailable(
+      {hasVisual: true, visualType: 'emoji', visualContent: '🦁'},
+      false,
+    ),
+    true,
+  );
 });
 
 test('8B Timed Detective (0-7-14-24s): auto-opens clues, freezes on Tahan Waktu & Pause, resumes on Lempar Regu, and gently reveals at 24s with 0 pts', () => {
@@ -555,8 +586,14 @@ test('8B Keyboard resolver supports Space/Enter/R/1-4/B/L/P/Esc and blocks actio
     unopenedTileNumbers: [2, 5, 7, 9],
   };
 
-  // Class Timed Detective Space -> hold_timer
+  // Class Timed Detective Space -> hold_timer, and Space again while held -> resume_timer
   assert.deepEqual(resolveMysteryKeyboardAction(' ', baseCtx), {type: 'hold_timer'});
+  assert.deepEqual(
+    resolveMysteryKeyboardAction(' ', {...baseCtx, timerFrozenByHold: true}),
+    {type: 'resume_timer'},
+  );
+  // Dedicated 'C' key unlocks clue even in Timed Detective mode
+  assert.deepEqual(resolveMysteryKeyboardAction('c', baseCtx), {type: 'unlock_clue'});
   // Non-timed Space -> unlock_clue
   assert.deepEqual(
     resolveMysteryKeyboardAction(' ', {...baseCtx, isTimedDetective: false}),
@@ -579,10 +616,18 @@ test('8B Keyboard resolver supports Space/Enter/R/1-4/B/L/P/Esc and blocks actio
     resolveMysteryKeyboardAction('3', {...baseCtx, gameMode: 'solo_mcq'}),
     {type: 'select_mcq_option', optionIndex: 2},
   );
-  // Board Pick 1-4 -> pick_board_tile
+  // Board Pick 1-9 -> matches exact unopened tileNumber (not array index!)
   assert.deepEqual(
     resolveMysteryKeyboardAction('2', {...baseCtx, awaitingBoardPick: true}),
-    {type: 'pick_board_tile', tileNumber: 5},
+    {type: 'pick_board_tile', tileNumber: 2},
+  );
+  assert.deepEqual(
+    resolveMysteryKeyboardAction('9', {...baseCtx, awaitingBoardPick: true}),
+    {type: 'pick_board_tile', tileNumber: 9},
+  );
+  assert.equal(
+    resolveMysteryKeyboardAction('1', {...baseCtx, awaitingBoardPick: true}),
+    null,
   );
   // Transition lock blocks shortcuts completely
   assert.equal(resolveMysteryKeyboardAction('r', {...baseCtx, isTransitionLocked: true}), null);
@@ -611,6 +656,10 @@ test('8B TTS LaTeX Sanitizer translates basic Indonesian math naturally and sile
   assert.equal(
     sanitizeMysteryTextForTts('Hasil dari $6 \\times 4 \\div 2 + 1 = 13$'),
     'Hasil dari 6 kali 4 bagi 2 tambah 1 sama dengan 13',
+  );
+  assert.equal(
+    sanitizeMysteryTextForTts('Rumus air $H_2O$ dan hasil $8 - 3 = 5$'),
+    'Rumus air H2O dan hasil 8 kurang 3 sama dengan 5',
   );
   // Complex integral/matrix/sqrt formula: MUST NOT contain backslash or crash!
   const complexOnly = sanitizeMysteryTextForTts('$\\int_{0}^{1} \\sqrt{x^2 + 1} dx$');

@@ -8,6 +8,7 @@ export interface MysteryNumberBoardProps {
   sfxMuted: boolean;
   childTouchZone: boolean;
   reducedMotion: boolean;
+  isTransitionLocked?: boolean;
   onSelectTile: (tileNumber: number) => void;
   onToggleSfxMute: () => void;
   onTogglePause: () => void;
@@ -20,6 +21,7 @@ export const MysteryNumberBoard: React.FC<MysteryNumberBoardProps> = ({
   sfxMuted,
   childTouchZone,
   reducedMotion,
+  isTransitionLocked = false,
   onSelectTile,
   onToggleSfxMute,
   onTogglePause,
@@ -131,7 +133,7 @@ export const MysteryNumberBoard: React.FC<MysteryNumberBoardProps> = ({
             : 'Pilih 1 Nomor Kotak Misteri untuk dibuka bersama kelas!'}
         </span>
         <span className="hidden shrink-0 text-xs font-semibold opacity-85 lg:inline">
-          Pintasan: 1–4 pilih kotak teratas · P jeda
+          Pintasan: 1–9 pilih nomor kotak · P jeda
         </span>
       </div>
 
@@ -185,8 +187,9 @@ export const MysteryNumberBoard: React.FC<MysteryNumberBoardProps> = ({
                 type="button"
                 data-testid={`mystery-board-tile-${tile.tileNumber}`}
                 data-opened="false"
+                disabled={isTransitionLocked}
                 onClick={() => onSelectTile(tile.tileNumber)}
-                className={`group flex flex-col items-center justify-center gap-1.5 rounded-2xl border-2 border-[#1E3A5F] bg-[#132342] p-3 text-white shadow-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1B4FD8] ${tileHeight} ${
+                className={`group flex flex-col items-center justify-center gap-1.5 rounded-2xl border-2 border-[#1E3A5F] bg-[#132342] p-3 text-white shadow-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1B4FD8] disabled:cursor-wait disabled:opacity-80 ${tileHeight} ${
                   reducedMotion
                     ? 'hover:bg-[#1E3A5F]'
                     : 'transition-transform duration-150 hover:-translate-y-0.5 hover:border-amber-300 hover:bg-[#1B335C] active:scale-[0.98]'

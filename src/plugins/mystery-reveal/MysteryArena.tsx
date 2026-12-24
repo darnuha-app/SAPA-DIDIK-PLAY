@@ -30,6 +30,7 @@ import {
   getActiveMysteryQuestion,
   getMysteryPotentialTier,
   getMysteryTimerRemainingSec,
+  isPeekVisualAvailable,
   isStreakEnabledForConfig,
   isTimedDetectiveEnabled,
   sanitizeMysteryTextForTts,
@@ -125,10 +126,11 @@ export const MysteryArena: React.FC<MysteryArenaProps> = ({
     ? state.boardTiles.filter((t) => !t.opened).length <= 1
     : state.currentIndex >= state.questions.length - 1;
 
-  // Peek tiles 3D flip guard: auto-disabled when visual_type === 'none'
+  // Peek tiles 3D flip guard: auto-disabled when visual_type === 'none', offline URL, or wide text badge
+  const canPeekVisual = isPeekVisualAvailable(question, isOnline);
   const usePeekTiles = shouldUsePeekTiles(
     state.config.stage8bSlots.tileRevealMode,
-    question.hasVisual,
+    canPeekVisual,
   );
   const peekTileMask = computePeekTileMask(
     state.revealedClueCount,
@@ -164,7 +166,7 @@ export const MysteryArena: React.FC<MysteryArenaProps> = ({
     <div
       data-testid="mystery-arena"
       data-reduced-motion={reducedMotion ? 'true' : 'false'}
-      className="relative flex min-h-0 flex-1 flex-col gap-1.5 overflow-hidden sm:gap-2"
+      className="relative flex min-h-0 flex-1 flex-col gap-1.5 overflow-hidden sm:gap-2 phone-landscape:overflow-y-auto!"
     >
       {/* 1. Compact Header HUD (NO duplicate Exit button — Host Shell owns Exit!) */}
       <header
@@ -337,8 +339,16 @@ export const MysteryArena: React.FC<MysteryArenaProps> = ({
         <div className="shrink-0">
           <AudioSpeakerButton
             questionId={question.id}
-            audioType={question.audioType}
-            audioContent={question.audioContent}
+            audioType={
+              state.revealedClueCount === 1 && !state.isCurtainRevealed
+                ? question.audioType
+                : 'tts'
+            }
+            audioContent={
+              state.revealedClueCount === 1 && !state.isCurtainRevealed
+                ? question.audioContent
+                : ''
+            }
             enableTts={true}
             textToSpeak={spokenCluesText}
             isOnline={isOnline}
@@ -355,12 +365,12 @@ export const MysteryArena: React.FC<MysteryArenaProps> = ({
         data-testid="mystery-curtain"
         data-revealed={state.isCurtainRevealed ? 'true' : 'false'}
         data-peek-tiles={usePeekTiles && !state.isCurtainRevealed ? 'true' : 'false'}
-        data-curtain-compact={!state.isCurtainRevealed && !question.hasVisual ? 'true' : 'false'}
+        data-curtain-compact={!state.isCurtainRevealed && !canPeekVisual ? 'true' : 'false'}
         className="shrink-0"
       >
         {!state.isCurtainRevealed ? (
-          !question.hasVisual ? (
-            /* COMPACT THIN MYSTERY BANNER (48-54px) for no-visual items (even if peek_tiles_3d is on!) */
+          !canPeekVisual ? (
+            /* COMPACT THIN MYSTERY BANNER (48-54px) for no-visual or non-peekable items */
             <div className="flex h-[48px] items-center justify-between gap-2 rounded-xl border-2 border-[#1E3A5F] bg-[#132342] px-3.5 text-white shadow-xs sm:h-[54px] sm:px-4">
               <div className="flex min-w-0 items-center gap-2">
                 <Lock className="h-4 w-4 shrink-0 text-amber-300" aria-hidden="true" />
@@ -381,7 +391,7 @@ export const MysteryArena: React.FC<MysteryArenaProps> = ({
               <div className="flex min-w-0 items-center gap-2.5 sm:gap-3">
                 <div
                   data-testid="mystery-peek-grid"
-                  className="relative h-[58px] w-[58px] shrink-0 overflow-hidden rounded-xl border-2 border-amber-300/50 bg-white sm:h-[96px] sm:w-[96px] phone-landscape:h-[60px]! phone-landscape:w-[60px]!"
+                  className="relative h-[58px] w-fit min-w-[58px] max-w-[168px] shrink-0 overflow-hidden rounded-xl border-2 border-amber-300/50 bg-white sm:h-[96px] sm:min-w-[96px] sm:max-w-[240px] phone-landscape:h-[60px]! phone-landscape:min-w-[60px]!"
                 >
                   <div className="flex h-full w-full items-center justify-center">
                     <VisualMediaRenderer
@@ -449,7 +459,7 @@ export const MysteryArena: React.FC<MysteryArenaProps> = ({
             </div>
           ) : (
             /* DEFAULT FULL LOCKED VISUAL CURTAIN (strict anti-spoiler: NEVER renders visual or jawaban!) */
-            <div className="flex h-[clamp(76px,13dvh,132px)] items-center justify-between gap-2.5 rounded-2xl border-2 border-[#1E3A5F] bg-[#132342] px-3 py-2 text-white shadow-sm sm:gap-3 sm:px-6 sm:py-2.5">
+            <div className="flex h-[clamp(76px,13dvh,132px)] items-center justify-between gap-2.5 rounded-2xl border-2 border-[#1E3A5F] bg-[#132342] px-3 py-2 text-white shadow-sm sm:gap-3 sm:px-6 sm:py-2.5 phone-landscape:h-[58px]!">
               <div className="flex min-w-0 items-center gap-2.5 sm:gap-3">
                 <div
                   aria-hidden="true"
@@ -598,7 +608,7 @@ export const MysteryArena: React.FC<MysteryArenaProps> = ({
       <section
         aria-label="Daftar petunjuk misteri"
         data-testid="mystery-clues-list"
-        className="flex min-h-0 flex-1 flex-col gap-1.5 overflow-y-auto pr-0.5 sm:gap-2"
+        className="flex min-h-0 flex-1 flex-col gap-1.5 overflow-y-auto pr-0.5 sm:gap-2 phone-landscape:min-h-[84px]!"
       >
         {revealedClues.map((clueText, idx) => (
           <div
@@ -691,7 +701,7 @@ export const MysteryArena: React.FC<MysteryArenaProps> = ({
               data-grid-layout={state.currentGridLayout}
               className={
                 state.currentGridLayout === 'stack_1x4'
-                  ? 'grid grid-cols-1 gap-1.5 sm:gap-2'
+                  ? 'grid grid-cols-1 gap-1.5 sm:gap-2 phone-landscape:grid-cols-2!'
                   : 'grid grid-cols-2 gap-1.5 sm:gap-2.5'
               }
             >
@@ -938,10 +948,10 @@ export const MysteryArena: React.FC<MysteryArenaProps> = ({
         {/* Quiet Desktop Keyboard Hint */}
         <p className="mt-1 hidden text-center text-[11px] font-semibold text-[#64748B] lg:block">
           {state.config.gameMode === 'solo_mcq'
-            ? 'Keyboard: 1–4 Pilih Jawaban · Space/Enter Petunjuk/Lanjut · P Jeda'
+            ? 'Keyboard: 1–4 Pilih Jawaban · Space/Enter/C Petunjuk/Lanjut · P Jeda'
             : timedEnabled
-              ? 'Keyboard: Space Tahan Waktu · R Buka Jawaban · B Benar · L Lempar/Lanjut · P Jeda'
-              : 'Keyboard: Space/Enter Petunjuk · R Buka Jawaban · B Benar · L Lempar/Lanjut · P Jeda'}
+              ? 'Keyboard: Space Tahan/Lanjut Waktu · C Petunjuk · R Buka Jawaban · B Benar · L Lempar/Lanjut · P Jeda'
+              : 'Keyboard: Space/Enter/C Petunjuk · R Buka Jawaban · B Benar · L Lempar/Lanjut · P Jeda'}
         </p>
       </footer>
 

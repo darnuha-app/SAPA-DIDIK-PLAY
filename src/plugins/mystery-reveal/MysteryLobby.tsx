@@ -359,11 +359,18 @@ export const MysteryLobby: React.FC<MysteryLobbyProps> = ({
                   type="button"
                   data-testid="mystery-mode-solo-mcq"
                   aria-pressed={config.gameMode === 'solo_mcq'}
-                  onClick={() => setMode('solo_mcq')}
+                  disabled={!recommendation.hasEnoughForMcq}
+                  onClick={() => {
+                    if (recommendation.hasEnoughForMcq) {
+                      setMode('solo_mcq');
+                    }
+                  }}
                   className={`flex flex-col items-start rounded-xl border-2 p-3.5 text-left transition-all ${
-                    config.gameMode === 'solo_mcq'
-                      ? 'border-[#1B4FD8] bg-[#EFF6FF] shadow-xs'
-                      : 'border-[#CBD5E1] bg-white hover:border-[#94A3B8]'
+                    !recommendation.hasEnoughForMcq
+                      ? 'cursor-not-allowed border-[#E2E8F0] bg-slate-50 opacity-60'
+                      : config.gameMode === 'solo_mcq'
+                        ? 'border-[#1B4FD8] bg-[#EFF6FF] shadow-xs'
+                        : 'border-[#CBD5E1] bg-white hover:border-[#94A3B8]'
                   }`}
                 >
                   <div className="flex w-full items-center justify-between gap-2">
@@ -371,14 +378,22 @@ export const MysteryLobby: React.FC<MysteryLobbyProps> = ({
                       <Sparkles className="h-4 w-4 text-[#D97706]" aria-hidden="true" />
                       Mandiri · Pilihan Cepat
                     </span>
-                    {recommendation.recommendedMode === 'solo_mcq' && (
-                      <span className="text-[11px] font-extrabold text-[#1B4FD8]">
-                        Disarankan
+                    {!recommendation.hasEnoughForMcq ? (
+                      <span className="text-[11px] font-bold text-[#92400E]">
+                        Butuh ≥3 jawaban
                       </span>
+                    ) : (
+                      recommendation.recommendedMode === 'solo_mcq' && (
+                        <span className="text-[11px] font-extrabold text-[#1B4FD8]">
+                          Disarankan
+                        </span>
+                      )
                     )}
                   </div>
                   <p className="mt-1 text-xs leading-snug text-[#475569]">
-                    Siswa memilih jawaban dari opsi cepat A–D dengan grid adaptif 2×2 atau 1×4.
+                    {recommendation.hasEnoughForMcq
+                      ? 'Siswa memilih jawaban dari opsi cepat A–D dengan grid adaptif 2×2 atau 1×4.'
+                      : 'Memerlukan minimal 3 jawaban unik atau opsi pengecoh agar pilihan tetap menantang.'}
                   </p>
                 </button>
 
@@ -520,7 +535,7 @@ export const MysteryLobby: React.FC<MysteryLobbyProps> = ({
                       </p>
                       <p className="text-xs text-[#475569]">
                         {questions.length >= MYSTERY_LUCKY_BOX_MIN_QUESTIONS
-                          ? 'Papan Kotak Nomor mengacak 1..N beserta peluang Kotak Berkah (+50 bonus regu).'
+                          ? `Papan Kotak Nomor mengacak 1..N beserta peluang Kotak Berkah (+50 ${config.classVariant === 'team_duel' ? 'bonus regu' : 'bonus kelas'}).`
                           : 'Papan Kotak Nomor menampilkan seluruh soal secara utuh (Kotak Berkah aktif mulai 4 soal).'}
                       </p>
                     </div>
@@ -700,7 +715,7 @@ export const MysteryLobby: React.FC<MysteryLobbyProps> = ({
                   Poin Deduksi: Petunjuk 1 (+300) · Petunjuk 2 (+200) · Petunjuk 3+ (+100)
                 </p>
                 <p className="text-[11px] text-[#64748B]">
-                  Pintasan Laptop/IFP: Space/Enter (Petunjuk/Tahan), R (Buka), 1–4 (Pilih), B (Benar), L (Lempar/Lanjut), P (Jeda).
+                  Pintasan Laptop/IFP: Space/Enter (Petunjuk/Tahan), C (Petunjuk), R (Buka), 1–9 (Pilih), B (Benar), L (Lempar/Lanjut), P (Jeda).
                 </p>
               </div>
 
