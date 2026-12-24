@@ -1,0 +1,151 @@
+================================================================================
+SPESIFIKASI TEKNIS & DESAIN GAME FINAL: TARIK TAMBANG PREMIUM
+================================================================================
+Dokumen Sumber Kebenaran Tunggal (Single Source of Truth)
+Ekosistem : SapaDidik Play (Offline-First PWA: Vite, TypeScript, KaTeX, IFP/Web)
+Basis     : Evolusi Premium Terpisah dari `src/plugins/tug-of-war/` (Gratis)
+Status    : FINAL v1.0
+================================================================================
+
+1. IDENTITAS, METADATA & ISOLASI PENUH
+--------------------------------------------------------------------------------
+- game_id           : tug_of_war_premium
+- Nama Tampilan     : Tarik Tambang Premium
+- Deskripsi         : Edisi kejuaraan stadion dua regu dengan visual kartun 3D
+                      premium, 3 atmosfer waktu, kamera broadcast dinamis, dan
+                      mode rebutan 3 kolom untuk IFP, laptop, serta HP.
+- Kategori          : kolaborasi
+- Tier Minimum      : premium (terkunci lisensi di katalog jika non-premium)
+- order             : 1 (katalog premium)
+- Ikon Emoji        : 🏆
+- Mode Sandbox      : false
+- Fase Didukung     : A, B, C, D, E, F (Kls 1–2 SD s.d. SMA Fase F)
+- Tipe Soal Valid   : pilihan_ganda (tunggal), boolean (Benar/Salah)
+- Tipe Dilewati     : Pilihan Ganda Kompleks (`isMultiSelectMcq = true`), dihitung
+                      dan dilaporkan di lobi tanpa memaksa masuk ke arena.
+
+Isolasi dari Plugin Gratis (`tug_of_war`):
+- Direktori terpisah : `src/plugins/tug-of-war-premium/`
+- Tidak mengubah atau menimpa `src/plugins/tug-of-war/`
+- localStorage key   : `sapadidik_tug_premium_atmosphere_v1`
+- session_scores     : `game_id: 'tug_of_war_premium'`, `synced: false`
+- Strategi testid    : Dipertahankan sama dengan kontrak inti (`tug-*`) agar
+                       suite uji bersama kompatibel, dibedakan pada level route
+                       dan `data-game-id="tug_of_war_premium"` di root stage.
+
+2. ARSITEKTUR MODUL (`src/plugins/tug-of-war-premium/`)
+--------------------------------------------------------------------------------
+1. index.ts                 : Registrasi deklaratif `tugOfWarPremiumPlugin`.
+2. engine.ts                : Deterministic state machine, sanitasi config,
+                              ekstraksi soal, kalkulasi tali, timer, rotasi
+                              sorotan, handler paket habis, builder payload.
+3. animationState.ts        : Pemetaan 5 state arena -> 7 pose atlet, durasi
+                              selebrasi, dan geometri fallback 2D (1200x220).
+4. TugOfWarPremiumGame.tsx  : Orkestrator Lobby -> Stage -> Victory -> Podium,
+                              timer pausable, shortcut keyboard, kontrol guru.
+5. TugOfWarPremiumLobby.tsx : Setup cepat (paket, nama/ukuran regu 3v3–7v7,
+                              mode giliran, target 3/5/7, timer, 4 tombol ikon).
+6. TugOfWarPremiumArena.tsx : Ekspor `TugOfWarHudBar`, `TugOfWarFieldArena`,
+                              dan `TugOfWarArena` (termasuk `buzz` 3 kolom).
+7. TugOfWarStadiumCanvas.tsx: Wrapper Three.js mount sekali (`[]`), sinkronisasi
+                              via `syncProps`, `ResizeObserver`, `webglcontextlost`.
+8. stadium3dScene.ts        : Pencahayaan 3-titik, 3 atmosfer, rumput 26x13.5m,
+                              lintasan terakota 34x20m, pylon zona menang
+                              (±3.6m), 112 penonton instanced, 4 banner LED,
+                              4 menara lampu + volumetric cones, 42 umbul-umbul,
+                              tali catenary 24 segmen, pool 44 partikel zero-GC,
+                              adaptive quality (`high` -> `medium` -> `lite`).
+9. stadium3dCamera.ts       : Preset atmosfer & `computeCinematicCameraTarget`
+                              (`trackX = ropeWorldX * 0.32`, `desiredHalfSpanX`
+                              3: 5.45m .. 7: 7.25m, `safeAspect < 1.15` clamp
+                              hingga 19.5m, FOV punch halus saat pulling/nearWin).
+10. stadium3dCharacters.ts  : Rig >10 sendi, 6 profil inklusif + ikat kapten,
+                              jersey #1..#7, cincin + permata sorotan aktif.
+11. stadium3dMath.ts        : Transformasi tali (±3.6m), stagger Z (±0.14m),
+                              catenary (`sag = 0.68m` saat victory), sudut sendi.
+12. stadium3dTextures.ts    : Generator tekstur prosedural HTML5 Canvas (rumput,
+                              lintasan, tali rami, LED, bayangan, jersey).
+13. IndonesianStudentSvg.tsx: Fallback vektor 2D non-WebGL (7 profil inklusif,
+                              titik tangan terkunci di 0,0).
+14. TeamCrests.tsx          : Perisai Harimau Merah & Bintang Elang Biru.
+15. tugStadiumSfx.ts        : Web Audio API 0 KB (peluit, derit tali, sorak) +
+                              auto-ducking saat TTS soal aktif.
+16. *.test.ts               : `engine.test.ts`, `engine2c.test.ts`,
+                              `animationState.test.ts`, `stadium3dMath.test.ts`.
+
+3. KONTRAK DATA, EKSTRAKSI SOAL & ASET
+--------------------------------------------------------------------------------
+- Sumber: IndexedDB (`getQuestionItemsByPack(activePackId)`) via
+  `recordToUniversalItem(record)`.
+- `pilihan_ganda`: tunggal, trim opsi, buang kosong, min >= 2 opsi (A..F),
+  `correctValue = universal.kunci.trim()`.
+- `boolean`: Opsi A `label_benar || 'Benar'`, Opsi B `label_salah || 'Salah'`.
+- Media dipertahankan: `visualType`, `visualContent`, `audioType` (fallback
+  `'tts'`), `audioContent`, `enableTts`, `pembahasan` (KaTeX).
+- Filter tingkat soal lobi ditiadakan (`difficulty: 'pack'`).
+- Palet warna: `#F7F6F2`, `#1D6FE8`, `#16A34A`, `#E14B4B`, `#F59E0B`, `#0F1B2D`.
+- Budget aset PWA: latar/banner WebP `< 150 KB`, ikon/badge WebP `< 50 KB`.
+
+4. KONFIGURASI DEFAULT LOBI (`DEFAULT_LOBBY_TUG_CONFIG`)
+--------------------------------------------------------------------------------
+- `teamSize`        : 4 (valid: 3, 4, 5, 6, 7)
+- `leftTeamName`    : "Tim Merah" (maks. 16 karakter)
+- `rightTeamName`   : "Tim Biru" (maks. 16 karakter)
+- `targetSteps`     : 5 (valid: 3 [Cepat], 5 [Standar], 7 [Seru])
+- `turnMode`        : 'alternating' ('alternating' | 'buzz' | 'teacher_select')
+- `timerSeconds`    : Fase A / null -> 0; Fase B–F -> 15 (valid: 0, 10, 15, 20)
+- `showExplanation` : true
+- `difficulty`      : 'pack'
+- Tidak ada tombol "+ Buat Paket Baru" di lobi.
+
+5. STATE MACHINE, DURASI & ATURAN TALI
+--------------------------------------------------------------------------------
+Fase (`TugPhase`):
+`lobby` | `awaiting_teacher_pick` | `playing` | `feedback_lock` |
+`review_explanation` | `paused` | `pack_exhausted` | `finished`
+
+Durasi:
+- `CORRECT_ADVANCE_DELAY_MS` : 1100 ms
+- `WRONG_LOCK_DURATION_MS`   : 2000 ms
+- `TIMEOUT_ADVANCE_DELAY_MS` : 1500 ms
+- `VICTORY_CELEBRATION_MS`   : 2100 ms (950 ms reducedMotion)
+- `EXTEND_TIMER_STEP_MS`     : 10000 ms (maks. `MAX_TIMER_MS = 99000 ms`)
+
+Posisi Tali (`[-targetSteps .. +targetSteps]`, awal `0`, `-` = Kiri, `+` = Kanan):
+- Benar   : skor tim += 1, `correctCount += 1`, `delta = left ? -1 : +1`.
+- Salah   : `incorrectCount += 1`, tertarik 1 langkah ke lawan.
+- Timeout : `timeoutCount += 1`. `alternating`/`teacher_select` tertarik 1 ke
+            lawan; `buzz` tetap netral (`0`).
+- Anti-tap: `submitTugAnswer` mengunci seketika (`questionLocked = true`) saat
+            `playing` & timer valid; klik pertama `buzz` langsung mengunci soal.
+- Habis   : `pack_exhausted` tanpa auto-repeat (3 opsi guru: Akhiri, Ulangi
+            Urutan Sama, Acak Ulang Fisher-Yates).
+
+6. RESPONSIVITAS, ANIMASI & KONTROL
+--------------------------------------------------------------------------------
+- IFP / Laptop / Portrait (`alternating` & `teacher_select`): HUD -> Arena ->
+  Soal + opsi 2x2 -> Kontrol guru kanan bawah.
+- HP Landscape (`max-height: 540px`): Grid 12 kol (Arena kiri 6, Soal kanan 6).
+- Mode `buzz`: 3 kolom (Merah kiri, Arena `compactOverlay=true` tengah, Biru
+  kanan). Portrait: Arena `order-1`. Landscape: paksa 3 kolom horizontal.
+- 5 state arena -> 7 pose:
+  * `paused`  -> kedua tim `paused`
+  * `pulling` : penjawab `pull_strong`, lawan `pulled_forward`
+  * `stumble` : penjawab `stumble_mild`, lawan `idle_tense`
+  * `victory` : pemenang `victory_cheer`, lawan `victory_clap` (seri: keduanya)
+  * `idle`    : kedua tim `idle_tense`
+- Audio: `hybridAudioPlayer` berhenti saat jawab/timeout/jeda/skip/akhiri/unmount.
+- Shortcut: `Enter` (Mulai/Lanjut), `1–4`/`A–D` (non-buzz), `P`/`Spasi` (Jeda),
+  `Esc` (tutup modal/popover).
+
+7. PERSISTENSI, GATING & TEST HOOKS
+--------------------------------------------------------------------------------
+- IndexedDB `saveSessionScore` sekali saat `phase === 'finished'`
+  (`game_id: 'tug_of_war_premium'`, `synced: false`, durasi aktif >= 1 dtk),
+  lalu panggil `onDataMutated()`.
+- `localStorage`: `sapadidik_tug_premium_atmosphere_v1`.
+- Gating lisensi: Dicek di level katalog & lobi sebelum `tug-start-game-btn`
+  (mengikuti kontrak entitlement SapaDidik Play; tidak memblokir preview lobi).
+- `data-testid`: Pertahankan seluruh hook inti `tug-*`, `lobby-*`, `spotlight-*`,
+  `exhausted-*` dengan root `data-game-id="tug_of_war_premium"`.
+================================================================================

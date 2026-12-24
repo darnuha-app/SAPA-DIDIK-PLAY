@@ -299,9 +299,29 @@ export interface StageCameraTarget {
 }
 
 /**
+ * Pure helper computing vertical world frustum bounds (`topY`, `bottomY`) along the camera centerline
+ * at a given `worldZ` plane (e.g. `worldZ = -6.0` for the LED backdrop wall or `0.5` for front podiums).
+ */
+export function computeCameraFrustumYBoundsAtZ(
+  cam: StageCameraTarget,
+  worldZ: number,
+): {topY: number; bottomY: number} {
+  const dzCamLook = Math.max(0.1, cam.posZ - cam.lookZ);
+  const pitchDownRad = Math.atan2(cam.posY - cam.lookY, dzCamLook);
+  const halfFovRad = ((cam.fov * 0.5) * Math.PI) / 180;
+  const distToPlane = Math.max(0.5, cam.posZ - worldZ);
+  const topRayAngle = halfFovRad - pitchDownRad;
+  const bottomRayAngle = -halfFovRad - pitchDownRad;
+  return {
+    topY: cam.posY + Math.tan(topRayAngle) * distToPlane,
+    bottomY: cam.posY + Math.tan(bottomRayAngle) * distToPlane,
+  };
+}
+
+/**
  * Computes broadcast TV camera framing across all viewport ratios & game phases.
- * Guarantees all 1..7 podiums remain cleanly framed on Desktop/IFP (`16:9`),
- * HP Landscape strip (`844x390` top 40%), and HP Portrait (`390x844`).
+ * Guarantees all 1..7 podiums and the entire giant LED header (`y <= 4.70` at `z = -6.0`)
+ * remain cleanly framed on Desktop/IFP (`16:9` / ultra-wide strip), HP Landscape (`844x390`), and HP Portrait (`390x844`).
  */
 export function computeStageCameraRig(params: {
   teamCount: number;
@@ -329,24 +349,32 @@ export function computeStageCameraRig(params: {
     maxAbsX = Math.max(maxAbsX, Math.abs(slot.x) + 1.15 * slot.scale);
   }
 
-  // Base FOV & vertical framing calibrated to the aspect ratio
+  // Base FOV & vertical framing calibrated to preserve full LED wall headroom
   const isUltraWideStrip = aspect > 2.4;
   const isPortraitLike = aspect < 1.35;
-  const baseFov = isUltraWideStrip ? 34 : isPortraitLike ? 46 : 40;
+  const baseFov = isUltraWideStrip ? 39 : isPortraitLike ? 46 : 42;
   const vFovRad = (baseFov * Math.PI) / 180;
   const hFovRad = 2 * Math.atan(Math.tan(vFovRad / 2) * aspect);
 
   // Required distance to fit full podium width with comfortable broadcast margin
   const requiredDistForWidth =
     (maxAbsX * 1.14) / Math.max(0.28, Math.tan(hFovRad / 2));
-  const minDist = layout.isTwoRowNarrow ? 7.8 : params.teamCount <= 2 ? 6.8 : 7.5;
+  const minDist = layout.isTwoRowNarrow
+    ? 8.2
+    : params.teamCount <= 2
+      ? 7.2
+      : 7.9;
   const baseZ = Math.max(minDist, Math.min(16.5, requiredDistForWidth));
   const baseY = layout.isTwoRowNarrow
-    ? 3.35
+    ? 3.25
     : isUltraWideStrip
-      ? 2.25
-      : 2.75;
-  const baseLookY = layout.isTwoRowNarrow ? 1.25 : 1.18;
+      ? 2.1
+      : 2.55;
+  const baseLookY = layout.isTwoRowNarrow
+    ? 1.55
+    : isUltraWideStrip
+      ? 1.52
+      : 1.48;
 
   const motionFactor = params.reducedMotion ? 0 : 1;
   const gentleDriftX = Math.sin(params.elapsedSeconds * 0.28) * 0.35 * motionFactor;
@@ -361,12 +389,12 @@ export function computeStageCameraRig(params: {
     const sweepX = Math.sin(params.elapsedSeconds * 0.55) * 1.6 * motionFactor;
     return {
       posX: winSlot.x * 0.65 + sweepX,
-      posY: baseY * 0.92 + 0.15,
-      posZ: Math.max(5.6, baseZ * 0.72),
+      posY: baseY * 0.94 + 0.1,
+      posZ: Math.max(6.4, baseZ * 0.78),
       lookX: winSlot.x * 0.85,
-      lookY: winSlot.y + 1.25,
+      lookY: winSlot.y + 1.52,
       lookZ: winSlot.z - 0.2,
-      fov: baseFov - 2,
+      fov: baseFov - 1.5,
     };
   }
 
@@ -375,12 +403,12 @@ export function computeStageCameraRig(params: {
     const craneX = Math.sin(params.elapsedSeconds * 0.85) * 1.9 * motionFactor;
     return {
       posX: craneX,
-      posY: baseY + 0.65,
+      posY: baseY + 0.45,
       posZ: baseZ + 0.9,
       lookX: 0,
-      lookY: baseLookY + 0.35,
+      lookY: baseLookY + 0.28,
       lookZ: -1.4,
-      fov: baseFov + 2,
+      fov: baseFov + 1.5,
     };
   }
 
@@ -388,16 +416,16 @@ export function computeStageCameraRig(params: {
   if (params.phase === 'envelope_select') {
     return {
       posX: gentleDriftX * 0.6,
-      posY: 2.65 + gentleDriftY,
-      posZ: Math.max(6.8, baseZ * 0.88),
+      posY: 2.5 + gentleDriftY,
+      posZ: Math.max(7.2, baseZ * 0.92),
       lookX: 0,
-      lookY: 1.55,
+      lookY: 1.68,
       lookZ: -0.6,
       fov: baseFov,
     };
   }
 
-  // Active / Buzzed team focus (subtle broadcast push-in while preserving context)
+  // Active / Buzzed team focus (subtle broadcast push-in while keeping LED headline unclipped)
   if (
     params.activeTeamIndex !== null &&
     params.activeTeamIndex >= 0 &&
@@ -407,15 +435,15 @@ export function computeStageCameraRig(params: {
       params.phase === 'fast_bot_wajib')
   ) {
     const focusSlot = layout.slots[params.activeTeamIndex];
-    const zoomRatio = params.teamCount <= 2 ? 0.92 : 0.84;
+    const zoomRatio = params.teamCount <= 2 ? 0.93 : 0.88;
     return {
       posX: focusSlot.x * 0.52 + gentleDriftX * 0.35,
-      posY: baseY * 0.94 + focusSlot.y * 0.35 + gentleDriftY * 0.5,
-      posZ: Math.max(5.8, baseZ * zoomRatio),
+      posY: baseY * 0.95 + focusSlot.y * 0.35 + gentleDriftY * 0.5,
+      posZ: Math.max(6.8, baseZ * zoomRatio),
       lookX: focusSlot.x * 0.65,
-      lookY: focusSlot.y + 1.12,
+      lookY: focusSlot.y + (isUltraWideStrip ? 1.5 : 1.44),
       lookZ: focusSlot.z - 0.2,
-      fov: baseFov - 1.5,
+      fov: baseFov - 1.0,
     };
   }
 

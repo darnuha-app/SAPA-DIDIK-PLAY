@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="384" viewBox="0 0 256 384">
+  <defs>
+    <linearGradient id="metal" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#451A03"/>
+      <stop offset="35%" stop-color="#B45309"/>
+      <stop offset="65%" stop-color="#D97706"/>
+      <stop offset="100%" stop-color="#451A03"/>
+    </linearGradient>
+    <radialGradient id="flameGlass" cx="50%" cy="54%" r="52%">
+      <stop offset="0%" stop-color="#FFFBEB"/>
+      <stop offset="40%" stop-color="#FDE047"/>
+      <stop offset="78%" stop-color="#F59E0B"/>
+      <stop offset="100%" stop-color="#B45309"/>
+    </radialGradient>
+  </defs>
+  <circle cx="128" cy="46" r="22" fill="none" stroke="#92400E" stroke-width="10"/>
+  <circle cx="128" cy="46" r="22" fill="none" stroke="#F59E0B" stroke-width="3"/>
+  <rect x="116" y="66" width="24" height="20" rx="6" fill="url(#metal)" stroke="#1C1917" stroke-width="5"/>
+  <path d="M52,138 Q128,72 204,138 Z" fill="url(#metal)" stroke="#1C1917" stroke-width="6" stroke-linejoin="round"/>
+  <rect x="44" y="134" width="168" height="18" rx="7" fill="url(#metal)" stroke="#1C1917" stroke-width="5"/>
+  <path d="M68,152 L188,152 L176,296 L80,296 Z" fill="url(#flameGlass)" stroke="#1C1917" stroke-width="6"/>
+  <path d="M128,184 Q152,226 144,254 Q128,274 112,254 Q104,226 128,184 Z" fill="#FFFFFF" opacity="0.88"/>
+  <line x1="94" y1="152" x2="98" y2="296" stroke="#292524" stroke-width="6"/>
+  <line x1="162" y1="152" x2="158" y2="296" stroke="#292524" stroke-width="6"/>
+  <line x1="73" y1="224" x2="183" y2="224" stroke="#292524" stroke-width="5"/>
+  <rect x="64" y="294" width="128" height="22" rx="8" fill="url(#metal)" stroke="#1C1917" stroke-width="6"/>
+  <path d="M84,316 L172,316 L154,344 L102,344 Z" fill="url(#metal)" stroke="#1C1917" stroke-width="6" stroke-linejoin="round"/>
+  <circle cx="128" cy="354" r="10" fill="#B45309" stroke="#1C1917" stroke-width="4"/>
+</svg>

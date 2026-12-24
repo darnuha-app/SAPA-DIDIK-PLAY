@@ -15,9 +15,11 @@ import {
 import {
   buildAutoSplitDecks,
   buildOfficialEnvelopeDecks,
+  buildSmartMultiPackAssignment,
+  isPackCompatibleWithLcc,
   isValidLccQuestionItem,
   loadEnvelopePackSourcesFromDb,
-  shuffleEnvelopes,
+  loadLccPackValidCountMap,
   type BuiltLccMatchDecks,
   type EnvelopePackSource,
 } from './multiPackLoader';
@@ -79,6 +81,12 @@ export const LccChampionStageGame: React.FC<GameStagePluginProps> = ({
   const [lemparanPackIds, setLemparanPackIds] = useState<string[]>([]);
   const [rebutanPackId, setRebutanPackId] = useState<string | null>(null);
   const [shuffleNonce, setShuffleNonce] = useState<number>(0);
+  const [packValidCounts, setPackValidCounts] = useState<Record<string, number>>(
+    {},
+  );
+  const [packValidCountsReady, setPackValidCountsReady] =
+    useState<boolean>(false);
+  const hasAutoSelectedSourceModeRef = useRef<boolean>(false);
 
   // Loaded pack items
   const [activePackItems, setActivePackItems] = useState<
@@ -160,26 +168,84 @@ export const LccChampionStageGame: React.FC<GameStagePluginProps> = ({
     }
   }, [config.playMode]);
 
-  // Ensure multi-envelope pack defaults stay filled cleanly from `availablePacks`
+  // Load exact LCC-valid item counts for every pack in Bank Soal
   useEffect(() => {
+    if (availablePacks.length === 0) {
+      setPackValidCounts({});
+      setPackValidCountsReady(true);
+      return;
+    }
+    let active = true;
+    setPackValidCountsReady(false);
+    void loadLccPackValidCountMap(availablePacks).then((counts) => {
+      if (!active) return;
+      setPackValidCounts(counts);
+      setPackValidCountsReady(true);
+    });
+    return () => {
+      active = false;
+    };
+  }, [availablePacks]);
+
+  // Auto-enable Official Multi-Envelope mode once when >= 2 compatible packs exist in Lomba Panggung
+  useEffect(() => {
+    if (
+      hasAutoSelectedSourceModeRef.current ||
+      !packValidCountsReady ||
+      availablePacks.length === 0
+    ) {
+      return;
+    }
+    hasAutoSelectedSourceModeRef.current = true;
+    const compatibleCount = availablePacks.filter((p) =>
+      isPackCompatibleWithLcc(p, packValidCounts[p.id]),
+    ).length;
+    if (config.playMode === 'local_teams' && compatibleCount >= 2) {
+      setSourceMode('official_envelopes');
+    }
+  }, [availablePacks, config.playMode, packValidCounts, packValidCountsReady]);
+
+  // Ensure multi-envelope pack defaults stay filled cleanly with distinct LCC-compatible packs
+  useEffect(() => {
+    if (!packValidCountsReady) return;
     const fallbackId = activePack?.id ?? availablePacks[0]?.id ?? '';
     if (!fallbackId) return;
+    const existingPackIds = new Set(availablePacks.map((p) => p.id));
+    const smart = buildSmartMultiPackAssignment({
+      availablePacks,
+      teamCount: config.teamCount,
+      strategy: 'distinct_auto',
+      activePackId: activePack?.id,
+      packValidCounts,
+      maxSlots: 7,
+    });
+    const isUsableExisting = (id: string | null | undefined): id is string =>
+      Boolean(id && existingPackIds.has(id) && (packValidCounts[id] ?? 1) > 0);
+
     setWajibPackIds((prev) =>
-      Array.from({length: 7}).map(
-        (_, i) =>
-          prev[i] || availablePacks[i % availablePacks.length]?.id || fallbackId,
+      Array.from({length: 7}).map((_, i) =>
+        isUsableExisting(prev[i])
+          ? prev[i]
+          : (smart.wajibPackIds[i] || fallbackId),
       ),
     );
     setLemparanPackIds((prev) =>
-      Array.from({length: 7}).map(
-        (_, i) =>
-          prev[i] ||
-          availablePacks[(i + 1) % availablePacks.length]?.id ||
-          fallbackId,
+      Array.from({length: 7}).map((_, i) =>
+        isUsableExisting(prev[i])
+          ? prev[i]
+          : (smart.lemparanPackIds[i] || fallbackId),
       ),
     );
-    setRebutanPackId((prev) => prev || fallbackId);
-  }, [activePack?.id, availablePacks]);
+    setRebutanPackId((prev) =>
+      isUsableExisting(prev) ? prev : (smart.rebutanPackId || fallbackId),
+    );
+  }, [
+    activePack?.id,
+    availablePacks,
+    config.teamCount,
+    packValidCounts,
+    packValidCountsReady,
+  ]);
 
   // Load active pack items for Auto-Split mode
   useEffect(() => {
@@ -252,31 +318,21 @@ export const LccChampionStageGame: React.FC<GameStagePluginProps> = ({
   ]);
 
   // Build preview decks deterministically for Lobby warnings & launch
+  const supportsOfficialEnvelopes =
+    config.playMode === 'local_teams' || config.playMode === 'vs_bot';
+
   const previewDecks: BuiltLccMatchDecks | null = useMemo(() => {
-    if (sourceMode === 'official_envelopes' && config.playMode === 'local_teams') {
-      const built = buildOfficialEnvelopeDecks({
+    if (sourceMode === 'official_envelopes' && supportsOfficialEnvelopes) {
+      return buildOfficialEnvelopeDecks({
         wajibSources: envelopeSources.wajib,
         lemparanSources: envelopeSources.lemparan,
         rebutanSource: envelopeSources.rebutan,
         teamCount: config.teamCount,
         scaleId: config.scaleId,
         answerMethod: config.answerMethod,
+        shuffleOrder: shuffleNonce > 0,
         seed: `lcc-official-${shuffleNonce}`,
       });
-      if (shuffleNonce > 0) {
-        return {
-          ...built,
-          wajibEnvelopes: shuffleEnvelopes(
-            built.wajibEnvelopes,
-            `shuffle-w-${shuffleNonce}`,
-          ),
-          lemparanEnvelopes: shuffleEnvelopes(
-            built.lemparanEnvelopes,
-            `shuffle-l-${shuffleNonce}`,
-          ),
-        };
-      }
-      return built;
     }
 
     if (!activePack) return null;
@@ -291,7 +347,7 @@ export const LccChampionStageGame: React.FC<GameStagePluginProps> = ({
     });
   }, [
     sourceMode,
-    config.playMode,
+    supportsOfficialEnvelopes,
     config.teamCount,
     config.scaleId,
     config.answerMethod,
@@ -677,6 +733,8 @@ export const LccChampionStageGame: React.FC<GameStagePluginProps> = ({
           wajibPackIds={wajibPackIds}
           lemparanPackIds={lemparanPackIds}
           rebutanPackId={rebutanPackId}
+          packValidCounts={packValidCounts}
+          envelopesShuffled={shuffleNonce > 0}
           activePack={activePack}
           availablePacks={availablePacks}
           previewDecks={previewDecks}
@@ -685,12 +743,45 @@ export const LccChampionStageGame: React.FC<GameStagePluginProps> = ({
           sfxMuted={sfxMuted}
           reducedMotion={reducedMotion}
           onConfigChange={setConfig}
-          onSourceModeChange={setSourceMode}
+          onSourceModeChange={(nextMode) => {
+            hasAutoSelectedSourceModeRef.current = true;
+            setSourceMode(nextMode);
+          }}
           onEnvelopePacksChange={(next) => {
             if (next.wajibPackIds) setWajibPackIds(next.wajibPackIds);
             if (next.lemparanPackIds) setLemparanPackIds(next.lemparanPackIds);
             if (next.rebutanPackId !== undefined)
               setRebutanPackId(next.rebutanPackId);
+          }}
+          onAutoFillDistinctPacks={() => {
+            const smart = buildSmartMultiPackAssignment({
+              availablePacks,
+              teamCount: config.teamCount,
+              strategy: 'distinct_auto',
+              activePackId: activePack?.id,
+              packValidCounts,
+              maxSlots: 7,
+            });
+            setWajibPackIds(smart.wajibPackIds);
+            setLemparanPackIds(smart.lemparanPackIds);
+            setRebutanPackId(smart.rebutanPackId);
+            setShuffleNonce(0);
+            gameSfx.playClick();
+          }}
+          onUniformActivePack={() => {
+            const smart = buildSmartMultiPackAssignment({
+              availablePacks,
+              teamCount: config.teamCount,
+              strategy: 'uniform_active',
+              activePackId: activePack?.id,
+              packValidCounts,
+              maxSlots: 7,
+            });
+            setWajibPackIds(smart.wajibPackIds);
+            setLemparanPackIds(smart.lemparanPackIds);
+            setRebutanPackId(smart.rebutanPackId);
+            setShuffleNonce(0);
+            gameSfx.playClick();
           }}
           onShuffleEnvelopes={() => {
             setShuffleNonce((n) => n + 1);

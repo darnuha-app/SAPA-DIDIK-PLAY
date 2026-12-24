@@ -5,6 +5,7 @@ import {
   Eye,
   EyeOff,
   RotateCcw,
+  X,
   XCircle,
 } from 'lucide-react';
 import {
@@ -62,8 +63,10 @@ export const LccQuestionInteractiveDeck: React.FC<
   const [activeLeftPair, setActiveLeftPair] = useState<string | null>(null);
   const [pairedMap, setPairedMap] = useState<Record<string, string>>({});
 
-  // Sequence ordering state
-  const [orderedSequence, setOrderedSequence] = useState<string[]>([]);
+  // Sequence ordering state (index-based into shuffledSequencePool so duplicate texts never collide)
+  const [orderedSequenceIndices, setOrderedSequenceIndices] = useState<
+    number[]
+  >([]);
 
   // Group classification state
   const [selectedGroupItem, setSelectedGroupItem] = useState<string | null>(
@@ -78,7 +81,7 @@ export const LccQuestionInteractiveDeck: React.FC<
     setSelectedMcqMulti([]);
     setActiveLeftPair(null);
     setPairedMap({});
-    setOrderedSequence([]);
+    setOrderedSequenceIndices([]);
     setSelectedGroupItem(null);
     setGroupAssignments({});
   }, [questionInstanceKey]);
@@ -341,6 +344,7 @@ export const LccQuestionInteractiveDeck: React.FC<
     const leftItems = question.pasangan.map((p) => p.kiri);
     const matchedCount = Object.keys(pairedMap).length;
     const allMatched = matchedCount === leftItems.length;
+    const compactPairRow = leftItems.length > 4;
 
     return (
       <div className="flex flex-col gap-2">
@@ -373,7 +377,9 @@ export const LccQuestionInteractiveDeck: React.FC<
                   key={`left-${idx}`}
                   type="button"
                   onClick={() => setActiveLeftPair(leftText)}
-                  className={`flex min-h-[42px] items-center gap-2 rounded-xl border px-2.5 py-1.5 text-left text-xs font-bold ${
+                  className={`flex items-center gap-2 rounded-xl border px-2.5 py-1 text-left text-xs font-bold ${
+                    compactPairRow ? 'min-h-[34px]' : 'min-h-[40px]'
+                  } ${
                     isPicked
                       ? 'border-[#F59E0B] bg-[#F59E0B]/20 text-white'
                       : isMatched
@@ -417,7 +423,9 @@ export const LccQuestionInteractiveDeck: React.FC<
                       setActiveLeftPair(null);
                     }
                   }}
-                  className={`flex min-h-[42px] items-center justify-between gap-2 rounded-xl border px-2.5 py-1.5 text-left text-xs font-bold ${
+                  className={`flex items-center justify-between gap-2 rounded-xl border px-2.5 py-1 text-left text-xs font-bold ${
+                    compactPairRow ? 'min-h-[34px]' : 'min-h-[40px]'
+                  } ${
                     isTaken
                       ? 'border-emerald-400/60 bg-emerald-500/20 text-emerald-100'
                       : activeLeftPair
@@ -473,21 +481,25 @@ export const LccQuestionInteractiveDeck: React.FC<
 
   // 2D. SEQUENCE (Urutan Langkah)
   if (question.tipe === 'sequence') {
-    const remaining = shuffledSequencePool.filter(
-      (item) => !orderedSequence.includes(item),
+    const pickedIndexSet = new Set(orderedSequenceIndices);
+    const remainingEntries = shuffledSequencePool
+      .map((step, poolIdx) => ({step, poolIdx}))
+      .filter((entry) => !pickedIndexSet.has(entry.poolIdx));
+    const orderedSteps = orderedSequenceIndices.map(
+      (poolIdx) => shuffledSequencePool[poolIdx] ?? '',
     );
-    const isComplete = orderedSequence.length === question.urutan.length;
+    const isComplete = orderedSteps.length === question.urutan.length;
     return (
       <div className="flex flex-col gap-2">
         <div className="flex items-center justify-between text-xs font-semibold text-slate-300">
           <span>
-            Ketuk langkah secara berurutan ({orderedSequence.length}/
+            Ketuk langkah secara berurutan ({orderedSteps.length}/
             {question.urutan.length})
           </span>
-          {orderedSequence.length > 0 && (
+          {orderedSteps.length > 0 && (
             <button
               type="button"
-              onClick={() => setOrderedSequence([])}
+              onClick={() => setOrderedSequenceIndices([])}
               className="text-xs font-bold text-sky-300 hover:underline"
             >
               Reset Urutan
@@ -495,14 +507,16 @@ export const LccQuestionInteractiveDeck: React.FC<
           )}
         </div>
 
-        {orderedSequence.length > 0 && (
+        {orderedSteps.length > 0 && (
           <div className="flex flex-wrap gap-1.5 rounded-xl border border-emerald-400/30 bg-emerald-950/40 p-2">
-            {orderedSequence.map((step, idx) => (
+            {orderedSteps.map((step, idx) => (
               <button
-                key={`seq-picked-${idx}`}
+                key={`seq-picked-${orderedSequenceIndices[idx]}`}
                 type="button"
                 onClick={() =>
-                  setOrderedSequence((prev) => prev.filter((_, i) => i !== idx))
+                  setOrderedSequenceIndices((prev) =>
+                    prev.filter((_, i) => i !== idx),
+                  )
                 }
                 className="flex items-center gap-1.5 rounded-lg bg-emerald-500/25 px-2.5 py-1 text-xs font-bold text-emerald-100 hover:bg-emerald-500/40"
               >
@@ -510,18 +524,21 @@ export const LccQuestionInteractiveDeck: React.FC<
                   {idx + 1}.
                 </span>
                 <MathTextRenderer text={step} />
+                <X className="h-3 w-3 text-emerald-200/80" />
               </button>
             ))}
           </div>
         )}
 
         <div className="flex flex-wrap gap-1.5">
-          {remaining.map((step, idx) => (
+          {remainingEntries.map(({step, poolIdx}) => (
             <button
-              key={`seq-rem-${idx}`}
+              key={`seq-rem-${poolIdx}`}
               type="button"
-              onClick={() => setOrderedSequence((prev) => [...prev, step])}
-              className="min-h-[40px] rounded-xl border border-white/15 bg-[#0D1C38] px-3 py-1.5 text-xs font-bold text-white hover:border-[#22D3EE]"
+              onClick={() =>
+                setOrderedSequenceIndices((prev) => [...prev, poolIdx])
+              }
+              className="min-h-[38px] rounded-xl border border-white/15 bg-[#0D1C38] px-3 py-1.5 text-xs font-bold text-white hover:border-[#22D3EE]"
             >
               <MathTextRenderer text={step} />
             </button>
@@ -535,12 +552,12 @@ export const LccQuestionInteractiveDeck: React.FC<
             onClick={() =>
               onSubmitScreenAnswer({
                 tipe: 'sequence',
-                orderedItems: orderedSequence,
+                orderedItems: orderedSteps,
               })
             }
             className="min-h-[44px] flex-1 rounded-xl bg-[#22D3EE] px-4 text-xs font-black text-[#051020] disabled:opacity-40"
           >
-            Kirim Urutan ({orderedSequence.length}/{question.urutan.length})
+            Kirim Urutan ({orderedSteps.length}/{question.urutan.length})
           </button>
           {canTechnicalReset && (
             <button
@@ -563,13 +580,13 @@ export const LccQuestionInteractiveDeck: React.FC<
     const totalCount = shuffledGroupItems.length;
     const allAssigned = assignedCount === totalCount;
     const unassigned = shuffledGroupItems.filter((it) => !groupAssignments[it]);
+    const isDenseGroup = totalCount > 8;
 
     return (
       <div className="flex flex-col gap-2">
         <div className="flex items-center justify-between text-xs font-semibold text-slate-300">
           <span>
-            Pilih item lalu ketuk kotak kategori tujuan ({assignedCount}/
-            {totalCount})
+            Pilih item lalu ketuk kotak kategori ({assignedCount}/{totalCount})
           </span>
           {assignedCount > 0 && (
             <button
@@ -580,7 +597,7 @@ export const LccQuestionInteractiveDeck: React.FC<
               }}
               className="text-xs font-bold text-sky-300 hover:underline"
             >
-              Ulangi
+              Ulangi Semua
             </button>
           )}
         </div>
@@ -593,8 +610,16 @@ export const LccQuestionInteractiveDeck: React.FC<
                 <button
                   key={`grp-item-${idx}`}
                   type="button"
-                  onClick={() => setSelectedGroupItem(itemText)}
-                  className={`min-h-[38px] rounded-xl border px-3 py-1 text-xs font-bold ${
+                  onClick={() =>
+                    setSelectedGroupItem((prev) =>
+                      prev === itemText ? null : itemText,
+                    )
+                  }
+                  className={`rounded-xl border font-bold transition-colors ${
+                    isDenseGroup
+                      ? 'min-h-[32px] px-2.5 py-1 text-xs'
+                      : 'min-h-[38px] px-3 py-1 text-xs'
+                  } ${
                     active
                       ? 'border-[#F59E0B] bg-[#F59E0B]/25 text-white'
                       : 'border-white/15 bg-[#0D1C38] text-slate-100 hover:border-white/35'
@@ -612,40 +637,71 @@ export const LccQuestionInteractiveDeck: React.FC<
             const members = shuffledGroupItems.filter(
               (it) => groupAssignments[it] === cat,
             );
+            const canPlaceIntoCat = Boolean(
+              selectedGroupItem ?? unassigned[0],
+            );
             return (
-              <button
+              <div
                 key={cat}
-                type="button"
-                onClick={() => {
-                  const targetItem = selectedGroupItem ?? unassigned[0] ?? null;
-                  if (!targetItem) return;
-                  setGroupAssignments((prev) => ({...prev, [targetItem]: cat}));
-                  setSelectedGroupItem(null);
-                }}
-                className={`flex min-h-[58px] flex-col items-start rounded-xl border p-2 text-left transition-colors ${
+                className={`flex flex-col rounded-xl border p-2 text-left transition-colors ${
+                  isDenseGroup ? 'min-h-[54px]' : 'min-h-[60px]'
+                } ${
                   selectedGroupItem
-                    ? 'border-[#22D3EE] bg-[#102647] hover:bg-[#173663]'
-                    : 'border-white/15 bg-white/5 hover:border-white/30'
+                    ? 'border-[#22D3EE] bg-[#102647]'
+                    : 'border-white/15 bg-white/5'
                 }`}
               >
-                <span className="text-[11px] font-extrabold tracking-wide text-[#FDE68A] uppercase">
-                  {cat}
-                </span>
+                <button
+                  type="button"
+                  disabled={!canPlaceIntoCat}
+                  onClick={() => {
+                    const targetItem =
+                      selectedGroupItem ?? unassigned[0] ?? null;
+                    if (!targetItem) return;
+                    setGroupAssignments((prev) => ({
+                      ...prev,
+                      [targetItem]: cat,
+                    }));
+                    setSelectedGroupItem(null);
+                  }}
+                  className="flex w-full items-center justify-between gap-1 text-left disabled:cursor-default"
+                >
+                  <span className="text-[11px] font-extrabold tracking-wide text-[#FDE68A] uppercase">
+                    {cat}
+                  </span>
+                  {canPlaceIntoCat && (
+                    <span className="text-[10px] font-bold text-[#67E8F9]">
+                      {selectedGroupItem ? '+ Taruh di sini' : '+ Taruh'}
+                    </span>
+                  )}
+                </button>
+
                 <div className="mt-1 flex flex-wrap gap-1 text-[11px] text-slate-200">
                   {members.length === 0 ? (
-                    <span className="text-slate-400">Ketuk untuk taruh</span>
+                    <span className="text-slate-400">Ketuk judul kategori untuk taruh</span>
                   ) : (
                     members.map((m) => (
-                      <span
+                      <button
                         key={m}
-                        className="rounded bg-white/15 px-1.5 py-0.5 font-semibold text-white"
+                        type="button"
+                        aria-label={`Keluarkan ${m} dari ${cat}`}
+                        title="Ketuk untuk melepas item ini"
+                        onClick={() => {
+                          setGroupAssignments((prev) => {
+                            const next = {...prev};
+                            delete next[m];
+                            return next;
+                          });
+                        }}
+                        className="flex items-center gap-1 rounded bg-white/15 px-1.5 py-0.5 font-semibold text-white hover:bg-rose-500/35"
                       >
-                        {m}
-                      </span>
+                        <MathTextRenderer text={m} />
+                        <X className="h-3 w-3 shrink-0 text-slate-300" />
+                      </button>
                     ))
                   )}
                 </div>
-              </button>
+              </div>
             );
           })}
         </div>

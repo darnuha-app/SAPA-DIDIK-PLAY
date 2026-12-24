@@ -715,11 +715,11 @@ export function createLccStage3DController(
     map: mainLedWall.texture,
     side: THREE.FrontSide,
   });
-  // Curved inward arc facing +Z viewer
+  // Curved inward arc facing +Z viewer (spans y = 0.80 .. 4.70 for full header headroom)
   const ledWallGeo = new THREE.CylinderGeometry(
     11.2,
     11.2,
-    4.6,
+    3.9,
     48,
     1,
     true,
@@ -729,7 +729,7 @@ export function createLccStage3DController(
   // Invert UVs/normals so inner concave wall faces the camera cleanly
   ledWallGeo.scale(-1, 1, 1);
   const ledWallMesh = new THREE.Mesh(ledWallGeo, ledWallMat);
-  ledWallMesh.position.set(0, 3.05, 5.2);
+  ledWallMesh.position.set(0, 2.75, 5.2);
   scene.add(ledWallMesh);
 
   // Architectural Flank Pillars & Studio Lighting Ribs (6 composite brushed metal columns)

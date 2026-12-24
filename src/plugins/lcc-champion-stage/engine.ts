@@ -53,6 +53,7 @@ export type RebutanPenalty = 0 | -50 | -100;
 export type LemparanPoints = 100 | 75 | 50;
 export type BuzzerOpenMode = 'auto_500ms' | 'mc_manual';
 export type MembersPerTeam = 1 | 2 | 3;
+export type LccTimerMode = 'adaptive' | 'custom' | 'unlimited';
 
 export type LccRoundId = 'wajib' | 'lemparan' | 'rebutan' | 'tiebreaker';
 
@@ -200,8 +201,9 @@ export interface LccMatchConfig {
   lemparanPoints: LemparanPoints;
   rebutanPenalty: RebutanPenalty;
   allowNegativeScore: boolean;
-  rebutanTimerSeconds: 8 | 12;
-  wajibTimerSeconds: 20 | 30;
+  timerMode?: LccTimerMode;
+  rebutanTimerSeconds: number;
+  wajibTimerSeconds: number;
   studioTheme: StudioThemeId;
   /** True when Online Quick Match transparently pairs the player with a Bot AI opponent */
   onlineOpponentIsBot?: boolean;
@@ -337,6 +339,7 @@ export function createDefaultLccConfig(
     lemparanPoints: 75,
     rebutanPenalty: isLocal ? -50 : -50,
     allowNegativeScore: false,
+    timerMode: 'adaptive',
     rebutanTimerSeconds: 12,
     wajibTimerSeconds: 20,
     studioTheme: 'cyber_cyan_gold',
@@ -463,29 +466,70 @@ export function formatLccCorrectAnswerSummary(
   }
 }
 
+export function clampLccTimerSeconds(
+  rawSeconds: number,
+  fallbackSeconds: number,
+): number {
+  const safe = Number.isFinite(rawSeconds) ? rawSeconds : fallbackSeconds;
+  return Math.max(5, Math.min(300, Math.round(safe)));
+}
+
+function getComplexQuestionItemCount(question: UniversalQuestionItem): number {
+  switch (question.tipe) {
+    case 'group':
+      return question.item_kategori.length;
+    case 'pair':
+      return question.pasangan.length;
+    case 'sequence':
+      return question.urutan.length;
+    case 'pilihan_ganda':
+      return question.opsi.length;
+    default:
+      return 1;
+  }
+}
+
 /**
  * Computes answer timer duration:
- * - Complex questions (`group`, `pair`, `sequence`, multi-select MCQ) in `screen_click` mode
- *   automatically receive `20s` even during Rebutan/Tiebreaker so players have fair tap time.
- * - Simple `pilihan_ganda`/`boolean` in Rebutan/Tiebreaker use fast `8s` or `12s`.
+ * - `'unlimited'`: returns `0` (santai tanpa batas waktu; panitia/peserta pegang kendali penuh).
+ * - `'custom'`: strictly uses the user's configured seconds (5–300s) for Wajib/Lemparan vs Rebutan/Tiebreaker.
+ * - `'adaptive'` (default): extends time cleanly for complex multi-item screen_click questions
+ *   (`>= 20s` for `<= 6` items, scaling up to `90s` for 16+ item classification boards).
  */
 export function resolveQuestionTimerSeconds(
   question: UniversalQuestionItem,
   round: LccRoundId,
   config: Pick<
     LccMatchConfig,
-    'answerMethod' | 'rebutanTimerSeconds' | 'wajibTimerSeconds'
+    'answerMethod' | 'rebutanTimerSeconds' | 'wajibTimerSeconds' | 'timerMode'
   >,
 ): number {
+  const mode: LccTimerMode = config.timerMode ?? 'adaptive';
+  if (mode === 'unlimited') {
+    return 0;
+  }
+
+  const wajibSec = clampLccTimerSeconds(config.wajibTimerSeconds, 20);
+  const rebutanSec = clampLccTimerSeconds(config.rebutanTimerSeconds, 12);
+
+  if (mode === 'custom') {
+    return round === 'rebutan' || round === 'tiebreaker' ? rebutanSec : wajibSec;
+  }
+
   if (config.answerMethod === 'screen_click' && isComplexLccQuestion(question)) {
+    const itemCount = getComplexQuestionItemCount(question);
+    const adaptiveComplexSec =
+      itemCount <= 6
+        ? 20
+        : Math.min(90, 20 + Math.ceil((itemCount - 6) * 2.5));
     return round === 'wajib' || round === 'lemparan'
-      ? Math.max(20, config.wajibTimerSeconds)
-      : 20;
+      ? Math.max(adaptiveComplexSec, wajibSec)
+      : adaptiveComplexSec;
   }
   if (round === 'rebutan' || round === 'tiebreaker') {
-    return config.rebutanTimerSeconds;
+    return rebutanSec;
   }
-  return config.wajibTimerSeconds;
+  return wajibSec;
 }
 
 function clampScore(nextScore: number, allowNegativeScore: boolean): number {

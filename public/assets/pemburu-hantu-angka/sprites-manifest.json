@@ -1,0 +1,139 @@
+{
+  "version": "2.0.0",
+  "moduleId": "number_ghost_hunter",
+  "basePath": "/assets/pemburu-hantu-angka",
+  "avatars": {
+    "reza": {
+      "src": "/assets/pemburu-hantu-angka/avatars/reza.png",
+      "width": 512,
+      "height": 512,
+      "pivotX": 0.5,
+      "pivotY": 0.94
+    },
+    "andi": {
+      "src": "/assets/pemburu-hantu-angka/avatars/andi.png",
+      "width": 512,
+      "height": 512,
+      "pivotX": 0.5,
+      "pivotY": 0.94
+    },
+    "bimo": {
+      "src": "/assets/pemburu-hantu-angka/avatars/bimo.png",
+      "width": 512,
+      "height": 512,
+      "pivotX": 0.5,
+      "pivotY": 0.94
+    },
+    "siti": {
+      "src": "/assets/pemburu-hantu-angka/avatars/siti.png",
+      "width": 512,
+      "height": 512,
+      "pivotX": 0.5,
+      "pivotY": 0.94
+    },
+    "nisa": {
+      "src": "/assets/pemburu-hantu-angka/avatars/nisa.png",
+      "width": 512,
+      "height": 512,
+      "pivotX": 0.5,
+      "pivotY": 0.94
+    },
+    "maya": {
+      "src": "/assets/pemburu-hantu-angka/avatars/maya.png",
+      "width": 512,
+      "height": 512,
+      "pivotX": 0.5,
+      "pivotY": 0.94
+    }
+  },
+  "ghosts": {
+    "pocong": {
+      "src": "/assets/pemburu-hantu-angka/ghosts/pocong.png",
+      "width": 512,
+      "height": 512,
+      "pivotX": 0.5,
+      "pivotY": 0.94
+    },
+    "kuntilanak": {
+      "src": "/assets/pemburu-hantu-angka/ghosts/kuntilanak.png",
+      "width": 512,
+      "height": 512,
+      "pivotX": 0.5,
+      "pivotY": 0.45
+    },
+    "genderuwo": {
+      "src": "/assets/pemburu-hantu-angka/ghosts/genderuwo.png",
+      "width": 640,
+      "height": 640,
+      "pivotX": 0.5,
+      "pivotY": 0.95
+    },
+    "tuyul": {
+      "src": "/assets/pemburu-hantu-angka/ghosts/tuyul.png",
+      "width": 512,
+      "height": 512,
+      "pivotX": 0.5,
+      "pivotY": 0.92
+    },
+    "sundel": {
+      "src": "/assets/pemburu-hantu-angka/ghosts/sundel.png",
+      "width": 512,
+      "height": 512,
+      "pivotX": 0.5,
+      "pivotY": 0.55
+    },
+    "wewe": {
+      "src": "/assets/pemburu-hantu-angka/ghosts/wewe.png",
+      "width": 640,
+      "height": 640,
+      "pivotX": 0.5,
+      "pivotY": 0.65
+    },
+    "jenglot": {
+      "src": "/assets/pemburu-hantu-angka/ghosts/jenglot.png",
+      "width": 512,
+      "height": 512,
+      "pivotX": 0.5,
+      "pivotY": 0.85
+    }
+  },
+  "props": {
+    "senter": {
+      "src": "/assets/pemburu-hantu-angka/props/senter.svg",
+      "width": 512,
+      "height": 256,
+      "pivotX": 0.15,
+      "pivotY": 0.5
+    },
+    "segel_cahaya": {
+      "src": "/assets/pemburu-hantu-angka/props/segel-cahaya.svg",
+      "width": 512,
+      "height": 512,
+      "pivotX": 0.5,
+      "pivotY": 0.5
+    },
+    "lentera": {
+      "src": "/assets/pemburu-hantu-angka/props/lentera.svg",
+      "width": 256,
+      "height": 384,
+      "pivotX": 0.5,
+      "pivotY": 0.12
+    }
+  },
+  "backdrops": {
+    "forest_corridor": {
+      "src": "/assets/pemburu-hantu-angka/props/forest-corridor-bg.jpg",
+      "width": 1376,
+      "height": 768,
+      "pivotX": 0.5,
+      "pivotY": 0.5
+    },
+    "forest_sky_canopy": {
+      "src": "/assets/pemburu-hantu-angka/props/forest-sky-canopy.jpg",
+      "width": 1376,
+      "height": 768,
+      "pivotX": 0.5,
+      "pivotY": 0.5
+    }
+  }
+}

@@ -1,0 +1,225 @@
+================================================================================
+AUDIT & SPESIFIKASI TEKNIS FINAL (SUPER LENGKAP)
+MODUL: PEMBURU HANTU ANGKA — SAPADIDIK PLAY
+VERSI: 2.0.0-FINAL-AUDIT
+TANGGAL AUDIT: 24 DESEMBER 2026
+STATUS: TERVERIFIKASI & SIAP PRODUKSI (OFFLINE-FIRST PWA)
+================================================================================
+
+--------------------------------------------------------------------------------
+BAGIAN A: HASIL AUDIT DARI SPESIFIKASI v1.0.0
+--------------------------------------------------------------------------------
+1. TEMUAN Kritis & Penyesuaian Desain:
+   [TEMUAN-01] Keselarasan Visual Karakter Pemain:
+   - Pada v1.0 belum ada daftar/slot avatar pemain yang sinkron dengan aset
+     ikon 2.5D Islami yang sudah dibuat (Reza, Andi, Bimo, Siti, Nisa, Maya).
+   - PERBAIKAN: Ditambahkan Bagian 4 (Roster Avatar Pemain 2.5D) lengkap dengan
+     ID karakter, warna pedestal, dan efek senter/lentera masing-masing.
+
+   [TEMUAN-02] Sinkronisasi Nama Hantu & Referensi Visual:
+   - Di v1.0 tertulis "Sundel / Penunggu Rumah" dan "Wewe Gombel", sementara
+     pada lembar referensi visual muncul variasi "Kuntilanak Putih" dan
+     "Nenek Mistik".
+   - PERBAIKAN: Standarisasi ID internal (`pocong`, `kuntilanak`, `genderuwo`,
+     `tuyul`, `sundel`, `wewe`, `jenglot`) dengan properti `displayLabel`
+     yang fleksibel agar mudah disesuaikan di UI tanpa merusak kode.
+
+   [TEMUAN-03] Risiko Konflik Input Layar Sentuh (1-4 Pemain):
+   - Pada v1.0 belum ditentukan mekanisme `PointerEvent` untuk multi-touch
+     serentak (4 siswa menekan layar pada milidetik yang sama).
+   - PERBAIKAN: Wajib menggunakan `pointerId` terisolasi per zona pemain
+     (multi-touch safe), bukan `click` atau `touchstart` tunggal.
+
+   [TEMUAN-04] Keamanan & Kenyamanan Siswa (Mode Ramah SD):
+   - Animasi getar, kedip lampu, dan suara kejut perlu aturan kuantitatif.
+   - PERBAIKAN: Mode Ramah SD kini mengunci batas kecepatan maksimal,
+     menonaktifkan strobo/flicker, memperpanjang `telegraphMs` +35%, dan
+     mengurangi durasi lockout salah jawab dari 1000 ms menjadi 600 ms.
+
+   [TEMUAN-05] Manajemen Memori & Aset PWA:
+   - Tanpa aturan *object pooling* dan *lazy preload*, 4 lorong + partikel
+     bisa mengalami *frame drop* di Chromebook/HP spesifikasi rendah.
+   - PERBAIKAN: Ditetapkan batas maksimum partikel (120 aktif), `dt` clamping
+     (<= 0.05 detik), dan struktur `sprites-manifest.json` tunggal.
+
+   [TEMUAN-06] Orisinalitas (Anti-Plagiarisme):
+   - Dipastikan 0% kemiripan visual/interaksi dengan gim referensi
+     (tidak ada mekanik "tembak hati", menggunakan mekanik sorot senter &
+     segel cahaya pada lorong 2.5D parallax).
+
+
+--------------------------------------------------------------------------------
+BAGIAN B: SPESIFIKASI TEKNIS & DESAIN FINAL v2.0.0
+--------------------------------------------------------------------------------
+
+1. RINGKASAN PRODUK
+--------------------------------------------------------------------------------
+- Nama Modul       : Pemburu Hantu Angka (Sub-judul: Pemburu Cahaya Nusantara)
+- Ekosistem        : Sapadidik Play (Offline-First PWA)
+- Genre            : Speed Math / Edukasi Berhitung Cepat Kompetitif & Kooperatif
+- Pemain           : 1–4 Pemain (Solo, Duet Split, Co-op 1 Pos, Versus 4 Lorong)
+- Sasaran Pengguna : Siswa SD, SMP, SMA (dengan preset kesulitan & Mode Ramah SD)
+- Metafora Utama   : Menyorotkan senter/lentera dan melepas Segel Cahaya untuk
+                     menjinakkan makhluk folklore mistis-komedi ramah anak.
+
+2. MODE PEMAIN & LAYOUT LAYAR SENTUH
+--------------------------------------------------------------------------------
+2.1 Mode Permainan
+- SOLO (1P)   : 1 lorong penuh, fokus akurasi, kecepatan, dan progres gelombang.
+- DUET (2P)   : Layar terbagi 2 zona vertikal (atas-bawah atau kiri-kanan).
+- COOP (3-4P) : Seluruh pemain menjaga 1 pos utama; jawaban benar bersama
+                mengisi energi Lampu Suar untuk mendorong gelombang hantu.
+- VERSUS (4P) : 4 lorong sejajar; tiap pemain punya senter, soal, & skor sendiri.
+                Jawaban benar mendorong hantu sendiri mundur & memberi efek
+                *micro-slow* (0.6 detik) pada hantu lawan.
+
+2.2 Aturan Multi-Touch (Anti-Bentrok)
+- Gunakan `onPointerDown` dengan pelacakan `pointerId` per zona pemain.
+- Debounce anti-spam: lockout 250 ms setelah input diterima pada pemain tsb.
+- Penalti salah jawab:
+  * Normal        : cooldown 1000 ms, reset streak, tampilkan kunci singkat.
+  * Mode Ramah SD : cooldown 600 ms, reset streak, tampilkan kunci singkat.
+
+3. STATE MACHINE GLOBAL (src/game/engine.ts)
+--------------------------------------------------------------------------------
+Status Siklus Permainan:
+1. LOBBY       -> Pilih jumlah pemain, mode (Co-op/Versus), avatar 2.5D, topik,
+                  tingkat kesulitan, toggle Mode Ramah SD, toggle Audio.
+2. COUNTDOWN   -> Hitung mundur 3-2-1-MULAI, inisialisasi RNG seed, reset HP.
+3. WAVE_ACTIVE -> Spawn hantu sesuai gelombang, tampilkan soal, proses input,
+                  jalankan animasi patroli & telegraph.
+4. RESOLVE     -> Evaluasi benar/salah/timeout, hitung skor & bonus kecepatan,
+                  picu animasi `sealed` atau `hit_player`.
+5. WAVE_CLEAR  -> Jeda 1.5 detik antar gelombang, isi ulang HP/energi sebagian.
+6. SUMMARY     -> Tampilkan peringkat 1–4, akurasi %, rata-rata waktu jawab,
+                  rekap hantu tersegel per jenis, dan 1 rekomendasi topik.
+
+4. ROSTER AVATAR PEMAIN 2.5D ISLAMI (playersRoster.ts)
+--------------------------------------------------------------------------------
+Berdasarkan aset ikon 2.5D yang telah disetujui (3 cowok, 3 cewek):
+ID       | Nama | Gender | Warna Pedestal | Gaya Visual Khas
+---------|------|--------|----------------|-------------------------------------
+reza     | Reza | L      | Oranye-Amber   | Peci merah, syal, senter klasik
+andi     | Andi | L      | Biru Langit    | Peci putih, kacamata, hoodie gelap
+bimo     | Bimo | L      | Hijau Zamrud   | Peci hijau motif, rompi denim
+siti     | Siti | P      | Merah Muda     | Hijab zaitun, jaket lapangan
+nisa     | Nisa | P      | Ungu Amethyst  | Hijab ungu, gamis motif, lentera
+maya     | Maya | P      | Kuning Emas    | Hijab terakota, jaket petualang
+
+* Catatan: Setiap pemain memilih 1 avatar di LOBBY. Tidak boleh ada dua pemain
+  memakai warna pedestal identik jika masih ada opsi tersisa.
+
+5. KATALOG 7 JENIS HANTU INDONESIA (ghostRoster.ts)
+--------------------------------------------------------------------------------
+ID         | Display Label       | HP Segel | Trait Utama            | Pola Gerak
+-----------|---------------------|----------|------------------------|------------------------
+pocong     | Pocong Lompat       | 1        | RITME_STABIL           | Lompat parabola konstan
+kuntilanak | Kuntilanak Bayang   | 1        | GANGGUAN_VISIBILITAS   | Melayang sine-wave
+genderuwo  | Genderuwo Lorong    | 2        | ARMOR_ANGKA            | Langkah berat + bobbing
+tuyul      | Tuyul Gesit         | 1        | PENCURI_WAKTU          | Lari zig-zag + peek
+sundel     | Kuntilanak Putih    | 1        | PENJEBAK_DISTRKTOR     | Drift halus + head-tilt
+wewe       | Nenek Mistik / Wewe | 1        | KABUT_JALUR            | Muncul dari balik kabut
+jenglot    | Jenglot Segel       | 1        | TIMER_PENDEK           | Micro-jitter + dash
+
+Detail Mekanik Trait:
+- RITME_STABIL         : Kecepatan stabil; cocok untuk operasi dasar & 2 digit.
+- GANGGUAN_VISIBILITAS : Opsi jawaban berkedip lembut pada 2 detik terakhir
+                         (dinonaktifkan saat Mode Ramah SD).
+- ARMOR_ANGKA          : Butuh 2 jawaban benar beruntun atau 1 jawaban saat
+                         player berada di Streak >= 2 (Segel Ganda).
+- PENCURI_WAKTU        : Jika menyentuh batas, mengurangi bonus waktu ronde.
+- PENJEBAK_DISTRKTOR   : Memunculkan minimal 1 pengecoh "hampir benar".
+- KABUT_JALUR          : Menutup sementara 1 jalur samping (efek kabut halus).
+- TIMER_PENDEK         : Poin +40% lebih tinggi, jendela jawab lebih ketat.
+
+6. SISTEM ANIMASI HIDUP & STANDAR ASET .PNG
+--------------------------------------------------------------------------------
+6.1 Pendekatan Render: Hybrid
+- Dasar sprite: file .png RGBA transparan (tanpa baked background/drop shadow).
+- Animasi: Canvas 2D prosedural (`requestAnimationFrame` dengan `dt <= 0.05s`).
+- State per hantu: `spawn` -> `idle_patrol` -> `telegraph` -> `sealed` / `hit_player`.
+
+6.2 Ukuran Kanvas, Padding Aman (12-18%), dan Titik Pivot (px, py)
+File                  | Kanvas     | Pivot (px, py) | Keterangan Animasi
+----------------------|------------|----------------|-------------------------
+pocong.png            | 512 x 512  | (0.50, 0.94)   | Tumpuan bawah (hop)
+kuntilanak.png        | 512 x 512  | (0.50, 0.45)   | Pusat tubuh (melayang)
+genderuwo.png         | 640 x 640  | (0.50, 0.95)   | Tapak kaki lebar (berat)
+tuyul.png             | 512 x 512  | (0.50, 0.92)   | Kaki bawah (zig-zag)
+sundel.png            | 512 x 512  | (0.50, 0.55)   | Poros dada (head-tilt)
+wewe.png              | 640 x 640  | (0.50, 0.65)   | Pusat kabut (scale)
+jenglot.png           | 512 x 512  | (0.50, 0.85)   | Alas/tumpuan (jitter)
+senter.png            | 512 x 256  | (0.15, 0.50)   | Pangkal gagang (+X)
+segel-cahaya.png      | 512 x 512  | (0.50, 0.50)   | Pusat rotasi 360 derajat
+lentera.png           | 256 x 384  | (0.50, 0.12)   | Kait atas (pendulum)
+
+6.3 Lapisan Lorong 2.5D Parallax
+- Layer 0 (0.10x): Langit malam/senja + bulan & bintang jauh.
+- Layer 1 (0.25x): Siluet pepohonan/gapura/atap nusantara.
+- Layer 2 (0.60x): Tiang & lentera gantung berayun.
+- Layer 3 (1.00x): Lantai lorong + garis batas zona bahaya.
+
+7. BANK TOPIK & GENERATOR SOAL (questionGenerator.ts)
+--------------------------------------------------------------------------------
+Kode Topik:
+- Dasar      : ADD (+), SUB (-), MUL (x), DIV (:), CYCLE (+ - x :)
+- Menengah   : ADD_2D, SUB_2D, POW2 (x^2), POW3 (x^3), SQRT, CBRT
+- Lanjutan   : PCT (%), GCD (FPB), LCM (KPK)
+- Kontekstual: TIME (waktu/durasi), DIST (jarak/kecepatan), COUNT (banyak objek)
+
+Aturan Kualitas Soal:
+1. Tidak boleh ada pembagian dengan nol atau hasil pecahan pada DIV/SQRT/CBRT.
+2. Pada jenjang SD, hasil SUB dan SUB_2D wajib >= 0.
+3. Seluruh 4 opsi jawaban unik, teracak, dengan tepat 1 jawaban benar.
+4. Untuk trait PENJEBAK_DISTRKTOR, minimal 1 opsi salah dibuat menyerupai
+   jawaban benar (off-by-one atau kesalahan konversi umum).
+
+8. SISTEM SKOR, STREAK & POWER-UP
+--------------------------------------------------------------------------------
+- Skor Dasar     : 100 poin x bobot kesulitan topik (1.0 - 1.5).
+- Bonus Cepat    : maks +50 poin jika dijawab pada < 40% durasi telegraph.
+- Streak 3x      : Aktifkan LAMPU SUAR (memperlambat seluruh hantu 4 detik).
+- Streak 5x      : Aktifkan SEGEL GANDA (menembus armor Genderuwo 1x jawab).
+
+9. AUDIO ENGINE (audio.ts)
+--------------------------------------------------------------------------------
+- Menggunakan Web Audio API (procedural synth / file lokal ringan).
+- Event: `sfx_tap`, `sfx_seal`, `sfx_warn`, `sfx_miss`, `sfx_beacon`.
+- Fitur: Mute global, resume otomatis saat interaksi sentuh pertama.
+
+10. STRUKTUR DIREKTORI PROYEK
+--------------------------------------------------------------------------------
+sapadidik-play/pemburu-hantu-angka/
+├── assets/
+│   ├── avatars/       # reza.png, andi.png, bimo.png, siti.png, nisa.png, maya.png
+│   ├── ghosts/        # pocong.png .. jenglot.png
+│   ├── props/         # senter.png, segel-cahaya.png, lentera.png, lorong-layer-0..3.png
+│   ├── ui/            # header.png, footer.png, icon-coop.png, icon-versus.png
+│   └── sprites-manifest.json
+├── src/
+│   ├── game/
+│   │   ├── types.ts
+│   │   ├── playersRoster.ts
+│   │   ├── ghostRoster.ts
+│   │   ├── questionGenerator.ts
+│   │   ├── engine.ts
+│   │   ├── renderer.ts
+│   │   └── audio.ts
+│   └── ui/
+│       ├── LobbyScreen.tsx
+│       ├── ArenaCanvas.tsx
+│       ├── PlayerKeypad.tsx
+│       └── SummaryModal.tsx
+└── tests/
+    ├── questionGenerator.test.ts
+    └── engine.test.ts
+
+11. CHECKLIST QA & RILIS PRODUKSI
+--------------------------------------------------------------------------------
+[ ] Seluruh 4 opsi jawaban teruji unik (unit test lolos 100%).
+[ ] Multi-touch 4 pemain teruji serentak di tablet/layar sentuh.
+[ ] Mode Ramah SD menonaktifkan flicker/shake berat & memperlambat telegraph.
+[ ] Performa stabil 60 fps dengan batas <= 120 partikel aktif.
+[ ] Offline cache PWA (Service Worker) memuat seluruh aset .png tanpa internet.
+[ ] Tidak ada elemen merek, aset, atau tata letak yang menyerupai gim lain.
+================================================================================

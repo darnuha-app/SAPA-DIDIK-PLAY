@@ -1,0 +1,58 @@
+================================================================================
+KEPUTUSAN ISOLASI, GATING LISENSI & QA — TARIK TAMBANG PREMIUM
+================================================================================
+Dokumen Pengunci Anti-Regresi untuk AI Studio (SapaDidik Play)
+Target Plugin : `src/plugins/tug-of-war-premium/` (`tug_of_war_premium`)
+Plugin Gratis : `src/plugins/tug-of-war/` (`tug_of_war`) — DILARANG DISENTUH
+================================================================================
+
+1. KEPUTUSAN STRATEGI `data-testid` (DIKUNCI)
+--------------------------------------------------------------------------------
+- Keputusan : PERTAHANKAN seluruh `data-testid` inti yang sama (`tug-*`,
+              `lobby-*`, `spotlight-*`, `exhausted-*`) agar suite uji bersama
+              (Playwright/Vitest) tetap kompatibel tanpa duplikasi skrip.
+- Pembeda   : Wajib pasang atribut root:
+              `data-game-id="tug_of_war_premium"`
+              pada elemen pembungkus terluar lobi (`tug-lobby`) dan stage aktif
+              (`tug-active-stage`).
+- Aturan QA : Setiap pengujian otomatis untuk edisi premium wajib meng-scope
+              locator di dalam `[data-game-id="tug_of_war_premium"]`.
+
+2. KEPUTUSAN GATING LISENSI `premium` (DIKUNCI)
+--------------------------------------------------------------------------------
+- Katalog   : Kartu `Tarik Tambang Premium` tetap TAMPIL di katalog dengan badge
+              `PREMIUM` agar guru tahu fitur tersedia (tidak disembunyikan).
+- Lobi      : Guru non-premium tetap boleh membuka **preview lobi** (mengatur
+              ukuran regu, mode, melihat opsi) untuk eksplorasi.
+- Titik Kunci: Gating aktif tepat saat menekan `tug-start-game-btn`:
+              * Jika `isLicensedOffline === true`  -> lanjut ke stage aktif.
+              * Jika `isLicensedOffline === false` -> cegah mulai game & panggil
+                `onRequireUpgrade?.()` (atau tampilkan modal info lisensi).
+- Offline   : Status lisensi dibaca secara lokal/offline terlebih dahulu tanpa
+              memblokir tampilan bila sekolah sedang tidak ada koneksi internet.
+
+3. PAGAR ISOLASI REPO (ANTI-REGREsi AI STUDIO)
+--------------------------------------------------------------------------------
+AI Studio HANYA diizinkan membuat/mengubah file di:
+- `src/plugins/tug-of-war-premium/**`
+- Registrasi minimal 1 baris import + entry di Core Plugin Registry.
+
+DILARANG KERAS:
+- Mengubah file apa pun di `src/plugins/tug-of-war/`.
+- Mengubah signature fungsi shared (`getQuestionItemsByPack`, `saveSessionScore`,
+  `recordToUniversalItem`, `isMultiSelectMcq`).
+- Berbagi key `localStorage` dengan versi gratis.
+  * Gratis  : key lama versi gratis
+  * Premium : `sapadidik_tug_premium_atmosphere_v1`
+- Mencampur `session_scores`: wajib `game_id: 'tug_of_war_premium'`.
+
+4. CHECKLIST AUDIT `git diff --stat` SEBELUM MERGE
+--------------------------------------------------------------------------------
+[ ] 0 file berubah di `src/plugins/tug-of-war/`.
+[ ] `game_id` di `index.ts` dan `session_scores` = `'tug_of_war_premium'`.
+[ ] `localStorage` key = `'sapadidik_tug_premium_atmosphere_v1'`.
+[ ] Root lobi & stage memiliki `data-game-id="tug_of_war_premium"`.
+[ ] Semua unit test (`engine`, `engine2c`, `animationState`, `stadium3dMath`) lulus.
+[ ] Build produksi (`npm run build`) bersih tanpa error TypeScript.
+[ ] Tidak ada aset WebP/PNG > 150 KB (latar) atau > 50 KB (ikon/badge).
+================================================================================

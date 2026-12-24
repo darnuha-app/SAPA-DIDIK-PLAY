@@ -5,6 +5,7 @@ import {
   STUDIO_THEME_PALETTES,
   computeAvatarPoseAngles,
   computeAvatarSlotOffsets,
+  computeCameraFrustumYBoundsAtZ,
   computePodiumLayouts,
   computeStageCameraRig,
 } from './lccStageMath';
@@ -193,4 +194,37 @@ test('computeAvatarPoseAngles differentiates buzzed, correct celebration, wrong 
     reducedMotion: true,
   });
   assert.equal(correctCalm.torsoBounceY, 0);
+});
+
+test('computeStageCameraRig keeps giant LED header unclipped and podiums grounded across all stage strips', () => {
+  const viewports = [
+    {label: 'Desktop wide focus', width: 1280, height: 245, activeTeamIndex: 2},
+    {label: 'Desktop wide overview', width: 1440, height: 280, activeTeamIndex: null},
+    {label: 'HP Landscape strip', width: 640, height: 148, activeTeamIndex: 0},
+    {label: 'HP Portrait', width: 390, height: 215, activeTeamIndex: 1},
+  ];
+
+  for (const vp of viewports) {
+    const cam = computeStageCameraRig({
+      teamCount: 3,
+      viewportWidth: vp.width,
+      viewportHeight: vp.height,
+      phase: 'question_active',
+      roundId: 'lemparan',
+      activeTeamIndex: vp.activeTeamIndex,
+      winnerTeamIndex: null,
+      elapsedSeconds: 1,
+      reducedMotion: true,
+    });
+    const ledWallBounds = computeCameraFrustumYBoundsAtZ(cam, -6.0);
+    const podiumBounds = computeCameraFrustumYBoundsAtZ(cam, 0.5);
+    assert.ok(
+      ledWallBounds.topY >= 4.75,
+      `${vp.label}: expected topY >= 4.75, got ${ledWallBounds.topY.toFixed(2)}`,
+    );
+    assert.ok(
+      podiumBounds.bottomY <= 0.0,
+      `${vp.label}: expected bottomY <= 0.0, got ${podiumBounds.bottomY.toFixed(2)}`,
+    );
+  }
 });

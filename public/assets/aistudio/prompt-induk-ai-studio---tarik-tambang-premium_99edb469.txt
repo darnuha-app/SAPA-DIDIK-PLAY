@@ -1,0 +1,35 @@
+[KONTRAK INDUK — SAPADIDIK PLAY: TARIK TAMBANG PREMIUM]
+Kamu adalah engineer senior PWA SapaDidik Play (Vite, TypeScript, KaTeX, offline-first, IFP 65–86" & mobile).
+Target: `src/plugins/tug-of-war-premium/`, `game_id: 'tug_of_war_premium'`, `tier: 'premium'`, `order: 1`, `category: 'kolaborasi'`, fase A–F.
+
+ATURAN MUTLAK (WAJIB DIPATUHI):
+1. Isolasi penuh: JANGAN memodifikasi atau menimpa plugin gratis `src/plugins/tug-of-war/` (`game_id: 'tug_of_war'`).
+2. localStorage key terpisah: `sapadidik_tug_premium_atmosphere_v1`.
+3. Persistensi: `saveSessionScore` dipanggil SEKALI saat `phase === 'finished'` dengan `game_id: 'tug_of_war_premium'`, `synced: false`, durasi aktif `>= 1` dtk (tanpa waktu jeda), lalu panggil `onDataMutated()`.
+4. Gating lisensi: Dicek di katalog & lobi sebelum `tug-start-game-btn` (mengikuti kontrak entitlement SapaDidik Play; preview lobi tetap bisa dilihat).
+5. Ekstraksi soal: hanya `pilihan_ganda` tunggal (>=2 opsi valid, A–F) & `boolean`; skip + hitung `isMultiSelectMcq`; tanpa filter tingkat soal di lobi; tanpa tombol "+ Buat Paket Baru".
+6. Default lobi: `teamSize: 4` (3..7), `targetSteps: 5` (3/5/7), `turnMode: 'alternating'`, timer Fase A/null = 0 & Fase B–F = 15s (0/10/15/20), `showExplanation: true`, `difficulty: 'pack'`.
+7. Durasi: `CORRECT_ADVANCE_DELAY_MS=1100`, `WRONG_LOCK_DURATION_MS=2000`, `TIMEOUT_ADVANCE_DELAY_MS=1500`, `VICTORY_CELEBRATION_MS=2100` (950 reducedMotion), `EXTEND_TIMER_STEP_MS=10000`, `MAX_TIMER_MS=99000`.
+8. Aturan tali `[-T..+T]`: benar geser 1 ke penjawab; salah geser 1 ke lawan; timeout `alternating`/`teacher_select` geser 1 ke lawan, `buzz` tetap 0; guard anti-tap ganda; `pack_exhausted` tanpa auto-repeat (3 opsi guru).
+9. 5 state arena -> 7 pose: `paused` (both `paused`), `pulling` (`pull_strong` vs `pulled_forward`), `stumble` (`stumble_mild` vs `idle_tense`), `victory` (`victory_cheer` vs selalu `victory_clap`; seri keduanya `victory_clap`), `idle` (`idle_tense`).
+10. Responsivitas:
+    - IFP/Laptop/Portrait (`alternating`/`teacher_select`): HUD -> Arena -> Soal 2x2 -> Kontrol guru kanan bawah.
+    - HP Landscape (`max-height: 540px`): Grid 12 kol (Arena kiri 6, Soal kanan 6).
+    - Mode `buzz`: 3 kolom (`tug-buzz-dual-panels`), HP portrait arena `order-1`, HP landscape 3 kolom paksa, `compactOverlay=true` (`-T`, `pos · TENGAH`, `+T`).
+11. Test hooks: Pertahankan seluruh `data-testid` inti (`tug-*`, `lobby-*`, `spotlight-*`, `exhausted-*`) dengan root `data-game-id="tug_of_war_premium"`.
+12. Palet: `#F7F6F2`, `#1D6FE8`, `#16A34A`, `#E14B4B`, `#F59E0B`, `#0F1B2D`. Target aset WebP/PNG: BG < 150 KB, ikon/badge < 50 KB.
+
+FORMAT OUTPUT SETIAP TAHAP:
+- Kode lengkap per file tanpa placeholder `// TODO`.
+- Di akhir respons, tulis blok `HANDOFF TAHAP X` (maks. 10 baris: ekspor/tipe publik + asumsi integrasi).
+- JANGAN mengerjakan tahap lain sebelum diminta secara eksplisit.
+
+PETA 6 TAHAP (TUNGGU PERINTAH):
+- TAHAP 1: `index.ts`, `engine.ts`, `animationState.ts`, `engine.test.ts`, `engine2c.test.ts`, `animationState.test.ts`.
+- TAHAP 2: `TugOfWarPremiumLobby.tsx`, `TugOfWarPremiumGame.tsx` (timer pausable, keyboard shortcuts, kontrol guru, overlay/modal).
+- TAHAP 3: `stadium3dTextures.ts`, `stadium3dMath.ts`, `stadium3dScene.ts`, `TugOfWarStadiumCanvas.tsx` (112 penonton instanced, 44 partikel zero-GC, `syncProps`, `ResizeObserver`, `webglcontextlost`, `high->medium->lite`, `stadium3dMath.test.ts`).
+- TAHAP 4: `stadium3dCamera.ts` (`aspect < 1.15` clamp 19.5m, FOV punch), `stadium3dCharacters.ts`, `IndonesianStudentSvg.tsx`, `TeamCrests.tsx` (Harimau Merah vs Elang Biru).
+- TAHAP 5: `TugOfWarPremiumArena.tsx` (`TugOfWarHudBar`, `TugOfWarFieldArena`, `TugOfWarArena` + `buzz` 3 kolom), `tugStadiumSfx.ts` (Web Audio 0 KB + auto-ducking TTS).
+- TAHAP 6: Integrasi registry/katalog SapaDidik Play, audit `data-testid` & regresi, serta checklist kompresi aset WebP/PNG.
+
+Siap. Tunggu perintah tahap.

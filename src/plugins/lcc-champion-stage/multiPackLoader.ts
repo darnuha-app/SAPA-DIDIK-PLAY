@@ -125,6 +125,9 @@ export interface LccCommitteePreset {
   lemparanPackIds: string[];
   rebutanPackId: string | null;
   teamNames: string[];
+  timerMode?: 'adaptive' | 'custom' | 'unlimited';
+  wajibTimerSeconds?: number;
+  rebutanTimerSeconds?: number;
 }
 
 const LCC_TYPE_SET = new Set<string>(LCC_SUPPORTED_QUESTION_TYPES);
@@ -232,14 +235,159 @@ export function drawWithCyclicMastery(
 }
 
 /**
+ * Checks whether a pack's metadata indicates compatibility with LCC's 5 playable question types.
+ */
+export function isPackCompatibleWithLcc(
+  pack: Pick<QuestionPackRecord, 'supportedTypes' | 'itemCount'>,
+  validCountOverride?: number,
+): boolean {
+  if (typeof validCountOverride === 'number') {
+    return validCountOverride > 0;
+  }
+  if (pack.itemCount <= 0) return false;
+  if (!Array.isArray(pack.supportedTypes) || pack.supportedTypes.length === 0) {
+    return true;
+  }
+  return pack.supportedTypes.some((t) => LCC_TYPE_SET.has(t));
+}
+
+/**
+ * Formats an informative dropdown option label displaying title, subject, phase,
+ * and valid LCC question count so committee organizers can match difficulty & weight fairly.
+ */
+export function formatLccPackOptionLabel(
+  pack: Pick<
+    QuestionPackRecord,
+    'title' | 'subject' | 'phase' | 'itemCount' | 'supportedTypes'
+  >,
+  validCountOverride?: number,
+): string {
+  const count =
+    typeof validCountOverride === 'number' ? validCountOverride : pack.itemCount;
+  const compatible = isPackCompatibleWithLcc(pack, validCountOverride);
+  const title = pack.title.trim();
+  const metaParts: string[] = [];
+  if (pack.subject?.trim()) metaParts.push(pack.subject.trim());
+  const phaseTag = pack.phase?.trim() ? `Fase ${pack.phase.trim()}` : '';
+  if (phaseTag && !title.toLowerCase().includes(phaseTag.toLowerCase())) {
+    metaParts.push(phaseTag);
+  }
+  const metaSuffix = metaParts.length > 0 ? ` · ${metaParts.join(' · ')}` : '';
+  if (!compatible || count <= 0) {
+    return `[⚠ 0 soal LCC] ${title}${metaSuffix}`;
+  }
+  return `[${count} soal] ${title}${metaSuffix}`;
+}
+
+/**
+ * Computes clean pack slot assignments for `N Wajib + N Lemparan + 1 Rebutan`.
+ * - `'distinct_auto'`: distributes distinct LCC-compatible packs across Wajib, Lemparan,
+ *   and Rebutan so different teams/rounds don't silently reuse the exact same pack when
+ *   multiple packs exist in the Bank Soal.
+ * - `'uniform_active'`: assigns all slots to the selected active pack.
+ */
+export function buildSmartMultiPackAssignment(params: {
+  availablePacks: readonly QuestionPackRecord[];
+  teamCount: number;
+  strategy: 'distinct_auto' | 'uniform_active';
+  activePackId?: string | null;
+  packValidCounts?: Readonly<Record<string, number>>;
+  maxSlots?: number;
+}): {
+  wajibPackIds: string[];
+  lemparanPackIds: string[];
+  rebutanPackId: string | null;
+} {
+  const slots = Math.max(
+    1,
+    Math.min(7, params.maxSlots ?? Math.max(7, params.teamCount)),
+  );
+  const compatiblePacks = params.availablePacks.filter((p) =>
+    isPackCompatibleWithLcc(p, params.packValidCounts?.[p.id]),
+  );
+  const pool =
+    compatiblePacks.length > 0 ? compatiblePacks : [...params.availablePacks];
+
+  const activeIsCompatible =
+    params.activePackId &&
+    pool.some((p) => p.id === params.activePackId);
+  const fallbackId =
+    (activeIsCompatible ? params.activePackId : pool[0]?.id) ??
+    params.activePackId ??
+    '';
+
+  if (!fallbackId) {
+    return {wajibPackIds: [], lemparanPackIds: [], rebutanPackId: null};
+  }
+
+  if (params.strategy === 'uniform_active') {
+    return {
+      wajibPackIds: Array.from({length: slots}, () => fallbackId),
+      lemparanPackIds: Array.from({length: slots}, () => fallbackId),
+      rebutanPackId: fallbackId,
+    };
+  }
+
+  // Place activePack first (if compatible) so index 0 feels intuitive, followed by other distinct packs
+  const orderedPool = [
+    ...pool.filter((p) => p.id === fallbackId),
+    ...pool.filter((p) => p.id !== fallbackId),
+  ];
+
+  const teamSpan = Math.max(1, Math.min(7, params.teamCount));
+  const wajibPackIds = Array.from({length: slots}, (_, i) => {
+    return orderedPool[i % orderedPool.length]?.id ?? fallbackId;
+  });
+
+  // Offset Lemparan by teamSpan so Wajib[0..N-1] and Lemparan[0..N-1] get distinct packs whenever available
+  const lemparanOffset =
+    orderedPool.length > 1 ? Math.min(teamSpan, orderedPool.length - 1) : 0;
+  const lemparanPackIds = Array.from({length: slots}, (_, i) => {
+    return (
+      orderedPool[(i + lemparanOffset) % orderedPool.length]?.id ?? fallbackId
+    );
+  });
+
+  // Pick a distinct pack for Rebutan when >= 2*N + 1 (or >= 3) packs exist
+  const rebutanIdx =
+    orderedPool.length >= teamSpan * 2 + 1
+      ? teamSpan * 2
+      : orderedPool.length >= 2
+        ? orderedPool.length - 1
+        : 0;
+  const rebutanPackId = orderedPool[rebutanIdx]?.id ?? fallbackId;
+
+  return {wajibPackIds, lemparanPackIds, rebutanPackId};
+}
+
+/**
  * Shuffles the envelope list order (`🎲 Kocok Amplop`) while re-assigning clean stage
- * envelope letters `Amplop A` .. `Amplop G`.
+ * envelope letters `Amplop A` .. `Amplop G` in sequential order so stage labels stay neat
+ * while the underlying pack assignments are randomized.
  */
 export function shuffleEnvelopes<T extends {sourcePackId: string}>(
   envelopes: readonly T[],
   seed: string,
 ): T[] {
-  return deterministicShuffle(envelopes, `envelope-shuffle:${seed}`);
+  const shuffled = deterministicShuffle(envelopes, `envelope-shuffle:${seed}`);
+  return shuffled.map((env, idx) => {
+    const letter = ENVELOPE_LETTERS[idx] ?? 'A';
+    const record = env as Record<string, unknown>;
+    const next: Record<string, unknown> = {...record};
+    if ('letter' in record) {
+      next.letter = letter;
+    }
+    if ('label' in record) {
+      next.label = `Amplop ${letter}`;
+    }
+    if (typeof record.envelopeId === 'string') {
+      const prefix = record.envelopeId.includes('_')
+        ? record.envelopeId.slice(0, record.envelopeId.lastIndexOf('_') + 1)
+        : 'env_';
+      next.envelopeId = `${prefix}${letter}`;
+    }
+    return next as T;
+  });
 }
 
 export interface BuildOfficialEnvelopeDecksInput {
@@ -712,6 +860,29 @@ export async function loadEnvelopePackSourcesFromDb(
 }
 
 /**
+ * Computes valid LCC question counts for each available pack in IndexedDB so
+ * Lobby dropdowns never mislead panitia when a pack only contains unsupported types (`media_clue`).
+ */
+export async function loadLccPackValidCountMap(
+  availablePacks: readonly QuestionPackRecord[],
+): Promise<Record<string, number>> {
+  const counts: Record<string, number> = {};
+  await Promise.all(
+    availablePacks.map(async (pack) => {
+      try {
+        const records = await getQuestionItemsByPack(pack.id);
+        counts[pack.id] = records
+          .map(recordToUniversalItem)
+          .filter(isValidLccQuestionItem).length;
+      } catch {
+        counts[pack.id] = isPackCompatibleWithLcc(pack) ? pack.itemCount : 0;
+      }
+    }),
+  );
+  return counts;
+}
+
+/**
  * Safe persistence for Committee Lobby Preset (`sapadidik_lcc_preset_v1`).
  * Always guarded with `try/catch` so strict cross-origin iframes never throw SecurityError.
  */
@@ -740,6 +911,23 @@ export function loadLccCommitteePreset(): LccCommitteePreset | null {
         ? 'official_envelopes'
         : 'auto_split';
 
+    const timerMode =
+      parsed.timerMode === 'adaptive' ||
+      parsed.timerMode === 'custom' ||
+      parsed.timerMode === 'unlimited'
+        ? parsed.timerMode
+        : undefined;
+    const wajibTimerSeconds =
+      typeof parsed.wajibTimerSeconds === 'number' &&
+      Number.isFinite(parsed.wajibTimerSeconds)
+        ? Math.max(5, Math.min(300, Math.round(parsed.wajibTimerSeconds)))
+        : undefined;
+    const rebutanTimerSeconds =
+      typeof parsed.rebutanTimerSeconds === 'number' &&
+      Number.isFinite(parsed.rebutanTimerSeconds)
+        ? Math.max(5, Math.min(300, Math.round(parsed.rebutanTimerSeconds)))
+        : undefined;
+
     return {
       version: 1,
       savedAt: typeof parsed.savedAt === 'number' ? parsed.savedAt : Date.now(),
@@ -760,6 +948,9 @@ export function loadLccCommitteePreset(): LccCommitteePreset | null {
       teamNames: Array.isArray(parsed.teamNames)
         ? parsed.teamNames.filter((v): v is string => typeof v === 'string')
         : [],
+      timerMode,
+      wajibTimerSeconds,
+      rebutanTimerSeconds,
     };
   } catch {
     return null;

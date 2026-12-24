@@ -6,6 +6,7 @@ import {
   Clock,
   Lock,
   Pause,
+  Play,
   Volume2,
   VolumeX,
 } from 'lucide-react';
@@ -105,6 +106,7 @@ export const LccArena: React.FC<LccArenaProps> = ({
   onFinishEarly,
 }) => {
   const [paused, setPaused] = useState<boolean>(false);
+  const [timerPausedByHost, setTimerPausedByHost] = useState<boolean>(false);
   const [celebrationNonce, setCelebrationNonce] = useState<number>(0);
   const [remainingMs, setRemainingMs] = useState<number>(0);
   const [isCompactLandscape, setIsCompactLandscape] = useState<boolean>(false);
@@ -112,7 +114,10 @@ export const LccArena: React.FC<LccArenaProps> = ({
     null,
   );
   const lastWholeSecRef = useRef<number>(-1);
+  const armedTurnKeyRef = useRef<string | null>(null);
+  const hasTickedPositiveRef = useRef<boolean>(false);
   const prevRoundRef = useRef<string>(state.round);
+  const isTimerFrozen = paused || timerPausedByHost;
 
   // Detect HP Landscape short height (`height <= 500 && width > height`)
   useEffect(() => {
@@ -188,35 +193,62 @@ export const LccArena: React.FC<LccArenaProps> = ({
     onStateChange,
   ]);
 
-  // Reset countdown timer whenever an answering team starts a turn
-  useEffect(() => {
-    if (state.phase !== 'question_active' || !aq || !aq.answeringTeamId) {
-      setRemainingMs(0);
-      lastWholeSecRef.current = -1;
-      return;
-    }
-    const totalMs = aq.answerTimerSeconds * 1000;
-    setRemainingMs(totalMs);
-    lastWholeSecRef.current = aq.answerTimerSeconds;
-  }, [state.phase, questionTurnKey, aq]);
+  const activeAnsweringTeamId = aq?.answeringTeamId ?? null;
+  const activeAnswerTimerSeconds = aq?.answerTimerSeconds ?? 0;
 
-  // Deterministic 100ms countdown tick while a team is actively answering
+  // Arm & reset countdown timer strictly once per active answering turn (immune to unrelated aq identity updates)
   useEffect(() => {
     if (
-      paused ||
       state.phase !== 'question_active' ||
-      !aq ||
-      !aq.answeringTeamId ||
-      remainingMs <= 0
+      !activeAnsweringTeamId ||
+      activeAnswerTimerSeconds <= 0
     ) {
+      armedTurnKeyRef.current = null;
+      hasTickedPositiveRef.current = false;
+      lastWholeSecRef.current = -1;
+      setRemainingMs(0);
+      setTimerPausedByHost(false);
+      return;
+    }
+    if (armedTurnKeyRef.current === questionTurnKey) {
+      return;
+    }
+    armedTurnKeyRef.current = questionTurnKey;
+    hasTickedPositiveRef.current = false;
+    const totalMs = activeAnswerTimerSeconds * 1000;
+    lastWholeSecRef.current = activeAnswerTimerSeconds;
+    setRemainingMs(totalMs);
+    setTimerPausedByHost(false);
+  }, [
+    state.phase,
+    questionTurnKey,
+    activeAnsweringTeamId,
+    activeAnswerTimerSeconds,
+  ]);
+
+  // Deterministic 100ms countdown tick while a team is actively answering & timer is not frozen
+  const timerShouldTick =
+    !isTimerFrozen &&
+    state.phase === 'question_active' &&
+    Boolean(activeAnsweringTeamId) &&
+    activeAnswerTimerSeconds > 0;
+
+  useEffect(() => {
+    if (!timerShouldTick) {
       return;
     }
 
     const interval = window.setInterval(() => {
       setRemainingMs((prev) => {
+        if (prev <= 0) return 0;
+        hasTickedPositiveRef.current = true;
         const next = Math.max(0, prev - 100);
         const wholeSec = Math.ceil(next / 1000);
-        if (wholeSec !== lastWholeSecRef.current && wholeSec > 0 && wholeSec <= 5) {
+        if (
+          wholeSec !== lastWholeSecRef.current &&
+          wholeSec > 0 &&
+          wholeSec <= 5
+        ) {
           lastWholeSecRef.current = wholeSec;
           lccStageSfx.playCountdownTick(wholeSec <= 3);
         }
@@ -225,13 +257,15 @@ export const LccArena: React.FC<LccArenaProps> = ({
     }, 100);
 
     return () => window.clearInterval(interval);
-  }, [paused, state.phase, aq, remainingMs]);
+  }, [timerShouldTick]);
 
-  // Auto-submit timeout when timer hits 0ms
+  // Auto-submit timeout ONLY after this armed turn has genuinely counted down to 0ms
   const handleTimeoutRef = useRef<() => void>(() => {});
   handleTimeoutRef.current = () => {
     if (!aq || !aq.answeringTeamId || state.phase !== 'question_active') return;
-    lccStageSfx.playWrongGentle(aq.round === 'rebutan' && state.config.rebutanPenalty < 0);
+    lccStageSfx.playWrongGentle(
+      aq.round === 'rebutan' && state.config.rebutanPenalty < 0,
+    );
     onStateChange((prev) =>
       submitActiveAnswer(prev, {isCorrect: false, isTimeout: true}),
     );
@@ -239,16 +273,27 @@ export const LccArena: React.FC<LccArenaProps> = ({
 
   useEffect(() => {
     if (
-      !paused &&
+      !isTimerFrozen &&
       state.phase === 'question_active' &&
-      aq?.answeringTeamId &&
-      remainingMs === 0 &&
-      lastWholeSecRef.current !== -1
+      activeAnsweringTeamId &&
+      activeAnswerTimerSeconds > 0 &&
+      armedTurnKeyRef.current === questionTurnKey &&
+      hasTickedPositiveRef.current &&
+      remainingMs === 0
     ) {
+      hasTickedPositiveRef.current = false;
+      armedTurnKeyRef.current = null;
       lastWholeSecRef.current = -1;
       handleTimeoutRef.current();
     }
-  }, [paused, state.phase, aq?.answeringTeamId, remainingMs]);
+  }, [
+    isTimerFrozen,
+    state.phase,
+    activeAnsweringTeamId,
+    activeAnswerTimerSeconds,
+    questionTurnKey,
+    remainingMs,
+  ]);
 
   // Action Handlers with synchronized broadcast SFX & confetti
   const handleOpenBuzzer = useCallback(() => {
@@ -304,10 +349,10 @@ export const LccArena: React.FC<LccArenaProps> = ({
           : aq.round === 'rebutan'
             ? state.config.rebutanPenalty
             : 0;
-        const elapsedMs = Math.max(
-          250,
-          aq.answerTimerSeconds * 1000 - remainingMs,
-        );
+        const elapsedMs =
+          aq.answerTimerSeconds > 0
+            ? Math.max(250, aq.answerTimerSeconds * 1000 - remainingMs)
+            : 1500;
         onLocalOnlineAnswer({
           questionId: aq.question.id,
           isCorrect,
@@ -462,7 +507,7 @@ export const LccArena: React.FC<LccArenaProps> = ({
   // 4. Real-Time Bot Answering via SDK `scheduleBotDecision` (with guaranteed cancel on pause/unmount!)
   useEffect(() => {
     if (
-      paused ||
+      isTimerFrozen ||
       state.phase !== 'question_active' ||
       !aq ||
       !aq.answeringTeamId
@@ -484,7 +529,8 @@ export const LccArena: React.FC<LccArenaProps> = ({
       roundIndex: aq.questionNumberInRound,
       humanScore,
       botScore: activeTeam.score,
-      roundTimeLimitMs: aq.answerTimerSeconds * 1000,
+      roundTimeLimitMs:
+        aq.answerTimerSeconds > 0 ? aq.answerTimerSeconds * 1000 : 20000,
       seed: `${state.startedAtMs}-${questionTurnKey}-${activeTeam.id}`,
     });
 
@@ -507,7 +553,7 @@ export const LccArena: React.FC<LccArenaProps> = ({
       setBotThinkingMessage(null);
     };
   }, [
-    paused,
+    isTimerFrozen,
     state.phase,
     state.teams,
     state.startedAtMs,
@@ -534,6 +580,17 @@ export const LccArena: React.FC<LccArenaProps> = ({
       if (key === 'p' || key === 'escape') {
         e.preventDefault();
         setPaused((prev) => !prev);
+        return;
+      }
+      if (
+        key === 't' &&
+        !paused &&
+        state.phase === 'question_active' &&
+        aq?.answeringTeamId &&
+        aq.answerTimerSeconds > 0
+      ) {
+        e.preventDefault();
+        setTimerPausedByHost((prev) => !prev);
         return;
       }
       if (paused) return;
@@ -690,14 +747,21 @@ export const LccArena: React.FC<LccArenaProps> = ({
   );
 
   const roundMeta = ROUND_DISPLAY_META[state.round];
-  const remainingSecDisplay = Math.ceil(remainingMs / 1000);
+  const displayRemainingMs =
+    state.phase === 'question_active' &&
+    activeAnsweringTeamId &&
+    activeAnswerTimerSeconds > 0 &&
+    armedTurnKeyRef.current !== questionTurnKey
+      ? activeAnswerTimerSeconds * 1000
+      : remainingMs;
+  const remainingSecDisplay = Math.ceil(displayRemainingMs / 1000);
   const timerUrgent =
     Boolean(aq?.answeringTeamId) && remainingSecDisplay > 0 && remainingSecDisplay <= 4;
 
   // Stage container height adapts cleanly across the 3 orientations
   const stageHeightClass = isCompactLandscape
-    ? 'h-[38%] min-h-[128px] max-h-[168px]'
-    : 'h-[clamp(146px,27dvh,210px)] lg:h-[40%] lg:min-h-[240px] lg:max-h-[340px]';
+    ? 'h-[36%] min-h-[124px] max-h-[164px]'
+    : 'h-[clamp(146px,25dvh,196px)] lg:h-[34%] lg:min-h-[205px] lg:max-h-[285px]';
 
   return (
     <div
@@ -731,19 +795,71 @@ export const LccArena: React.FC<LccArenaProps> = ({
           )}
         </div>
 
-        {/* Center Live Countdown Clock */}
-        <div className="flex items-center gap-2">
+        {/* Center Live Countdown Clock + Quick Panitia Pause/Resume */}
+        <div className="flex items-center gap-1.5">
           {aq && aq.answeringTeamId && (
-            <div
-              className={`flex items-center gap-1 rounded-lg border px-2.5 py-0.5 font-mono text-xs font-black tabular-nums ${
-                timerUrgent
-                  ? 'border-rose-400 bg-rose-600/30 text-rose-100'
-                  : 'border-white/15 bg-white/10 text-white'
-              }`}
-            >
-              <Clock className="h-3.5 w-3.5" />
-              <span>{remainingSecDisplay} dtk</span>
-            </div>
+            aq.answerTimerSeconds <= 0 ? (
+              <div
+                data-testid="lcc-timer-readout"
+                className="flex items-center gap-1 rounded-lg border border-emerald-400/35 bg-emerald-500/15 px-2.5 py-0.5 text-xs font-extrabold text-emerald-100"
+              >
+                <Clock className="h-3.5 w-3.5" />
+                <span>Santai (∞)</span>
+              </div>
+            ) : (
+              <>
+                <div
+                  data-testid="lcc-timer-readout"
+                  className={`flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border px-2 py-0.5 font-mono text-xs font-black tabular-nums sm:px-2.5 ${
+                    timerPausedByHost
+                      ? 'border-amber-400/70 bg-amber-500/20 text-[#FDE68A]'
+                      : timerUrgent
+                        ? 'border-rose-400 bg-rose-600/30 text-rose-100'
+                        : 'border-white/15 bg-white/10 text-white'
+                  }`}
+                >
+                  <Clock className="h-3.5 w-3.5 shrink-0" />
+                  <span>{remainingSecDisplay} dtk</span>
+                  {timerPausedByHost && (
+                    <span className="ml-0.5 hidden text-[10px] font-extrabold uppercase sm:inline">
+                      · JEDA
+                    </span>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  data-testid="lcc-panitia-timer-pause-btn"
+                  onClick={() => setTimerPausedByHost((prev) => !prev)}
+                  aria-label={
+                    timerPausedByHost
+                      ? 'Lanjutkan hitungan timer'
+                      : 'Jeda hitungan timer panitia'
+                  }
+                  title={
+                    timerPausedByHost
+                      ? 'Lanjutkan Timer [T]'
+                      : 'Jeda Timer Panitia [T]'
+                  }
+                  className={`flex h-7 items-center gap-1 rounded-lg border px-2 text-[11px] font-extrabold transition-colors ${
+                    timerPausedByHost
+                      ? 'border-emerald-400/60 bg-emerald-500/25 text-emerald-100 hover:bg-emerald-500/35'
+                      : 'border-amber-400/45 bg-amber-500/15 text-[#FDE68A] hover:bg-amber-500/25'
+                  }`}
+                >
+                  {timerPausedByHost ? (
+                    <>
+                      <Play className="h-3 w-3 fill-current" />
+                      <span className="hidden sm:inline">Lanjut</span>
+                    </>
+                  ) : (
+                    <>
+                      <Pause className="h-3 w-3" />
+                      <span className="hidden sm:inline">Jeda Timer</span>
+                    </>
+                  )}
+                </button>
+              </>
+            )
           )}
         </div>
 
@@ -812,7 +928,7 @@ export const LccArena: React.FC<LccArenaProps> = ({
         {onlineMatchActive && onSendOnlineReaction && (
           <div
             aria-label="Reaksi aman anak"
-            className="absolute bottom-1.5 right-2 z-20 flex items-center gap-1 rounded-full border border-white/15 bg-[#060F24]/85 px-1.5 py-1 backdrop-blur-sm"
+            className="absolute bottom-1.5 right-2 z-20 flex items-center gap-1 rounded-full border border-white/15 bg-[#060F24]/92 px-1.5 py-1"
           >
             {CHILD_SAFE_REACTIONS.slice(0, 4).map((r) => (
               <button
@@ -879,13 +995,16 @@ export const LccArena: React.FC<LccArenaProps> = ({
                 : 'flex-col gap-2.5 p-3 sm:px-5 sm:py-3.5'
             }`}
           >
-            {/* Question Prompt Card (Left 48% on HP Landscape, Top on Portrait/IFP) */}
+            {/* Question Prompt Card (Protected from being crushed by tall decks!) */}
             <div
-              className={`flex min-h-0 flex-col overflow-y-auto rounded-2xl border border-white/12 bg-[#0B1730] p-3 sm:p-4 ${
-                isCompactLandscape ? 'w-[48%] shrink-0' : 'flex-1'
+              data-testid="lcc-question-card"
+              className={`flex min-h-0 flex-col overflow-y-auto rounded-2xl border border-white/12 bg-[#0B1730] p-3 sm:p-3.5 ${
+                isCompactLandscape
+                  ? 'w-[48%] shrink-0'
+                  : 'shrink-0 max-h-[42%]'
               }`}
             >
-              <div className="mb-1.5 flex items-center justify-between gap-2">
+              <div className="mb-1 flex items-center justify-between gap-2">
                 <div className="flex min-w-0 items-center gap-2">
                   <span className="text-[11px] font-extrabold tracking-wider text-[#22D3EE] uppercase">
                     Nilai +{aq.currentRewardPoints}
@@ -893,6 +1012,11 @@ export const LccArena: React.FC<LccArenaProps> = ({
                   {aq.isPassedQuestion && (
                     <span className="text-[11px] font-extrabold text-[#FBBF24]">
                       · Soal Lemparan
+                    </span>
+                  )}
+                  {timerPausedByHost && (
+                    <span className="text-[11px] font-extrabold text-amber-300">
+                      · Timer Dijeda Panitia
                     </span>
                   )}
                 </div>
@@ -911,42 +1035,54 @@ export const LccArena: React.FC<LccArenaProps> = ({
               </div>
 
               {state.stageBanner && (
-                <p className="mb-1.5 text-xs font-bold text-[#FDE68A]">
+                <p className="mb-1 text-xs font-bold text-[#FDE68A]">
                   {state.stageBanner}
                 </p>
               )}
 
               <div
-                className={`font-bold leading-snug text-white ${
-                  isCompactLandscape
-                    ? 'text-sm'
-                    : 'text-base sm:text-lg lg:text-xl'
+                className={`flex gap-2.5 ${
+                  !isCompactLandscape &&
+                  aq.question.visual_type !== 'none' &&
+                  aq.question.visual_content
+                    ? 'flex-col sm:flex-row sm:items-center sm:justify-between'
+                    : 'flex-col'
                 }`}
               >
-                <MathTextRenderer text={aq.question.pertanyaan} />
-              </div>
+                <div
+                  className={`min-w-0 flex-1 font-bold leading-snug text-white ${
+                    isCompactLandscape
+                      ? 'text-sm'
+                      : 'text-base sm:text-lg lg:text-xl'
+                  }`}
+                >
+                  <MathTextRenderer text={aq.question.pertanyaan} />
+                </div>
 
-              {aq.question.visual_type !== 'none' &&
-                aq.question.visual_content && (
-                  <div className="mt-2.5 flex justify-center">
-                    <VisualMediaRenderer
-                      visualType={aq.question.visual_type}
-                      visualContent={aq.question.visual_content}
-                      isOnline={isOnline}
-                      size={isCompactLandscape ? 'sm' : 'md'}
-                    />
-                  </div>
-                )}
+                {aq.question.visual_type !== 'none' &&
+                  aq.question.visual_content && (
+                    <div className="flex shrink-0 justify-center">
+                      <VisualMediaRenderer
+                        visualType={aq.question.visual_type}
+                        visualContent={aq.question.visual_content}
+                        isOnline={isOnline}
+                        size="sm"
+                      />
+                    </div>
+                  )}
+              </div>
             </div>
 
-            {/* Sequential Interaction Deck (Right 52% on HP Landscape, Lower childTouchZone on IFP/Portrait) */}
+            {/* Sequential Interaction Deck (Right 52% on HP Landscape, Flexible Scrollable Lower Zone on Portrait/IFP) */}
             <div
-              className={`flex min-h-0 flex-col justify-center overflow-y-auto ${
+              data-testid="lcc-interaction-deck"
+              className={`flex min-h-0 flex-1 flex-col overflow-y-auto ${
                 isCompactLandscape
-                  ? 'w-[52%] flex-1'
-                  : 'mx-auto w-full max-w-4xl shrink-0'
+                  ? 'w-[52%]'
+                  : 'mx-auto w-full max-w-4xl'
               }`}
             >
+              <div className="my-auto flex w-full flex-col gap-2">
               {/* SEQUENTIAL PHASE A: WAITING FOR BUZZ (Rebutan / Open Lemparan / Tie-Breaker) */}
               {aq.answeringTeamId === null ? (
                 <div className="flex flex-col gap-2.5">
@@ -1107,6 +1243,7 @@ export const LccArena: React.FC<LccArenaProps> = ({
                   )}
                 </div>
               )}
+              </div>
             </div>
           </div>
         )}

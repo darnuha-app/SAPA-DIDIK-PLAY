@@ -5,13 +5,17 @@ import type {
   GroupItem,
   PairItem,
   PilihanGandaItem,
+  QuestionPackRecord,
   SequenceItem,
   UniversalQuestionItem,
 } from '../../sdk';
 import {
   buildAutoSplitDecks,
   buildOfficialEnvelopeDecks,
+  buildSmartMultiPackAssignment,
+  formatLccPackOptionLabel,
   isComplexLccQuestion,
+  isPackCompatibleWithLcc,
   shuffleEnvelopes,
   type EnvelopePackSource,
 } from './multiPackLoader';
@@ -675,3 +679,313 @@ test('evaluateLccScreenAnswer accurately validates all 5 LCC question types incl
   assert.ok(formatLccCorrectAnswerSummary(seqQ).includes('1. Telur'));
   assert.ok(formatLccCorrectAnswerSummary(grpQ).includes('Herbivora'));
 });
+
+test('resolveQuestionTimerSeconds supports custom seconds, unlimited mode, clamping, and scales 16-item complex questions', () => {
+  const bigGroup: GroupItem = {
+    id: 'big_group',
+    tipe: 'group',
+    pertanyaan: 'Kelompokkan 16 huruf:',
+    kategori: ['A', 'B', 'C', 'D'],
+    item_kategori: Array.from({length: 16}, (_, i) => ({
+      teks: `Item ${i + 1}`,
+      kategori: ['A', 'B', 'C', 'D'][i % 4],
+    })),
+    visual_type: 'none',
+    visual_content: '',
+    audio_type: 'none',
+    audio_content: '',
+    enable_tts: false,
+    pembahasan: 'Pembahasan',
+  };
+
+  // Adaptive scales 16-item group up cleanly (>= 45s) while 2-item group stays 20s
+  assert.equal(
+    resolveQuestionTimerSeconds(bigGroup, 'wajib', {
+      timerMode: 'adaptive',
+      answerMethod: 'screen_click',
+      wajibTimerSeconds: 20,
+      rebutanTimerSeconds: 12,
+    }),
+    45,
+  );
+
+  // Custom mode honors exact user-entered seconds (clamped 5..300)
+  assert.equal(
+    resolveQuestionTimerSeconds(bigGroup, 'wajib', {
+      timerMode: 'custom',
+      answerMethod: 'screen_click',
+      wajibTimerSeconds: 55,
+      rebutanTimerSeconds: 18,
+    }),
+    55,
+  );
+  assert.equal(
+    resolveQuestionTimerSeconds(makeMcq('r1'), 'rebutan', {
+      timerMode: 'custom',
+      answerMethod: 'screen_click',
+      wajibTimerSeconds: 55,
+      rebutanTimerSeconds: 18,
+    }),
+    18,
+  );
+  assert.equal(
+    resolveQuestionTimerSeconds(makeMcq('r2'), 'wajib', {
+      timerMode: 'custom',
+      answerMethod: 'screen_click',
+      wajibTimerSeconds: 2, // below min 5
+      rebutanTimerSeconds: 999, // above max 300
+    }),
+    5,
+  );
+  assert.equal(
+    resolveQuestionTimerSeconds(makeMcq('r3'), 'tiebreaker', {
+      timerMode: 'custom',
+      answerMethod: 'screen_click',
+      wajibTimerSeconds: 2,
+      rebutanTimerSeconds: 999,
+    }),
+    300,
+  );
+
+  // Unlimited mode returns 0 (no auto timeout) across all rounds
+  assert.equal(
+    resolveQuestionTimerSeconds(bigGroup, 'wajib', {
+      timerMode: 'unlimited',
+      answerMethod: 'screen_click',
+      wajibTimerSeconds: 20,
+      rebutanTimerSeconds: 12,
+    }),
+    0,
+  );
+  assert.equal(
+    resolveQuestionTimerSeconds(makeMcq('u1'), 'rebutan', {
+      timerMode: 'unlimited',
+      answerMethod: 'screen_click',
+      wajibTimerSeconds: 20,
+      rebutanTimerSeconds: 12,
+    }),
+    0,
+  );
+});
+
+test('shuffleEnvelopes keeps stage letters A..E strictly sequential while shuffling underlying pack contents', () => {
+  const sources: EnvelopePackSource[] = ['p1', 'p2', 'p3', 'p4', 'p5'].map(
+    (id, i) => ({
+      packId: id,
+      packTitle: `Paket ${i + 1}`,
+      items: [makeMcq(`${id}_1`), makeMcq(`${id}_2`), makeMcq(`${id}_3`)],
+    }),
+  );
+
+  const built = buildOfficialEnvelopeDecks({
+    teamCount: 5,
+    scaleId: 'standar',
+    wajibSources: sources,
+    lemparanSources: sources,
+    rebutanSource: sources[0],
+    answerMethod: 'screen_click',
+    shuffleOrder: false,
+    seed: 'seq-order-test',
+  });
+
+  const shuffled = shuffleEnvelopes(built.wajibEnvelopes, 'kocok-42');
+  assert.deepEqual(
+    shuffled.map((e) => e.letter),
+    ['A', 'B', 'C', 'D', 'E'],
+  );
+  assert.deepEqual(
+    shuffled.map((e) => e.label),
+    ['Amplop A', 'Amplop B', 'Amplop C', 'Amplop D', 'Amplop E'],
+  );
+  assert.deepEqual(
+    shuffled.map((e) => e.envelopeId),
+    ['wajib_A', 'wajib_B', 'wajib_C', 'wajib_D', 'wajib_E'],
+  );
+  assert.deepEqual(
+    [...shuffled.map((e) => e.sourcePackId)].sort(),
+    ['p1', 'p2', 'p3', 'p4', 'p5'],
+  );
+  // Underlying pack order changed from original identity order
+  assert.notDeepEqual(
+    shuffled.map((e) => e.sourcePackId),
+    ['p1', 'p2', 'p3', 'p4', 'p5'],
+  );
+});
+
+test('buildSmartMultiPackAssignment distributes N Wajib + N Lemparan + 1 Rebutan across compatible packs and flags media_clue-only packs', () => {
+  const makePackRecord = (
+    id: string,
+    title: string,
+    subject: string,
+    phase: QuestionPackRecord['phase'],
+    supportedTypes: QuestionPackRecord['supportedTypes'],
+    itemCount = 10,
+  ): QuestionPackRecord => ({
+    id,
+    title,
+    level: 'SD',
+    phase,
+    subject,
+    schemaVersion: 2,
+    source: 'bundled',
+    supportedTypes,
+    itemCount,
+    createdAt: 1,
+    updatedAt: 1,
+  });
+
+  const mediaOnly = makePackRecord('media_only', 'Tebak Gambar Saja', 'Seni', 'B', [
+    'media_clue',
+  ]);
+  const validPacks = Array.from({length: 7}, (_, idx) =>
+    makePackRecord(
+      `pack_${idx + 1}`,
+      `Paket Lomba ${idx + 1}`,
+      'IPA',
+      'C',
+      ['pilihan_ganda', 'boolean'],
+      12,
+    ),
+  );
+  const allPacks = [mediaOnly, ...validPacks];
+
+  assert.equal(isPackCompatibleWithLcc(mediaOnly), false);
+  assert.equal(isPackCompatibleWithLcc(validPacks[0]), true);
+  assert.match(formatLccPackOptionLabel(mediaOnly), /0 soal LCC/);
+  assert.equal(
+    formatLccPackOptionLabel(validPacks[0], 9),
+    '[9 soal] Paket Lomba 1 · IPA · Fase C',
+  );
+
+  // For 3 teams with 7 valid packs: 3 Wajib + 3 Lemparan + 1 Rebutan should all be distinct & skip media_only
+  const distinct = buildSmartMultiPackAssignment({
+    availablePacks: allPacks,
+    teamCount: 3,
+    strategy: 'distinct_auto',
+    activePackId: 'pack_1',
+  });
+  const selected3Team = [
+    ...distinct.wajibPackIds.slice(0, 3),
+    ...distinct.lemparanPackIds.slice(0, 3),
+    distinct.rebutanPackId,
+  ];
+  assert.equal(selected3Team.includes('media_only'), false);
+  assert.equal(new Set(selected3Team).size, 7);
+
+  // Uniform strategy aligns all slots to activePackId
+  const uniform = buildSmartMultiPackAssignment({
+    availablePacks: allPacks,
+    teamCount: 3,
+    strategy: 'uniform_active',
+    activePackId: 'pack_2',
+  });
+  assert.deepEqual(uniform.wajibPackIds.slice(0, 3), ['pack_2', 'pack_2', 'pack_2']);
+  assert.deepEqual(uniform.lemparanPackIds.slice(0, 3), ['pack_2', 'pack_2', 'pack_2']);
+  assert.equal(uniform.rebutanPackId, 'pack_2');
+});
+
+test('buildOfficialEnvelopeDecks with shuffleOrder=true preserves sequential A..C stage labels for 3 Wajib + 3 Lemparan + 1 Rebutan', () => {
+  const wajibSources: EnvelopePackSource[] = ['w1', 'w2', 'w3'].map((id) => ({
+    packId: id,
+    packTitle: `Paket Wajib ${id}`,
+    items: [makeMcq(`${id}_1`), makeMcq(`${id}_2`), makeMcq(`${id}_3`)],
+  }));
+  const lemparanSources: EnvelopePackSource[] = ['l1', 'l2', 'l3'].map((id) => ({
+    packId: id,
+    packTitle: `Paket Lemparan ${id}`,
+    items: [makeMcq(`${id}_1`), makeMcq(`${id}_2`)],
+  }));
+  const rebutanSource: EnvelopePackSource = {
+    packId: 'reb_shared',
+    packTitle: 'Paket Rebutan',
+    items: Array.from({length: 8}, (_, i) => makeMcq(`reb_${i + 1}`)),
+  };
+
+  const built = buildOfficialEnvelopeDecks({
+    teamCount: 3,
+    scaleId: 'standar',
+    wajibSources,
+    lemparanSources,
+    rebutanSource,
+    answerMethod: 'screen_click',
+    shuffleOrder: true,
+    seed: 'official-shuffle-regression',
+  });
+
+  assert.equal(built.wajibEnvelopes.length, 3);
+  assert.equal(built.lemparanEnvelopes.length, 3);
+  assert.deepEqual(
+    built.wajibEnvelopes.map((e) => e.letter),
+    ['A', 'B', 'C'],
+  );
+  assert.deepEqual(
+    built.lemparanEnvelopes.map((e) => e.letter),
+    ['A', 'B', 'C'],
+  );
+  assert.equal(built.effectiveWajibQuota, 3);
+  assert.equal(built.effectiveLemparanQuota, 2);
+  assert.equal(built.effectiveRebutanCount, 8);
+});
+
+test('Solo mode initializes positive adaptive timers and 0s unlimited timers cleanly across Wajib -> Lemparan -> Rebutan', () => {
+  const items: UniversalQuestionItem[] = Array.from({length: 12}, (_, i) =>
+    makeMcq(`solo_${i + 1}`),
+  );
+  const decks = buildAutoSplitDecks({
+    packId: 'solo_pack',
+    packTitle: 'Solo Pack',
+    items,
+    teamCount: 1,
+    scaleId: 'kilat',
+    answerMethod: 'screen_click',
+    seed: 'solo-timer-regression',
+  });
+
+  // 1. Adaptive Solo starts Wajib Soal 1 with positive timer (>= 20s) and valid answeringTeamId
+  const adaptiveCfg = {
+    ...createDefaultLccConfig('solo'),
+    scaleId: 'kilat' as const,
+    timerMode: 'adaptive' as const,
+    wajibTimerSeconds: 25,
+    rebutanTimerSeconds: 15,
+  };
+  let s = createLccMatchState(adaptiveCfg, decks, 1000);
+  s = advanceFromRoundBumper(s);
+  assert.equal(s.phase, 'question_active');
+  assert.equal(s.activeQuestion?.answeringTeamId, 'team_1');
+  assert.equal(s.activeQuestion?.answerTimerSeconds, 25);
+
+  // 2. Unlimited Solo sets answerTimerSeconds = 0 across Wajib, Lemparan, and Rebutan
+  const unlimitedCfg = {
+    ...createDefaultLccConfig('solo'),
+    scaleId: 'kilat' as const,
+    timerMode: 'unlimited' as const,
+  };
+  let u = createLccMatchState(unlimitedCfg, decks, 2000);
+  u = advanceFromRoundBumper(u);
+  assert.equal(u.phase, 'question_active');
+  assert.equal(u.activeQuestion?.round, 'wajib');
+  assert.equal(u.activeQuestion?.answerTimerSeconds, 0);
+
+  // Complete 2 Wajib questions -> enter Lemparan bumper -> Lemparan Soal 1
+  for (let i = 0; i < 2; i++) {
+    u = submitActiveAnswer(u, {isCorrect: true});
+    u = advanceAfterFeedback(u);
+  }
+  assert.equal(u.phase, 'round_bumper');
+  assert.equal(u.round, 'lemparan');
+  u = advanceFromRoundBumper(u);
+  assert.equal(u.phase, 'question_active');
+  assert.equal(u.activeQuestion?.answerTimerSeconds, 0);
+
+  // Complete 1 Lemparan question -> enter Rebutan bumper -> Rebutan Soal 1
+  u = submitActiveAnswer(u, {isCorrect: true});
+  u = advanceAfterFeedback(u);
+  assert.equal(u.phase, 'round_bumper');
+  assert.equal(u.round, 'rebutan');
+  u = advanceFromRoundBumper(u);
+  assert.equal(u.phase, 'question_active');
+  assert.equal(u.activeQuestion?.answerTimerSeconds, 0);
+});
+
+
