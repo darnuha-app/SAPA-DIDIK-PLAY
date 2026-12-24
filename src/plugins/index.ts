@@ -7,10 +7,12 @@ import {matchAndConnectPlugin} from './match-and-connect';
 import {millionaireQuizPlugin} from './millionaire-quiz';
 import {monopolyQuizTourPlugin} from './monopoly-quiz-tour';
 import {mysteryRevealPlugin} from './mystery-reveal';
+import {numberGhostHunterPlugin} from './number-ghost-hunter';
 import {skyClimbPlatformerPlugin} from './sky-climb-platformer';
 import {sortAndClassifyPlugin} from './sort-and-classify';
 import {tkaQuestClimbPlugin} from './tka-quest-climb';
 import {tugOfWarPlugin} from './tug-of-war';
+import {tugOfWarPremiumPlugin} from './tug-of-war-premium';
 
 let initialized = false;
 
@@ -23,6 +25,7 @@ export function registerAllGamePlugins(): void {
     return;
   }
   gamePluginRegistry.register(tugOfWarPlugin);
+  gamePluginRegistry.register(tugOfWarPremiumPlugin);
   gamePluginRegistry.register(matchAndConnectPlugin);
   gamePluginRegistry.register(millionaireQuizPlugin);
   gamePluginRegistry.register(sortAndClassifyPlugin);
@@ -33,6 +36,7 @@ export function registerAllGamePlugins(): void {
   gamePluginRegistry.register(skyClimbPlatformerPlugin);
   gamePluginRegistry.register(calistungWonderlandPlugin);
   gamePluginRegistry.register(lccChampionStagePlugin);
+  gamePluginRegistry.register(numberGhostHunterPlugin);
   gamePluginRegistry.register(ergonomicSandboxPlugin);
   initialized = true;
 }
