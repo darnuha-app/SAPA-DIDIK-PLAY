@@ -1,6 +1,10 @@
 import React, {useEffect, useId, useRef, useState} from 'react';
 import {gameMotion} from '../core/games/motionPreference';
 import type {GamePluginDefinition} from '../core/registry/types';
+const tugPremiumBannerWebp = new URL(
+  '../plugins/tug-of-war-premium/assets-pwa/thumb-banner-1280.webp',
+  import.meta.url,
+).href;
 
 export interface AnimatedGameSceneThumbnailProps {
   gameId: string;
@@ -358,6 +362,41 @@ function renderGameSceneSvg(
             TIM BIRU
           </text>
         </svg>
+      );
+
+    // 1B. Tarik Tambang Premium (tug_of_war_premium) — Bundled 16:9 WebP Banner + Animated Gold Sparkles
+    case 'tug_of_war_premium':
+      return (
+        <div className="relative h-full w-full overflow-hidden bg-[#0F1B2D]">
+          <img
+            src={tugPremiumBannerWebp}
+            alt=""
+            aria-hidden="true"
+            className="h-full w-full object-cover"
+          />
+          <svg
+            viewBox="0 0 360 202"
+            className="pointer-events-none absolute inset-0 h-full w-full"
+            aria-hidden="true"
+          >
+            {[
+              {x: 36, y: 38, delay: '0ms'},
+              {x: 180, y: 24, delay: '320ms'},
+              {x: 324, y: 38, delay: '640ms'},
+              {x: 180, y: 174, delay: '960ms'},
+            ].map((sp, idx) => (
+              <circle
+                key={`towp-sp-${idx}`}
+                cx={sp.x}
+                cy={sp.y}
+                r="2.8"
+                fill="#FDE047"
+                style={{animationDelay: sp.delay}}
+                className="sdp-scene-anim sdp-anim-twinkle"
+              />
+            ))}
+          </svg>
+        </div>
       );
 
     // 2. Game 02: Tarik Garis: Match & Connect
@@ -1999,6 +2038,42 @@ function renderGameSceneSvg(
             />
           ))}
         </svg>
+      );
+
+    // 29. Pemburu Pengetahuan (number_ghost_hunter) — Key-Art Thumbnail + Animated Fireflies
+    case 'number_ghost_hunter':
+      return (
+        <div className="relative h-full w-full overflow-hidden bg-[#061322]">
+          <img
+            src="/assets/aistudio/Gemini_Generated_Image__12__6c86459e.jpg"
+            alt=""
+            aria-hidden="true"
+            referrerPolicy="no-referrer"
+            className="h-full w-full object-cover"
+          />
+          <svg
+            viewBox="0 0 360 202"
+            className="pointer-events-none absolute inset-0 h-full w-full"
+            aria-hidden="true"
+          >
+            {[
+              {x: 34, y: 122, delay: '0ms'},
+              {x: 84, y: 48, delay: '280ms'},
+              {x: 278, y: 46, delay: '560ms'},
+              {x: 326, y: 118, delay: '840ms'},
+            ].map((ff, idx) => (
+              <circle
+                key={`ngh-ff-${idx}`}
+                cx={ff.x}
+                cy={ff.y}
+                r="2.4"
+                fill="#FEF08A"
+                style={{animationDelay: ff.delay}}
+                className="sdp-scene-anim sdp-anim-twinkle"
+              />
+            ))}
+          </svg>
+        </div>
       );
 
     case 'ergonomic-storage-sandbox':

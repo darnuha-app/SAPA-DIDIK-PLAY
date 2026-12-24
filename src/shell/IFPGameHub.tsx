@@ -1170,37 +1170,61 @@ export const IFPGameHub: React.FC<IFPGameHubProps> = ({
 
                             <div className="border-t border-[#EFECE6] pt-2.5">
                               {resolved.isTierLocked ? (
-                                remoteConfig.checkoutUrl ? (
-                                  <a
-                                    href={remoteConfig.checkoutUrl}
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                    data-testid={`upgrade-plugin-${plugin.id}`}
-                                    className="sdp-pressable flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-xl bg-[#151B26] px-3 text-xs font-bold text-white hover:bg-[#1E293B]"
-                                  >
-                                    <Lock
-                                      className="h-3.5 w-3.5 shrink-0"
-                                      aria-hidden="true"
-                                    />
-                                    <span>
-                                      Upgrade {TIER_LABELS[resolved.minTier]}
+                                <div className="flex flex-col gap-2">
+                                  {remoteConfig.checkoutUrl ? (
+                                    <a
+                                      href={remoteConfig.checkoutUrl}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      data-testid={`upgrade-plugin-${plugin.id}`}
+                                      className="sdp-pressable flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-xl bg-[#151B26] px-3 text-xs font-bold text-white hover:bg-[#1E293B]"
+                                    >
+                                      <Lock
+                                        className="h-3.5 w-3.5 shrink-0"
+                                        aria-hidden="true"
+                                      />
+                                      <span>
+                                        Upgrade {TIER_LABELS[resolved.minTier]}
+                                      </span>
+                                      <ExternalLink
+                                        className="h-3.5 w-3.5 shrink-0"
+                                        aria-hidden="true"
+                                      />
+                                    </a>
+                                  ) : (
+                                    <span className="flex min-h-[40px] w-full items-center justify-center gap-1 rounded-xl border border-[#FDE68A] bg-[#FEF7E6] px-3 text-[11px] font-bold text-[#92400E]">
+                                      <Lock
+                                        className="h-3.5 w-3.5 shrink-0"
+                                        aria-hidden="true"
+                                      />
+                                      <span>
+                                        Paket {TIER_LABELS[resolved.minTier]}
+                                      </span>
                                     </span>
-                                    <ExternalLink
-                                      className="h-3.5 w-3.5 shrink-0"
-                                      aria-hidden="true"
-                                    />
-                                  </a>
-                                ) : (
-                                  <span className="flex min-h-[40px] w-full items-center justify-center gap-1 rounded-xl border border-[#FDE68A] bg-[#FEF7E6] px-3 text-[11px] font-bold text-[#92400E]">
-                                    <Lock
-                                      className="h-3.5 w-3.5 shrink-0"
-                                      aria-hidden="true"
-                                    />
-                                    <span>
-                                      Paket {TIER_LABELS[resolved.minTier]}
-                                    </span>
-                                  </span>
-                                )
+                                  )}
+                                  {plugin.id === 'tug_of_war_premium' && (
+                                    <button
+                                      type="button"
+                                      data-testid={`preview-plugin-${plugin.id}`}
+                                      disabled={!compatible}
+                                      onClick={() => {
+                                        if (activePack) {
+                                          setDiscoveryPrefs(
+                                            recordPackUsed(activePack.id),
+                                          );
+                                        }
+                                        onLaunchPlugin(plugin);
+                                      }}
+                                      className="sdp-pressable flex min-h-[40px] w-full items-center justify-center gap-1.5 rounded-xl border border-[#DFDCD4] bg-white px-3 text-xs font-bold text-[#151B26] hover:bg-[#F9F8F5] disabled:cursor-not-allowed disabled:opacity-50"
+                                    >
+                                      <Play
+                                        className="h-3.5 w-3.5 shrink-0"
+                                        aria-hidden="true"
+                                      />
+                                      <span>Pratinjau Lobi</span>
+                                    </button>
+                                  )}
+                                </div>
                               ) : (
                                 <button
                                   type="button"

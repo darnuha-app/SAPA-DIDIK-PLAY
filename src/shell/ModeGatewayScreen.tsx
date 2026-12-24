@@ -135,6 +135,7 @@ export const ModeGatewayScreen: React.FC<ModeGatewayScreenProps> = ({
   const [lockedModalPlugin, setLockedModalPlugin] = useState<{
     title: string;
     minTier: SubscriptionTier;
+    plugin?: GamePluginDefinition;
   } | null>(null);
   const [selectedComingSoonGame, setSelectedComingSoonGame] =
     useState<ShowcaseRoadmapGame | null>(null);
@@ -198,6 +199,7 @@ export const ModeGatewayScreen: React.FC<ModeGatewayScreenProps> = ({
       setLockedModalPlugin({
         title: resolved.title,
         minTier: resolved.minTier,
+        plugin: resolved.plugin,
       });
       return;
     }
@@ -885,6 +887,25 @@ export const ModeGatewayScreen: React.FC<ModeGatewayScreenProps> = ({
                   <ExternalLink className="h-4 w-4" aria-hidden="true" />
                 </a>
               )}
+
+              {lockedModalPlugin.plugin?.id === 'tug_of_war_premium' &&
+                onQuickPlayPlugin && (
+                  <button
+                    type="button"
+                    data-testid="license-modal-preview-lobby-btn"
+                    onClick={() => {
+                      const previewPlugin = lockedModalPlugin.plugin;
+                      setLockedModalPlugin(null);
+                      if (previewPlugin) {
+                        onQuickPlayPlugin(previewPlugin);
+                      }
+                    }}
+                    className="sdp-pressable flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl border border-[#FDE68A] bg-[#FEF7E6] px-4 text-sm font-bold text-[#B45309] hover:bg-[#FEF3C7]"
+                  >
+                    <span>Lihat Pratinjau Lobi &amp; Arena</span>
+                    <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                  </button>
+                )}
             </div>
           </div>
         </div>
