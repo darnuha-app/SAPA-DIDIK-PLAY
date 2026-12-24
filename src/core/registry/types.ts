@@ -55,6 +55,10 @@ export interface GameStagePluginProps {
   onExitToHub?: () => void;
   /** Optional initial play mode requested by the shell or lobby (defaults to plugin's defaultPlayMode) */
   initialPlayMode?: PlayMode;
+  /** Optional offline license status passed to premium plugins for lobby start gating */
+  isLicensedOffline?: boolean;
+  /** Optional upgrade/activation callback triggered from a premium plugin preview lobby */
+  onRequireUpgrade?: () => void;
 }
 
 export interface GamePluginDefinition {

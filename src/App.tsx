@@ -48,7 +48,7 @@ import {
   saveRemoteConfigAsAdmin,
   syncStarterFreePacksToIndexedDb,
 } from './core/config/remoteConfigService';
-import {TIER_LABELS} from './core/config/tierLogic';
+import {TIER_LABELS, hasTierAccess, normalizeTier} from './core/config/tierLogic';
 import {
   fetchAndMergeGamePlayStats,
   loadCachedGamePlayStats,
@@ -848,6 +848,14 @@ export default function App() {
     handleOpenHomeFeature('ai_builder');
   }, [handleOpenHomeFeature, isAuthenticated, hasTeacherWorkspaceAccess]);
 
+  const handleRequirePluginUpgrade = useCallback(() => {
+    hybridAudioPlayer.stop();
+    if (isAuthenticated && hasTeacherWorkspaceAccess) {
+      setActivePlugin(null);
+    }
+    handleOpenHomeFeature('langganan');
+  }, [handleOpenHomeFeature, isAuthenticated, hasTeacherWorkspaceAccess]);
+
   const handleOpenDiagnosticSandbox = useCallback(() => {
     const sandbox = gamePluginRegistry.getById('ergonomic-storage-sandbox');
     if (!sandbox) return;
@@ -1065,6 +1073,23 @@ export default function App() {
     [],
   );
 
+  const isStagePluginLicensed = useMemo(() => {
+    if (!activePlugin) return true;
+    const override = remoteConfig.gameOverrides[activePlugin.id];
+    const requiredTier = normalizeTier(
+      override?.minTier ?? activePlugin.minTier ?? 'free',
+    );
+    return (
+      isRootAdmin ||
+      hasTierAccess(licenseEvaluation.effectiveTier, requiredTier)
+    );
+  }, [
+    activePlugin,
+    remoteConfig.gameOverrides,
+    isRootAdmin,
+    licenseEvaluation.effectiveTier,
+  ]);
+
   if (!isReady) {
     return (
       <div className="flex min-h-dvh items-center justify-center bg-[#F7F6F2] px-6 text-center text-[#151B26]">
@@ -1249,6 +1274,8 @@ export default function App() {
                 : undefined
             }
             onExitToHub={handleExitPluginToHub}
+            isLicensedOffline={isStagePluginLicensed}
+            onRequireUpgrade={handleRequirePluginUpgrade}
           />
         </IFPTeachingStage>
       )}
