@@ -43,6 +43,12 @@ const KNOWN_GAME_CATEGORY_META: Record<string, HomeGameCategoryMeta> = {
     textHex: '#3730A3',
     iconKind: 'compass',
   },
+  millionaire_quiz_premium: {
+    label: 'Kuis Pendakian Pro',
+    bgHex: '#FFFBEB',
+    textHex: '#B45309',
+    iconKind: 'compass',
+  },
   sort_and_classify: {
     label: 'Pilah Cepat',
     bgHex: '#ECFAF8',

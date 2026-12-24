@@ -14,7 +14,6 @@ import {
   QrCode,
   RotateCcw,
   Search,
-  Sparkles,
   UserCircle2,
   Users,
   X,
@@ -38,6 +37,7 @@ import type {LocalTeacherProfile} from '../core/storage/schema';
 import {resolveLocalSvgAsset} from '../design/localShapes';
 import {AnimatedGameSceneThumbnail} from './AnimatedGameSceneThumbnail';
 import {ComingSoonShowcaseModal} from './ComingSoonShowcaseModal';
+import {GatewayHeroSpotlight} from './GatewayHeroSpotlight';
 import {
   getGameCategoryMeta,
   type HomeGameCategoryMeta,
@@ -116,7 +116,10 @@ export const ModeGatewayScreen: React.FC<ModeGatewayScreenProps> = ({
   isAuthenticated,
   userRole = 'teacher',
   userTier,
+  isOnline,
   isRootAdmin,
+  packCount,
+  totalQuestionCount,
   playStats = {},
   onEnterTeacherPrep,
   onEnterIFPGate,
@@ -128,6 +131,7 @@ export const ModeGatewayScreen: React.FC<ModeGatewayScreenProps> = ({
     Record<string, boolean>
   >({});
   const [searchQuery, setSearchQuery] = useState('');
+  const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
   const [tabFilter, setTabFilter] = useState<ShowcaseFilterTab>('all');
   const [educationLevelFilter, setEducationLevelFilter] = useState<
     EducationLevel | 'all'
@@ -219,6 +223,38 @@ export const ModeGatewayScreen: React.FC<ModeGatewayScreenProps> = ({
   const showLoginButton = !isAuthenticated;
   const isTeacherRole = canAccessTeacherWorkspace(userRole);
   const trimmedSearch = searchQuery.trim();
+  const isMobileSearchExpanded = mobileSearchOpen || searchQuery.length > 0;
+
+  const baselineCatalogSummary = useMemo(() => {
+    const readyList = filterShowcaseCatalog({
+      activeCatalogItems: resolvedCatalogItems,
+      registeredPluginIds,
+      tabFilter: 'ready',
+      educationLevel: 'all',
+      playStats,
+      searchQuery: '',
+    }).activeGames;
+
+    const comingSoonList = filterShowcaseCatalog({
+      activeCatalogItems: resolvedCatalogItems,
+      registeredPluginIds,
+      tabFilter: 'coming_soon',
+      educationLevel: 'all',
+      playStats,
+      searchQuery: '',
+    }).comingSoonGames;
+
+    const featured =
+      readyList.find((item) => item.plugin.id === 'millionaire_quiz_premium') ??
+      readyList[0] ??
+      null;
+
+    return {
+      featured,
+      readyCount: readyList.length,
+      comingSoonCount: comingSoonList.length,
+    };
+  }, [resolvedCatalogItems, registeredPluginIds, playStats]);
 
   const headerCountText = trimmedSearch
     ? `${catalogResult.totalVisibleCount} hasil pencarian`
@@ -232,12 +268,12 @@ export const ModeGatewayScreen: React.FC<ModeGatewayScreenProps> = ({
       data-testid="mode-gateway"
       className="flex min-h-dvh flex-col bg-[#F7F6F2] text-[#151B26]"
     >
-      {/* Clean Header: Brand + Search + Single Primary Auth/Workspace Action */}
+      {/* Clean Header: Brand + Inline/Expandable Search + Masuk/Daftar (or Ruang Guru) */}
       <header className="sticky top-0 z-20 border-b border-[#E6E3DB] bg-white/95 backdrop-blur-sm">
-        <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:flex-nowrap sm:gap-5 sm:px-6">
-          {/* Zone 1: Brand Wordmark + Short Classroom Subtitle */}
-          <div className="order-1 flex min-w-0 items-center gap-2.5">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-[#DFDCD4] bg-[#F9F8F5] text-lg">
+        <div className="mx-auto grid w-full max-w-6xl grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-2 px-3 py-2 sm:flex sm:flex-nowrap sm:justify-between sm:gap-6 sm:px-6 sm:py-3">
+          {/* Zone 1: Brand Wordmark */}
+          <div className="order-1 flex min-w-0 items-center gap-2 sm:gap-2.5">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-[#DFDCD4] bg-[#F9F8F5] text-base sm:h-10 sm:w-10 sm:text-lg">
               {remoteConfig.logoType === 'url' &&
               remoteConfig.logoValue &&
               !logoImgFailed ? (
@@ -261,18 +297,22 @@ export const ModeGatewayScreen: React.FC<ModeGatewayScreenProps> = ({
             <div className="min-w-0">
               <span
                 data-testid="gateway-brand-wordmark"
-                className="block truncate font-display text-base font-extrabold leading-tight tracking-tight text-[#151B26] whitespace-nowrap sm:text-lg"
+                className="block truncate font-display text-sm font-extrabold leading-tight tracking-tight text-[#151B26] whitespace-nowrap sm:text-lg"
               >
                 {remoteConfig.appName}
               </span>
-              <span className="block truncate text-[11px] font-medium text-[#5F6A7B]">
+              <span className="hidden truncate text-[11px] font-medium text-[#5F6A7B] sm:block">
                 Permainan Kelas Interaktif
               </span>
             </div>
           </div>
 
-          {/* Zone 2: Clean Header Search Input */}
-          <div className="order-3 w-full sm:order-2 sm:max-w-sm sm:flex-1 md:max-w-md">
+          {/* Zone 2: Responsive Search Input (Always visible on sm+; expandable full-width row on mobile) */}
+          <div
+            className={`order-3 col-span-2 w-full sm:order-2 sm:block sm:max-w-sm sm:flex-1 md:max-w-md ${
+              isMobileSearchExpanded ? 'block' : 'hidden'
+            }`}
+          >
             <div className="relative flex items-center">
               <Search
                 className="pointer-events-none absolute left-3 h-4 w-4 text-[#6B7280]"
@@ -301,8 +341,29 @@ export const ModeGatewayScreen: React.FC<ModeGatewayScreenProps> = ({
             </div>
           </div>
 
-          {/* Zone 3: Single Primary Auth / Workspace Action */}
-          <div className="order-2 flex shrink-0 items-center sm:order-3">
+          {/* Zone 3: Mobile Search Toggle + Primary Auth / Workspace Action */}
+          <div className="order-2 flex shrink-0 items-center gap-1.5 sm:order-3 sm:gap-2">
+            <button
+              type="button"
+              data-testid="mobile-search-toggle-btn"
+              aria-expanded={isMobileSearchExpanded}
+              aria-label={
+                isMobileSearchExpanded ? 'Tutup pencarian' : 'Cari game'
+              }
+              onClick={() => setMobileSearchOpen((prev) => !prev)}
+              className={`sdp-pressable flex h-11 w-11 items-center justify-center rounded-xl border transition-colors sm:hidden ${
+                isMobileSearchExpanded
+                  ? 'border-[#1B4FD8] bg-[#EEF3FF] text-[#1B4FD8]'
+                  : 'border-[#DFDCD4] bg-[#F9F8F5] text-[#3D4756] hover:bg-[#EFECE6]'
+              }`}
+            >
+              {isMobileSearchExpanded && searchQuery.length === 0 ? (
+                <X className="h-4 w-4" aria-hidden="true" />
+              ) : (
+                <Search className="h-4 w-4" aria-hidden="true" />
+              )}
+            </button>
+
             <button
               type="button"
               data-testid="gateway-enter-teacher-btn"
@@ -315,7 +376,7 @@ export const ModeGatewayScreen: React.FC<ModeGatewayScreenProps> = ({
                       : 'login',
                 )
               }
-              className={`sdp-pressable inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl px-3.5 text-xs font-extrabold transition-colors whitespace-nowrap shrink-0 sm:min-h-[42px] sm:px-4 sm:text-sm ${
+              className={`sdp-pressable inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl px-3 text-xs font-extrabold transition-colors whitespace-nowrap shrink-0 sm:min-h-[42px] sm:px-4 sm:text-sm ${
                 showLoginButton
                   ? 'bg-[#151B26] text-white hover:bg-[#1E293B]'
                   : 'border border-[#C7D7FE] bg-[#EEF3FF] text-[#1B4FD8] hover:bg-[#E0E9FF]'
@@ -341,7 +402,7 @@ export const ModeGatewayScreen: React.FC<ModeGatewayScreenProps> = ({
       </header>
 
       {/* Main Showcase Catalog */}
-      <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col px-4 py-6 sm:px-6 sm:py-8">
+      <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col px-4 py-5 sm:px-6 sm:py-6">
         {/* Optional Root Admin Announcement Banner */}
         {remoteConfig.announcementEnabled &&
           remoteConfig.announcementMessage.trim().length > 0 && (
@@ -370,18 +431,41 @@ export const ModeGatewayScreen: React.FC<ModeGatewayScreenProps> = ({
             </div>
           )}
 
+        {/* Featured Hero Spotlight + Authentic Value Strip */}
+        <GatewayHeroSpotlight
+          featuredItem={baselineCatalogSummary.featured}
+          readyGameCount={baselineCatalogSummary.readyCount}
+          comingSoonCount={baselineCatalogSummary.comingSoonCount}
+          packCount={packCount}
+          totalQuestionCount={totalQuestionCount}
+          isOnline={isOnline}
+          onPlayFeatured={handleCardPlayClick}
+        />
+
         {/* Section Header + Combined Filter Toolbar */}
         <section aria-label="Etalase Permainan Edukasi" className="pb-8">
-          <div className="flex flex-wrap items-baseline justify-between gap-2">
-            <h1 className="font-display text-2xl font-extrabold tracking-tight text-[#151B26] [text-wrap:balance] sm:text-[28px]">
-              Etalase Permainan Edukasi
-            </h1>
-            <p
-              data-testid="home-games-count"
-              className="text-xs font-semibold text-[#5F6A7B] tabular-nums sm:text-sm"
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+              <h2 className="font-display text-xl font-extrabold tracking-tight text-[#151B26] [text-wrap:balance] sm:text-2xl">
+                Etalase Permainan Edukasi
+              </h2>
+              <p
+                data-testid="home-games-count"
+                className="text-xs font-semibold text-[#5F6A7B] tabular-nums sm:text-sm"
+              >
+                {headerCountText}
+              </p>
+            </div>
+
+            <button
+              type="button"
+              data-testid="toolbar-enter-ifp-btn"
+              onClick={onEnterIFPGate}
+              className="sdp-pressable hidden min-h-[40px] items-center gap-2 rounded-xl border border-[#C7D7FE] bg-[#EEF3FF] px-3.5 text-xs font-extrabold text-[#1B4FD8] hover:bg-[#E0E9FF] whitespace-nowrap shrink-0 md:inline-flex"
             >
-              {headerCountText}
-            </p>
+              <QrCode className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span>Papan Sekolah (QR)</span>
+            </button>
           </div>
 
           {/* Filter Toolbar: Status/Category/License Tabs + PAUD-SMA Education Level Control */}
@@ -489,7 +573,7 @@ export const ModeGatewayScreen: React.FC<ModeGatewayScreenProps> = ({
                 type="button"
                 data-testid="home-reset-filters-btn"
                 onClick={handleResetFilters}
-                className="sdp-pressable mt-4 inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl bg-[#1B4FD8] px-4 text-xs font-extrabold text-white hover:bg-[#163FB0] sm:text-sm"
+                className="sdp-pressable mt-4 inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl bg-[#1B4FD8] px-4 text-xs font-extrabold text-white hover:bg-[#163FB0] sm:text-sm"
               >
                 <RotateCcw className="h-4 w-4" aria-hidden="true" />
                 <span>Tampilkan Semua Game</span>
@@ -497,22 +581,18 @@ export const ModeGatewayScreen: React.FC<ModeGatewayScreenProps> = ({
             </div>
           ) : (
             <div className="mt-6 space-y-10">
-              {/* SECTION 1 (TOP): 6 GAME SIAP DIMAINKAN (Grid Seimbang 3×2 Desktop/IFP) */}
+              {/* SECTION 1 (TOP): SIAP DIMAINKAN — HP 1-col list | Tablet 2-col horizontal | Laptop/IFP 3-4 col vertical */}
               {catalogResult.activeGames.length > 0 && (
                 <section
                   aria-label="Siap Dimainkan"
                   data-testid="showcase-ready-section"
                 >
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2">
-                      <span
-                        aria-hidden="true"
-                        className="h-2.5 w-2.5 rounded-full bg-[#0F766E]"
-                      />
+                  <div className="flex flex-wrap items-baseline justify-between gap-2">
+                    <div className="flex items-baseline gap-2.5">
                       <h2 className="font-display text-lg font-extrabold tracking-tight text-[#151B26] sm:text-xl">
                         Siap Dimainkan
                       </h2>
-                      <span className="rounded-lg bg-[#ECFAF8] px-2 py-0.5 text-xs font-extrabold text-[#0F766E] tabular-nums">
+                      <span className="text-xs font-bold text-[#0F766E] tabular-nums sm:text-sm">
                         {catalogResult.activeGames.length} Game
                       </span>
                     </div>
@@ -520,7 +600,7 @@ export const ModeGatewayScreen: React.FC<ModeGatewayScreenProps> = ({
 
                   <div
                     data-testid="home-game-grid"
-                    className="mt-3.5 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3"
+                    className="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-2 sm:gap-3.5 lg:grid-cols-3 lg:gap-4 xl:grid-cols-4"
                   >
                     {catalogResult.activeGames.map((resolved) => {
                       const {plugin} = resolved;
@@ -545,14 +625,14 @@ export const ModeGatewayScreen: React.FC<ModeGatewayScreenProps> = ({
                           disabled={isComingSoon}
                           data-testid={`home-game-card-${plugin.id}`}
                           onClick={() => handleCardPlayClick(resolved)}
-                          className={`sdp-showcase-card group sdp-pressable flex flex-col rounded-2xl border bg-white p-3 text-left transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1B4FD8] sm:p-3.5 ${
+                          className={`sdp-showcase-card group sdp-pressable flex flex-row items-center gap-3 rounded-2xl border bg-white p-2.5 text-left transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1B4FD8] sm:items-stretch sm:gap-3 sm:p-3 lg:flex-col lg:gap-0 lg:p-3.5 ${
                             isComingSoon
                               ? 'cursor-not-allowed border-[#E6E3DB] opacity-75'
                               : 'border-[#DFDCD4] hover:-translate-y-0.5 hover:border-[#1B4FD8]/50 hover:shadow-sm'
                           }`}
                         >
                           {/* 16:9 Animated Action Scene Thumbnail */}
-                          <div className="relative aspect-video w-full overflow-hidden rounded-xl border border-[#EFECE6] bg-[#F7F6F2]">
+                          <div className="relative aspect-video w-28 shrink-0 overflow-hidden rounded-xl border border-[#EFECE6] bg-[#F7F6F2] sm:w-32 md:w-36 lg:w-full">
                             {hasCustomUrlBanner ? (
                               <img
                                 src={resolved.iconValue}
@@ -571,7 +651,7 @@ export const ModeGatewayScreen: React.FC<ModeGatewayScreenProps> = ({
                                 <img
                                   src={svgIcon.svgPath}
                                   alt={resolved.title}
-                                  className="h-20 w-20 object-contain"
+                                  className="h-14 w-14 object-contain sm:h-16 sm:w-16 lg:h-20 lg:w-20"
                                 />
                               </div>
                             ) : (
@@ -583,77 +663,123 @@ export const ModeGatewayScreen: React.FC<ModeGatewayScreenProps> = ({
                             )}
                           </div>
 
-                          {/* Clean Card Body: Category Badge + Bold Title (Zero truncated descriptions) */}
-                          <div className="flex flex-1 flex-col px-1 pt-3">
-                            <div className="flex flex-wrap items-center gap-1.5">
-                              <span
-                                className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-[11px] font-bold"
-                                style={{
-                                  backgroundColor: categoryMeta.bgHex,
-                                  color: categoryMeta.textHex,
-                                }}
-                              >
-                                {renderCategoryIcon(categoryMeta.iconKind)}
-                                <span>{categoryMeta.label}</span>
-                              </span>
+                          {/* Card Body + Bottom Metadata & Action */}
+                          <div className="flex min-w-0 flex-1 flex-col justify-between lg:px-0.5 lg:pt-3">
+                            <div className="min-w-0">
+                              {/* Clean unboxed metadata kicker (zero pill clutter) */}
+                              <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] font-bold">
+                                <span
+                                  className="inline-flex items-center gap-1"
+                                  style={{color: categoryMeta.textHex}}
+                                >
+                                  {renderCategoryIcon(categoryMeta.iconKind)}
+                                  <span>{categoryMeta.label}</span>
+                                </span>
+                                {resolved.isNew && (
+                                  <>
+                                    <span
+                                      aria-hidden="true"
+                                      className="text-[#94A3B8]"
+                                    >
+                                      ·
+                                    </span>
+                                    <span className="text-[#0F766E]">Baru</span>
+                                  </>
+                                )}
+                              </div>
 
-                              {resolved.isNew && (
-                                <span className="inline-flex items-center rounded-lg bg-[#ECFAF8] px-2 py-1 text-[11px] font-extrabold text-[#0F766E]">
-                                  Baru
+                              <h3 className="mt-1 line-clamp-2 font-display text-[15px] font-extrabold leading-snug text-[#151B26] group-hover:text-[#1B4FD8] sm:text-base lg:mt-1.5 lg:text-[17px]">
+                                {resolved.title}
+                              </h3>
+
+                              {/* Mobile & Tablet sub-metadata */}
+                              <p className="mt-1 truncate text-[11px] font-medium text-[#5F6A7B] lg:hidden">
+                                {formatEducationLevelsSummary(
+                                  resolved.educationLevels,
+                                )}{' '}
+                                ·{' '}
+                                <span
+                                  className={
+                                    resolved.minTier === 'free'
+                                      ? 'font-semibold text-[#0F766E]'
+                                      : 'font-semibold text-[#1B4FD8]'
+                                  }
+                                >
+                                  {SHORT_TIER_NAME[resolved.minTier]}
+                                </span>
+                              </p>
+                            </div>
+
+                            {/* Tablet inline CTA + Desktop/IFP bottom footer row */}
+                            <div className="hidden sm:mt-2 sm:flex sm:items-center sm:justify-between sm:gap-2 lg:mt-3 lg:border-t lg:border-[#EFECE6] lg:pt-3">
+                              <div className="hidden min-w-0 items-center gap-1.5 text-xs font-medium text-[#5F6A7B] lg:flex">
+                                <span className="truncate">
+                                  {formatEducationLevelsSummary(
+                                    resolved.educationLevels,
+                                  )}
+                                </span>
+                                <span aria-hidden="true">·</span>
+                                <span
+                                  className={
+                                    resolved.minTier === 'free'
+                                      ? 'font-semibold text-[#0F766E]'
+                                      : 'font-semibold text-[#1B4FD8]'
+                                  }
+                                >
+                                  {SHORT_TIER_NAME[resolved.minTier]}
+                                </span>
+                              </div>
+
+                              {resolved.isTierLocked ? (
+                                <span
+                                  data-testid={`home-locked-plugin-${plugin.id}`}
+                                  className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-[#FEF7E6] px-2.5 py-1.5 text-xs font-bold text-[#B45309] whitespace-nowrap"
+                                >
+                                  <Lock
+                                    className="h-3.5 w-3.5"
+                                    aria-hidden="true"
+                                  />
+                                  <span>
+                                    {SHORT_TIER_NAME[resolved.minTier]}
+                                  </span>
+                                </span>
+                              ) : isComingSoon ? (
+                                <span className="shrink-0 text-xs font-semibold text-[#5F6A7B] whitespace-nowrap">
+                                  Segera Hadir
+                                </span>
+                              ) : (
+                                <span
+                                  data-testid={`home-play-plugin-${plugin.id}`}
+                                  className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-[#DFDCD4] bg-[#F9F8F5] px-2.5 py-1.5 text-xs font-extrabold text-[#151B26] transition-colors group-hover:border-[#1B4FD8] group-hover:bg-[#1B4FD8] group-hover:text-white whitespace-nowrap"
+                                >
+                                  <span>Main</span>
+                                  <ArrowRight
+                                    className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5"
+                                    aria-hidden="true"
+                                  />
                                 </span>
                               )}
                             </div>
-
-                            <h3 className="mt-2 font-display text-lg font-extrabold leading-snug text-[#151B26] group-hover:text-[#1B4FD8]">
-                              {resolved.title}
-                            </h3>
                           </div>
 
-                          {/* Bottom Metadata + Clear Play CTA */}
-                          <div className="mt-3 flex w-full items-center justify-between gap-2 border-t border-[#EFECE6] px-1 pt-3">
-                            <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs font-medium text-[#5F6A7B]">
-                              <span className="truncate">
-                                {formatEducationLevelsSummary(
-                                  resolved.educationLevels,
-                                )}
-                              </span>
-                              <span aria-hidden="true">·</span>
-                              <span
-                                className={
-                                  resolved.minTier === 'free'
-                                    ? 'font-semibold text-[#0F766E]'
-                                    : 'font-semibold text-[#1B4FD8]'
-                                }
-                              >
-                                {SHORT_TIER_NAME[resolved.minTier]}
-                              </span>
-                            </div>
-
+                          {/* Mobile (<640px) compact 44x44px tap action so title never clips at 360px */}
+                          <div className="flex shrink-0 items-center sm:hidden">
                             {resolved.isTierLocked ? (
                               <span
-                                data-testid={`home-locked-plugin-${plugin.id}`}
-                                className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-[#FEF7E6] px-2.5 py-1.5 text-xs font-bold text-[#B45309] whitespace-nowrap"
+                                aria-label={`Terkunci (${SHORT_TIER_NAME[resolved.minTier]})`}
+                                className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#FEF7E6] text-[#B45309]"
                               >
                                 <Lock
-                                  className="h-3.5 w-3.5"
+                                  className="h-4 w-4"
                                   aria-hidden="true"
                                 />
-                                <span>{SHORT_TIER_NAME[resolved.minTier]}</span>
-                              </span>
-                            ) : isComingSoon ? (
-                              <span className="shrink-0 text-xs font-semibold text-[#5F6A7B] whitespace-nowrap">
-                                Segera Hadir
                               </span>
                             ) : (
                               <span
-                                data-testid={`home-play-plugin-${plugin.id}`}
-                                className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-[#DFDCD4] bg-[#F9F8F5] px-3 py-1.5 text-xs font-extrabold text-[#151B26] transition-colors group-hover:border-[#1B4FD8] group-hover:bg-[#1B4FD8] group-hover:text-white whitespace-nowrap"
+                                aria-hidden="true"
+                                className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#EEF3FF] text-[#1B4FD8] transition-colors group-hover:bg-[#1B4FD8] group-hover:text-white"
                               >
-                                <span>Main Sekarang</span>
-                                <ArrowRight
-                                  className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5"
-                                  aria-hidden="true"
-                                />
+                                <ArrowRight className="h-4 w-4" />
                               </span>
                             )}
                           </div>
@@ -675,16 +801,12 @@ export const ModeGatewayScreen: React.FC<ModeGatewayScreenProps> = ({
                       : ''
                   }
                 >
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex items-center gap-2">
-                      <span
-                        aria-hidden="true"
-                        className="h-2.5 w-2.5 rounded-full bg-[#D97706]"
-                      />
+                  <div className="flex flex-wrap items-baseline justify-between gap-2">
+                    <div className="flex items-baseline gap-2.5">
                       <h2 className="font-display text-lg font-extrabold tracking-tight text-[#151B26] sm:text-xl">
                         Segera Hadir (Dalam Pengembangan)
                       </h2>
-                      <span className="rounded-lg bg-[#FEF7E6] px-2 py-0.5 text-xs font-extrabold text-[#B45309] tabular-nums">
+                      <span className="text-xs font-bold text-[#B45309] tabular-nums sm:text-sm">
                         {catalogResult.comingSoonGames.length} Game
                       </span>
                     </div>
@@ -695,7 +817,7 @@ export const ModeGatewayScreen: React.FC<ModeGatewayScreenProps> = ({
 
                   <div
                     data-testid="home-coming-soon-grid"
-                    className="mt-3.5 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3"
+                    className="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-2 sm:gap-3.5 lg:grid-cols-3 lg:gap-4 xl:grid-cols-4"
                   >
                     {catalogResult.comingSoonGames.map((game) => (
                       <button
@@ -703,61 +825,83 @@ export const ModeGatewayScreen: React.FC<ModeGatewayScreenProps> = ({
                         type="button"
                         data-testid={`home-coming-soon-card-${game.gameId}`}
                         onClick={() => setSelectedComingSoonGame(game)}
-                        className="sdp-showcase-card group sdp-pressable flex flex-col rounded-2xl border border-[#E6E3DB] bg-white/90 p-3 text-left transition-all hover:-translate-y-0.5 hover:border-[#D97706]/50 hover:bg-white hover:shadow-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1B4FD8] sm:p-3.5"
+                        className="sdp-showcase-card group sdp-pressable flex flex-row items-center gap-3 rounded-2xl border border-[#E6E3DB] bg-white/95 p-2.5 text-left transition-all hover:-translate-y-0.5 hover:border-[#D97706]/50 hover:bg-white hover:shadow-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1B4FD8] sm:items-stretch sm:gap-3 sm:p-3 lg:flex-col lg:gap-0 lg:p-3.5"
                       >
                         {/* 16:9 Animated Roadmap Scene Thumbnail */}
-                        <div className="relative aspect-video w-full overflow-hidden rounded-xl border border-[#EFECE6] bg-[#F7F6F2]">
+                        <div className="relative aspect-video w-28 shrink-0 overflow-hidden rounded-xl border border-[#EFECE6] bg-[#F7F6F2] sm:w-32 md:w-36 lg:w-full">
                           <AnimatedGameSceneThumbnail gameId={game.gameId} />
                         </div>
 
-                        {/* Clean Badges + Bold Title (Zero truncated descriptions) */}
-                        <div className="flex flex-1 flex-col px-1 pt-3">
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            <span
-                              className="inline-flex items-center rounded-lg px-2.5 py-1 text-[11px] font-bold"
-                              style={{
-                                backgroundColor: game.badgeBgHex,
-                                color: game.badgeTextHex,
-                              }}
-                            >
-                              {game.categoryLabel}
-                            </span>
-
-                            <span className="inline-flex items-center gap-1 rounded-lg bg-[#FEF7E6] px-2 py-1 text-[11px] font-bold text-[#B45309]">
-                              <Clock
-                                className="h-3 w-3 shrink-0"
+                        {/* Clean Unboxed Metadata + Bold Title */}
+                        <div className="flex min-w-0 flex-1 flex-col justify-between lg:px-0.5 lg:pt-3">
+                          <div className="min-w-0">
+                            <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] font-bold">
+                              <span style={{color: game.badgeTextHex}}>
+                                {game.categoryLabel}
+                              </span>
+                              <span
                                 aria-hidden="true"
-                              />
-                              <span>Segera Hadir</span>
-                            </span>
-
-                            {!game.needsQuestionPack && (
-                              <span className="inline-flex items-center gap-1 rounded-lg bg-[#ECFAF8] px-2 py-1 text-[11px] font-bold text-[#0F766E]">
-                                <Sparkles
+                                className="text-[#94A3B8]"
+                              >
+                                ·
+                              </span>
+                              <span className="inline-flex items-center gap-1 text-[#B45309]">
+                                <Clock
                                   className="h-3 w-3 shrink-0"
                                   aria-hidden="true"
                                 />
-                                <span>Tanpa Paket Soal</span>
+                                <span>Segera Hadir</span>
                               </span>
-                            )}
+                              {!game.needsQuestionPack && (
+                                <>
+                                  <span
+                                    aria-hidden="true"
+                                    className="hidden text-[#94A3B8] sm:inline"
+                                  >
+                                    ·
+                                  </span>
+                                  <span className="hidden text-[#0F766E] sm:inline">
+                                    Tanpa Paket Soal
+                                  </span>
+                                </>
+                              )}
+                            </div>
+
+                            <h3 className="mt-1 line-clamp-2 font-display text-[15px] font-extrabold leading-snug text-[#151B26] group-hover:text-[#1B4FD8] sm:text-base lg:mt-1.5 lg:text-[17px]">
+                              {game.title}
+                            </h3>
+
+                            <p className="mt-1 truncate text-[11px] font-medium text-[#5F6A7B] lg:hidden">
+                              {formatEducationLevelsSummary(
+                                game.educationLevels,
+                              )}
+                            </p>
                           </div>
 
-                          <h3 className="mt-2 font-display text-lg font-extrabold leading-snug text-[#151B26] group-hover:text-[#1B4FD8]">
-                            {game.title}
-                          </h3>
+                          {/* Tablet & Desktop/IFP Bottom Metadata + Info Cue */}
+                          <div className="hidden sm:mt-2 sm:flex sm:items-center sm:justify-between sm:gap-2 lg:mt-3 lg:border-t lg:border-[#EFECE6] lg:pt-3 text-xs">
+                            <span className="hidden truncate font-medium text-[#5F6A7B] lg:inline">
+                              {formatEducationLevelsSummary(
+                                game.educationLevels,
+                              )}
+                            </span>
+                            <span className="inline-flex shrink-0 items-center gap-1 font-bold text-[#5F6A7B] group-hover:text-[#1B4FD8] whitespace-nowrap">
+                              <span>Info Konsep</span>
+                              <ArrowRight
+                                className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5"
+                                aria-hidden="true"
+                              />
+                            </span>
+                          </div>
                         </div>
 
-                        {/* Bottom Metadata + Info Cue */}
-                        <div className="mt-3 flex w-full items-center justify-between gap-2 border-t border-[#EFECE6] px-1 pt-3 text-xs">
-                          <span className="truncate font-medium text-[#5F6A7B]">
-                            {formatEducationLevelsSummary(game.educationLevels)}
-                          </span>
-                          <span className="inline-flex shrink-0 items-center gap-1 font-bold text-[#5F6A7B] group-hover:text-[#1B4FD8] whitespace-nowrap">
-                            <span>Info Konsep</span>
-                            <ArrowRight
-                              className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5"
-                              aria-hidden="true"
-                            />
+                        {/* Mobile 44x44px Info Cue */}
+                        <div className="flex shrink-0 items-center sm:hidden">
+                          <span
+                            aria-hidden="true"
+                            className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#FEF7E6] text-[#B45309] transition-colors group-hover:bg-[#F59E0B] group-hover:text-[#0F1B2D]"
+                          >
+                            <ArrowRight className="h-4 w-4" />
                           </span>
                         </div>
                       </button>

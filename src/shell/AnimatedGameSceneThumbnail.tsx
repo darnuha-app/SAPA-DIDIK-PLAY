@@ -558,6 +558,44 @@ function renderGameSceneSvg(
         </svg>
       );
 
+    // 3B. Puncak Juara Ilmu Pro (millionaire_quiz_premium) — 16:9 WebP Banner + Subtle Summit Twinkle
+    case 'millionaire_quiz_premium':
+      return (
+        <div className="relative h-full w-full overflow-hidden bg-[#0F1B33]">
+          <img
+            src="/assets/millionaire-quiz-premium/thumb-pro-16x9.webp"
+            alt=""
+            aria-hidden="true"
+            referrerPolicy="no-referrer"
+            onError={(e) => {
+              e.currentTarget.style.display = 'none';
+            }}
+            className="h-full w-full object-cover"
+          />
+          <svg
+            viewBox="0 0 360 202"
+            className="pointer-events-none absolute inset-0 h-full w-full"
+            aria-hidden="true"
+          >
+            {[
+              {x: 44, y: 34, delay: '0ms'},
+              {x: 186, y: 26, delay: '320ms'},
+              {x: 312, y: 40, delay: '640ms'},
+            ].map((sp, idx) => (
+              <circle
+                key={`mqp-sp-${idx}`}
+                cx={sp.x}
+                cy={sp.y}
+                r="2.6"
+                fill="#FDE047"
+                style={{animationDelay: sp.delay}}
+                className="sdp-scene-anim sdp-anim-twinkle"
+              />
+            ))}
+          </svg>
+        </div>
+      );
+
     // 4. Game 04: Pilah Cepat!
     case 'sort_and_classify':
       return (

@@ -1,0 +1,156 @@
+================================================================================
+SPESIFIKASI GAME FINAL (v1.0)
+JUDUL GAME   : PUNCAK JUARA ILMU PRO
+ID INTERNAL  : millionaire_quiz_premium
+PLATFORM     : SapaDidik Play (IFP Kelas, Laptop, Tablet, HP / PWA Offline-First)
+GAYA VISUAL  : 3D Toy / Soft Matte Clay (Nusantara Bromo-Tengger-Semeru)
+STATUS DOK   : v1.0 FINAL — SIAP IMPLEMENTASI & AUDIT ASET
+================================================================================
+
+1. RINGKASAN EKSEKUTIF & METAFORA PERMAINAN
+--------------------------------------------------------------------------------
+"Puncak Juara Ilmu Pro" adalah game edukasi kuis berjenjang interaktif yang
+mengusung metafora ekspedisi pendakian Gunung Mahameru (3.676 MDPL).
+
+Bukan simulasi survival fisik yang rumit, melainkan "Papan Ekspedisi Kuis
+Berjenjang" yang memadukan mekanisme taruhan skor ala Millionaire dengan
+dinamika naik-turun pos gunung yang hidup dan ramah anak.
+
+Prinsip Utama:
+- 1 Soal Aktif = 1 Pos / Anak Tangga Menuju Puncak 3.676 MDPL.
+- Jawaban benar menaikkan posisi pemain/tim ke pos berikutnya.
+- Jawaban salah atau waktu habis (timeout) dapat diselamatkan oleh Lifeline,
+  atau menurunkan skor/posisi ke Titik Aman terdekat.
+- Pemain dapat memilih "Amankan Skor / Walk Away" di pos tertentu.
+
+2. ARSITEKTUR LOGIKA PROGRES (buildMountainLadder(N))
+--------------------------------------------------------------------------------
+Jumlah pos TIDAK PERNAH ditulis mati (hardcoded) di aset maupun UI.
+Semua tangga dan posisi dihitung secara dinamis dari jumlah soal aktif (N)
+yang lolos validasi ekstraksi paket (extractPlayableMountainQuestions).
+
+Aturan Penentuan Pos & Titik Aman:
+- Jumlah Pos (N)    : Mengikuti jumlah soal aktif dari paket (misal 10–15 soal).
+- Skala Layar       : Jika N besar (12–15+), viewport/SVG tangga otomatis
+                      menyesuaikan skala agar tetap terbaca dari HP 360px
+                      hingga IFP 86 inci.
+- Titik Aman (Safe) :
+  * Paket Standar (N = 10–15) : 2 Titik Aman (misal Pos 5 dan Pos 10).
+  * Paket Menengah (N = 4–9)  : 1 Titik Aman di posisi menengah bawah (< N).
+  * Paket Mini (N = 1–3)      : Disesuaikan otomatis agar tidak menabrak Puncak.
+- Energi Ekspedisi  : Opsional sebagai bar semangat/streak (pulih saat streak
+                      benar atau saat tiba di Titik Aman), bukan fatigue fisik.
+- Puncak            : Selalu berada pada indeks N (3.676 MDPL).
+
+3. MODE PERMAINAN & KONTRAK DATA
+--------------------------------------------------------------------------------
+A. Mode Solo
+   - Satu pemain mendaki tangga 1..N menggunakan avatar duo pendaki.
+   - Fokus pada layar penuh kartu soal + progres vertikal ringkas.
+
+B. Mode Dua Tim Lokal (local_teams: Tim Merah vs Tim Biru)
+   - Menggunakan tata letak "Soal Kiri-Kanan, Progres Ekspedisi di Tengah".
+   - Kiri  : Kartu HUD + Soal/Opsi Jawaban Tim Merah.
+   - Tengah: Visualisasi Tangga Pendakian Gunung Mahameru 3.676 MDPL dengan
+             penanda posisi Tim Merah & Tim Biru secara real-time.
+   - Kanan : Kartu HUD + Soal/Opsi Jawaban Tim Biru.
+
+Aturan Sinkronisasi & Guard Mode Dua Tim:
+- Shared Prompt Guard : Jika kedua sisi menampilkan soal yang sama secara
+                        paralel, teks soal wajib diikat ke satu sumber state
+                        tunggal agar tidak terjadi drift saat lifeline/timeout.
+- Indikator Giliran   : Pada sistem bergantian (turn-based), HANYA SATU tim
+                        yang menyala aktif dengan badge "GILIRAN". Tim lawan
+                        wajib berstatus "SIAGA" / "MENUNGGU" (tidak boleh
+                        keduanya menyala "GILIRAN" bersamaan).
+- Kontrak Skor        : 1 SessionScoreRecord per sesi permainan.
+- Default Gate Admin  : minTier: 'free', proGateEnabled: false.
+
+4. SISTEM VISUAL, ATMOSFER & TRANSISI
+--------------------------------------------------------------------------------
+Atmosfer Arena mendukung 3 preset waktu untuk mencegah kejenuhan mata siswa:
+- Pagi (Sunrise/Fajar) : Nuansa lembut berkabut tipis, area tengah 70% lapang.
+- Siang (Cerah)        : Nuansa langit biru cerah (dapat via aset atau filter
+                         gradasi CSS/Canvas ringan di atas base arena).
+- Senja (Sunset)       : Nuansa oranye keemasan hangat.
+
+Transisi antar suasana dilakukan secara halus (crossfade CSS/opacity) seiring
+kenaikan progres pos menuju Puncak Mahameru.
+
+5. HASIL AUDIT FINAL & INVENTARIS ASET (public/assets/...)
+--------------------------------------------------------------------------------
+Status standarisasi nama file (wajib kebab-case, tanpa spasi/tanda kurung,
+format .webp transparan untuk elemen cut-out, target < 150 KB per aset):
+
+[ASET SIAP PAKAI - SELARAS]
+1. bg-arena-pagi-16x9.webp
+   - Sumber awal : Pagipuncak-juara-ilmu-pro-bg-arena-16x9.webp
+   - Fungsi      : Latar arena mode Pagi (area tengah bersih 70%).
+2. bg-arena-senja-16x9.webp
+   - Sumber awal : senjapuncak-juara-ilmu-pro-bg-arena-16x9.webp
+   - Fungsi      : Latar arena mode Senja (komposisi 16:9 seragam).
+3. crest-tim-biru-1x1.webp
+   - Sumber awal : puncak-juara-ilmu-pro-crest-tim-biru-1x1.png (...)
+   - Fungsi      : Perisai/badge Tim Biru (transparan, tanpa teks pita).
+4. thumb-pro-16x9.webp
+   - Sumber awal : puncak-juara-ilmu-pro-thumb-16x9.webp
+   - Fungsi      : Thumbnail resmi katalog SapaDidik Play.
+   - Catatan     : Hapus file duplikat "thumbnail Puncak Juara Ilmu Pro.webp".
+5. ui-ref-dua-tim-tengah-16x9.webp
+   - Sumber awal : puncak-juara-ilmu-pro-ui-dua-tim-tengah-16x9_2.webp
+   - Fungsi      : Referensi visual/dokumentasi layout lobi & bantuan.
+                   (BUKAN layer gambar statis di atas arena live).
+
+[ASET PERLU TINDAKAN PERAPIAN]
+6. crest-tim-merah-1x1.webp
+   - Sumber awal : puncak-juara-ilmu-pro-crest-tim-biru-1x1.png (Crest Tim merah...)
+   - Tindakan    : WAJIB RENAME agar tidak tertukar dengan Tim Biru.
+7. logo-pro-1x1.webp
+   - Sumber awal : Logo.jpg
+   - Tindakan    : Konversi dari .jpg berlatar hitam ke .webp berlatar transparan
+                   (alpha cutout) agar tidak muncul kotak hitam di HUD/Lobi.
+8. mascot-duo-climbers-1x1.webp
+   - Sumber awal : puncak-juara-ilmu-pro-mascot-climber-1x1.jpg
+   - Tindakan    : Konversi dari .jpg berlatar hitam ke .webp berlatar transparan
+                   (alpha cutout) untuk maskot cowok-cewek.
+
+6. SPESIFIKASI RESPONSIF & PERFORMA
+--------------------------------------------------------------------------------
+- IFP Kelas / Desktop (>= 1024px) : Layout 3 kolom penuh (Kiri: Tim Merah,
+                                    Tengah: Tangga 3.676 MDPL, Kanan: Tim Biru).
+- Tablet / HP Lanskap             : Split proporsional 50/50 dengan tangga
+                                    kompak di tengah atau top bar.
+- HP Potret (< 640px)             : Panel tim menjadi sub-strip ringkas di
+                                    atas/bawah kartu soal agar tombol A-D tetap
+                                    nyaman disentuh (min tap target 44x44px).
+- Offline-First PWA               : Semua aset wajib di-precache lokal;
+                                    sediakan fallback SVG/CSS 2.5D apabila aset
+                                    gambar gagal dimuat.
+
+7. RENCANA STRUKTUR KOMPONEN & MODUL TEKNIS
+--------------------------------------------------------------------------------
+- utils/mountainLadder.ts
+  * buildMountainLadder(totalQuestions: number): LadderNode[]
+  * extractPlayableMountainQuestions(rawPack): PlayableQuestion[]
+- components/MillionaireProLobby.tsx
+  * Menampilkan Logo, Duo Maskot, pilihan mode (Solo / 2 Tim), & pilihan paket.
+- components/MillionaireProGame.tsx (Orkestrator Utama)
+  * Mengelola state giliran aktif (activeTeam: 'red' | 'blue'), sharedPrompt,
+    timer, lifeline (50:50, Ask Class), Titik Aman, Walk Away, dan transisi
+    preset atmosfer (Pagi -> Siang -> Senja).
+- components/MountainProgressTrack.tsx
+  * Merender tangga dinamis 1..N dengan marker Tim Merah, Tim Biru, dan
+    penanda Titik Aman secara responsif.
+
+8. CHECKLIST VERIFIKASI PRA-RILIS (QA)
+--------------------------------------------------------------------------------
+[ ] Semua aset gambar sudah kebab-case, tanpa spasi, dan transparan (alpha).
+[ ] Tidak ada file duplikat thumbnail atau salah nama file crest merah.
+[ ] Jumlah pos berubah dinamis saat diuji dengan paket 3, 5, 10, dan 15 soal.
+[ ] Titik Aman tidak pernah berada di posisi puncak (selalu < N).
+[ ] Hanya 1 tim yang menampilkan status "GILIRAN" pada satu waktu.
+[ ] Skor akhir tersimpan tepat 1 SessionScoreRecord per sesi permainan.
+[ ] Area teks soal terbaca jelas pada kontras latar Pagi, Siang, dan Senja.
+================================================================================
+AKHIR DOKUMEN — PUNCAK JUARA ILMU PRO v1.0 FINAL
+================================================================================

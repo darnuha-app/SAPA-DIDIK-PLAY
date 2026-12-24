@@ -1,0 +1,624 @@
+import React, {useEffect} from 'react';
+import {
+  AlertCircle,
+  ArrowLeft,
+  Clock,
+  FolderOpen,
+  Mountain,
+  Play,
+  Plus,
+  ShieldCheck,
+  Sun,
+  User,
+  Users,
+  Volume2,
+  VolumeX,
+} from 'lucide-react';
+import {PHASE_LABELS, type EducationPhase, type QuestionPackRecord} from '../../sdk';
+import {
+  MILLIONAIRE_PRO_ASSETS,
+  MILLIONAIRE_PRO_ATMOSPHERES,
+  getAssetSrcWithFallback,
+  type AtmospherePreference,
+  type MillionaireProAssetKey,
+} from './assets';
+import {
+  SUMMIT_ALTITUDE_MDPL,
+  TIMER_SECONDS_OPTIONS,
+  buildMountainLadder,
+  formatAltitudeMdpl,
+  type ConfirmationMode,
+  type MillionaireProConfig,
+  type MillionaireProPlayMode,
+  type MillionaireProTimerOption,
+} from './engine';
+
+export interface MillionaireProLobbyProps {
+  activePack: QuestionPackRecord | null;
+  availablePacks?: QuestionPackRecord[];
+  onSelectPack?: (packId: string) => void;
+  onCreateNewPack?: () => void;
+  playableQuestionCount: number;
+  skippedMultiSelectCount: number;
+  loadingQuestions: boolean;
+  config: MillionaireProConfig;
+  failedAssets: ReadonlySet<MillionaireProAssetKey>;
+  onAssetError: (key: MillionaireProAssetKey) => void;
+  onChangeConfig: (next: MillionaireProConfig) => void;
+  onStartGame: () => void;
+  onExitToHub?: () => void;
+  isLicensedOffline?: boolean;
+  onRequireUpgrade?: () => void;
+}
+
+const FRIENDLY_PHASE: Record<EducationPhase, string> = {
+  A: 'Kls 1–2 SD',
+  B: 'Kls 3–4 SD',
+  C: 'Kls 5–6 SD',
+  D: 'SMP',
+  E: 'SMA E',
+  F: 'SMA F',
+};
+
+const ATMOSPHERE_OPTIONS: ReadonlyArray<{
+  id: AtmospherePreference;
+  label: string;
+}> = [
+  {id: 'auto', label: 'Otomatis'},
+  {id: 'pagi', label: 'Pagi'},
+  {id: 'siang', label: 'Siang'},
+  {id: 'senja', label: 'Senja'},
+];
+
+function cleanPackTitle(title: string): string {
+  return title.replace(/\s*\(Fase\s+[A-F]\)\s*$/i, '').trim() || title;
+}
+
+export const MillionaireProLobby: React.FC<MillionaireProLobbyProps> = ({
+  activePack,
+  availablePacks = [],
+  onSelectPack,
+  onCreateNewPack,
+  playableQuestionCount,
+  skippedMultiSelectCount,
+  loadingQuestions,
+  config,
+  failedAssets,
+  onAssetError,
+  onChangeConfig,
+  onStartGame,
+  onExitToHub,
+  isLicensedOffline = true,
+  onRequireUpgrade,
+}) => {
+  const compatiblePacks = availablePacks.filter(
+    (pack) =>
+      pack.supportedTypes.includes('pilihan_ganda') ||
+      pack.supportedTypes.includes('boolean'),
+  );
+  const selectablePacks =
+    compatiblePacks.length > 0 ? compatiblePacks : availablePacks;
+
+  const canStart =
+    !loadingQuestions && Boolean(activePack) && playableQuestionCount > 0;
+
+  const previewLadder = buildMountainLadder(playableQuestionCount);
+  const safeHavenLabels = previewLadder
+    .filter((node) => node.isSafeHaven)
+    .map((node) => `Pos ${node.level}`);
+
+  const previewAtmosphereId =
+    config.atmospherePreference === 'auto' ? 'pagi' : config.atmospherePreference;
+  const atmosphereSpec = MILLIONAIRE_PRO_ATMOSPHERES[previewAtmosphereId];
+  const bgSrc = getAssetSrcWithFallback(atmosphereSpec.assetKey, failedAssets);
+
+  const redTeamName = config.teamNames?.[0] ?? 'Tim Merah';
+  const blueTeamName = config.teamNames?.[1] ?? 'Tim Biru';
+
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (!canStart) return;
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.tagName === 'BUTTON')
+      ) {
+        return;
+      }
+      if (e.key === 'Enter' && isLicensedOffline) {
+        e.preventDefault();
+        onStartGame();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [canStart, isLicensedOffline, onStartGame]);
+
+  // Guard: empty or incompatible pack (never starts with 0 playable questions)
+  if (!loadingQuestions && (!activePack || playableQuestionCount === 0)) {
+    return (
+      <div
+        data-testid="mp-incompatible-pack"
+        className="relative flex min-h-0 flex-1 items-center justify-center overflow-hidden rounded-3xl p-4"
+        style={{background: atmosphereSpec.fallbackGradient}}
+      >
+        <img
+          src={bgSrc}
+          alt={MILLIONAIRE_PRO_ASSETS[atmosphereSpec.assetKey].alt}
+          referrerPolicy="no-referrer"
+          onError={() => onAssetError(atmosphereSpec.assetKey)}
+          className="pointer-events-none absolute inset-0 h-full w-full object-cover"
+          style={{filter: atmosphereSpec.imageFilter}}
+        />
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 bg-slate-950/55"
+        />
+
+        <section className="relative z-10 w-full max-w-xl rounded-3xl border-2 border-amber-300 bg-[#FFFDF7] p-6 text-center text-slate-900 shadow-2xl sm:p-8">
+          <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-amber-100 text-amber-700">
+            <AlertCircle className="h-9 w-9" aria-hidden="true" />
+          </div>
+          <h2 className="font-display mt-4 text-xl font-extrabold text-slate-900 sm:text-2xl">
+            {skippedMultiSelectCount > 0
+              ? 'Paket Khusus PG Kompleks (Multi-Centang)'
+              : 'Paket Soal Belum Siap untuk Ekspedisi'}
+          </h2>
+          <p className="mt-2 text-sm leading-relaxed text-slate-600">
+            {activePack
+              ? skippedMultiSelectCount > 0
+                ? `Paket "${cleanPackTitle(activePack.title)}" berisi ${skippedMultiSelectCount} soal Pilihan Ganda Kompleks. Puncak Juara Ilmu Pro menggunakan Pilihan Ganda tunggal atau Benar/Salah. Pilih paket lain di bawah untuk memulai.`
+                : `Paket "${cleanPackTitle(activePack.title)}" belum memiliki soal Pilihan Ganda tunggal atau Benar/Salah.`
+              : 'Pilih paket soal Pilihan Ganda atau Benar/Salah untuk memulai Puncak Juara Ilmu Pro.'}
+          </p>
+
+          {selectablePacks.length > 0 && onSelectPack && (
+            <div className="mt-5 text-left">
+              <label
+                htmlFor="mp-incompatible-pack-select"
+                className="block text-xs font-extrabold text-slate-700"
+              >
+                Pilih Paket Soal Tersedia
+              </label>
+              <select
+                id="mp-incompatible-pack-select"
+                data-testid="lobby-pack-select"
+                value={activePack?.id ?? ''}
+                onChange={(e) => onSelectPack(e.target.value)}
+                className="mt-1.5 min-h-[48px] w-full rounded-xl border-2 border-amber-300 bg-white px-3.5 text-sm font-bold text-slate-900"
+              >
+                {selectablePacks.map((pack) => (
+                  <option key={pack.id} value={pack.id}>
+                    {cleanPackTitle(pack.title)} · {FRIENDLY_PHASE[pack.phase]} ·{' '}
+                    {pack.itemCount} soal
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+
+          <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
+            {onCreateNewPack && (
+              <button
+                type="button"
+                data-testid="lobby-create-pack-btn"
+                onClick={onCreateNewPack}
+                className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-2xl bg-amber-500 px-5 text-sm font-extrabold text-slate-950 hover:bg-amber-400"
+              >
+                <Plus className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span>Buat Paket Soal Baru</span>
+              </button>
+            )}
+            {onExitToHub && (
+              <button
+                type="button"
+                data-testid="mp-back-to-hub-btn"
+                onClick={onExitToHub}
+                className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-2xl border-2 border-slate-300 bg-white px-5 text-sm font-bold text-slate-800 hover:bg-slate-50"
+              >
+                <ArrowLeft className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span>Kembali ke Beranda</span>
+              </button>
+            )}
+          </div>
+        </section>
+      </div>
+    );
+  }
+
+  return (
+    <div
+      data-testid="mp-lobby"
+      className="relative flex min-h-0 flex-1 flex-col items-center justify-start overflow-y-auto rounded-3xl px-3 py-4 sm:justify-center sm:px-6 sm:py-5"
+      style={{background: atmosphereSpec.fallbackGradient}}
+    >
+      {/* Dynamic Atmosphere Backdrop with Offline Fallback */}
+      <img
+        src={bgSrc}
+        alt={MILLIONAIRE_PRO_ASSETS[atmosphereSpec.assetKey].alt}
+        referrerPolicy="no-referrer"
+        onError={() => onAssetError(atmosphereSpec.assetKey)}
+        className="pointer-events-none absolute inset-0 h-full w-full object-cover transition-all duration-500"
+        style={{filter: atmosphereSpec.imageFilter}}
+      />
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0"
+        style={{background: atmosphereSpec.skyScrimGradient}}
+      />
+
+      <div className="relative z-10 w-full max-w-5xl">
+        {/* Main Split Lobby Container: Brand Hero Left + Clean Setup Right */}
+        <section className="grid grid-cols-1 overflow-hidden rounded-3xl border-2 border-amber-300/90 bg-[#FFFDF7]/95 text-slate-900 shadow-2xl backdrop-blur-md lg:grid-cols-12">
+          {/* Left Visual Identity Panel (Logo + Transparent Mascot Duo) */}
+          <div className="relative flex flex-col items-center justify-between bg-gradient-to-b from-sky-900 via-slate-900 to-emerald-950 p-5 text-center text-white lg:col-span-4 lg:p-6">
+            <div className="flex flex-col items-center">
+              <img
+                src={getAssetSrcWithFallback('logoPro', failedAssets)}
+                alt={MILLIONAIRE_PRO_ASSETS.logoPro.alt}
+                referrerPolicy="no-referrer"
+                onError={() => onAssetError('logoPro')}
+                className="h-28 w-28 object-contain drop-shadow-lg sm:h-32 sm:w-32"
+              />
+              <h2 className="font-display mt-2 text-xl font-extrabold tracking-tight text-amber-200 sm:text-2xl">
+                Puncak Juara Ilmu Pro
+              </h2>
+              <p className="mt-1 text-xs font-semibold text-sky-100">
+                Ekspedisi Mahameru · {formatAltitudeMdpl(SUMMIT_ALTITUDE_MDPL)}
+              </p>
+            </div>
+
+            <img
+              src={getAssetSrcWithFallback('mascotDuo', failedAssets)}
+              alt={MILLIONAIRE_PRO_ASSETS.mascotDuo.alt}
+              referrerPolicy="no-referrer"
+              onError={() => onAssetError('mascotDuo')}
+              className="mt-3 hidden h-44 w-44 object-contain drop-shadow-xl lg:block"
+            />
+
+            <div className="mt-3 flex flex-wrap items-center justify-center gap-x-2 gap-y-1 text-xs font-semibold text-amber-100/90">
+              <span>{previewLadder.length} Pos Dinamis</span>
+              <span aria-hidden="true">·</span>
+              <span>
+                {safeHavenLabels.length > 0
+                  ? `Aman: ${safeHavenLabels.join(' & ')}`
+                  : 'Mode Kilat Puncak'}
+              </span>
+            </div>
+          </div>
+
+          {/* Right Configuration Controls */}
+          <div className="flex flex-col justify-between p-4 sm:p-6 lg:col-span-8">
+            <div className="space-y-4">
+              {/* Row 1: Pack Selector */}
+              <div className="flex flex-col gap-2.5 border-b border-amber-200/80 pb-4 sm:flex-row sm:items-end">
+                <div className="min-w-0 flex-1">
+                  <label
+                    htmlFor="mp-lobby-pack-select"
+                    className="flex items-center gap-1.5 text-xs font-extrabold text-slate-700"
+                  >
+                    <FolderOpen className="h-4 w-4 shrink-0 text-amber-600" aria-hidden="true" />
+                    <span>
+                      Paket Soal Aktif (
+                      {loadingQuestions
+                        ? 'memuat...'
+                        : `${playableQuestionCount} soal siap${
+                            skippedMultiSelectCount > 0
+                              ? ` · ${skippedMultiSelectCount} PG Kompleks dilewati`
+                              : ''
+                          }`}
+                      )
+                    </span>
+                  </label>
+
+                  {selectablePacks.length > 0 && onSelectPack ? (
+                    <select
+                      id="mp-lobby-pack-select"
+                      data-testid="lobby-pack-select"
+                      value={activePack?.id ?? ''}
+                      onChange={(e) => onSelectPack(e.target.value)}
+                      className="mt-1.5 min-h-[48px] w-full rounded-xl border-2 border-amber-300 bg-white px-3.5 text-sm font-extrabold text-slate-900 focus:border-amber-500 focus:outline-none"
+                    >
+                      {selectablePacks.map((pack) => (
+                        <option key={pack.id} value={pack.id}>
+                          {cleanPackTitle(pack.title)} · {FRIENDLY_PHASE[pack.phase]} ·{' '}
+                          {pack.subject}
+                        </option>
+                      ))}
+                    </select>
+                  ) : (
+                    <p className="mt-1.5 rounded-xl border border-amber-200 bg-amber-50/70 px-3.5 py-3 text-sm font-extrabold text-slate-900">
+                      {activePack
+                        ? `${cleanPackTitle(activePack.title)} · ${PHASE_LABELS[activePack.phase]}`
+                        : 'Memuat paket soal...'}
+                    </p>
+                  )}
+                </div>
+
+                {onCreateNewPack && (
+                  <button
+                    type="button"
+                    data-testid="lobby-create-pack-btn"
+                    onClick={onCreateNewPack}
+                    className="inline-flex min-h-[48px] shrink-0 items-center justify-center gap-1.5 rounded-xl border-2 border-amber-300 bg-amber-50 px-4 text-sm font-extrabold text-amber-950 hover:bg-amber-100 whitespace-nowrap"
+                  >
+                    <Plus className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    <span>Paket Baru</span>
+                  </button>
+                )}
+              </div>
+
+              {/* Row 2: Play Mode (2 Tim vs Solo) & Optional Team Names */}
+              <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+                <div>
+                  <span className="flex items-center gap-1.5 text-xs font-extrabold text-slate-700">
+                    <Users className="h-4 w-4 text-blue-600" aria-hidden="true" />
+                    <span>Mode Ekspedisi</span>
+                  </span>
+                  <div className="mt-1.5 grid grid-cols-2 gap-2">
+                    {(
+                      [
+                        {id: 'local_teams', label: '2 Tim Lokal', icon: Users},
+                        {id: 'solo', label: 'Solo Pendaki', icon: User},
+                      ] as Array<{
+                        id: MillionaireProPlayMode;
+                        label: string;
+                        icon: typeof Users;
+                      }>
+                    ).map((mode) => {
+                      const active = config.playMode === mode.id;
+                      const Icon = mode.icon;
+                      return (
+                        <button
+                          key={mode.id}
+                          type="button"
+                          data-testid={`mp-mode-${mode.id}`}
+                          aria-pressed={active}
+                          onClick={() =>
+                            onChangeConfig({
+                              ...config,
+                              playMode: mode.id,
+                              teamNames:
+                                mode.id === 'solo'
+                                  ? ['Pendaki Solo', 'Puncak Mahameru']
+                                  : [
+                                      redTeamName === 'Pendaki Solo'
+                                        ? 'Tim Merah'
+                                        : redTeamName,
+                                      blueTeamName === 'Puncak Mahameru'
+                                        ? 'Tim Biru'
+                                        : blueTeamName,
+                                    ],
+                            })
+                          }
+                          className={`flex min-h-[48px] items-center justify-center gap-1.5 rounded-xl border-2 px-3 text-xs font-extrabold transition-colors sm:text-sm ${
+                            active
+                              ? 'border-blue-600 bg-blue-600 text-white'
+                              : 'border-slate-200 bg-white text-slate-700 hover:border-blue-300'
+                          }`}
+                        >
+                          <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+                          <span className="whitespace-nowrap">{mode.label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Confirmation Mode */}
+                <div>
+                  <span className="flex items-center gap-1.5 text-xs font-extrabold text-slate-700">
+                    <ShieldCheck className="h-4 w-4 text-emerald-600" aria-hidden="true" />
+                    <span>Konfirmasi Jawaban</span>
+                  </span>
+                  <div className="mt-1.5 grid grid-cols-2 gap-2">
+                    {(
+                      [
+                        {id: 'confirm', label: 'Kunci (Yakin?)'},
+                        {id: 'direct', label: 'Langsung 1×'},
+                      ] as Array<{id: ConfirmationMode; label: string}>
+                    ).map((item) => {
+                      const active = config.confirmationMode === item.id;
+                      return (
+                        <button
+                          key={item.id}
+                          type="button"
+                          data-testid={`mp-confirm-${item.id}`}
+                          aria-pressed={active}
+                          onClick={() =>
+                            onChangeConfig({...config, confirmationMode: item.id})
+                          }
+                          className={`flex min-h-[48px] items-center justify-center rounded-xl border-2 px-3 text-xs font-extrabold transition-colors sm:text-sm ${
+                            active
+                              ? 'border-emerald-600 bg-emerald-600 text-white'
+                              : 'border-slate-200 bg-white text-slate-700 hover:border-emerald-300'
+                          }`}
+                        >
+                          <span className="whitespace-nowrap">{item.label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+
+              {/* Team Name Inputs for 2-Team Local Duel */}
+              {config.playMode === 'local_teams' && (
+                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                  <label className="flex items-center gap-2 rounded-xl border-2 border-red-200 bg-red-50/70 px-3 py-1.5">
+                    <img
+                      src={getAssetSrcWithFallback('crestRed', failedAssets)}
+                      alt={MILLIONAIRE_PRO_ASSETS.crestRed.alt}
+                      referrerPolicy="no-referrer"
+                      onError={() => onAssetError('crestRed')}
+                      className="h-9 w-9 shrink-0 object-contain"
+                    />
+                    <input
+                      type="text"
+                      aria-label="Nama Tim Merah"
+                      data-testid="mp-team-red-input"
+                      maxLength={24}
+                      value={redTeamName}
+                      onChange={(e) =>
+                        onChangeConfig({
+                          ...config,
+                          teamNames: [e.target.value, blueTeamName],
+                        })
+                      }
+                      placeholder="Tim Merah"
+                      className="min-h-[40px] w-full bg-transparent text-sm font-extrabold text-red-950 placeholder:text-red-400 focus:outline-none"
+                    />
+                  </label>
+
+                  <label className="flex items-center gap-2 rounded-xl border-2 border-blue-200 bg-blue-50/70 px-3 py-1.5">
+                    <img
+                      src={getAssetSrcWithFallback('crestBlue', failedAssets)}
+                      alt={MILLIONAIRE_PRO_ASSETS.crestBlue.alt}
+                      referrerPolicy="no-referrer"
+                      onError={() => onAssetError('crestBlue')}
+                      className="h-9 w-9 shrink-0 object-contain"
+                    />
+                    <input
+                      type="text"
+                      aria-label="Nama Tim Biru"
+                      data-testid="mp-team-blue-input"
+                      maxLength={24}
+                      value={blueTeamName}
+                      onChange={(e) =>
+                        onChangeConfig({
+                          ...config,
+                          teamNames: [redTeamName, e.target.value],
+                        })
+                      }
+                      placeholder="Tim Biru"
+                      className="min-h-[40px] w-full bg-transparent text-sm font-extrabold text-blue-950 placeholder:text-blue-400 focus:outline-none"
+                    />
+                  </label>
+                </div>
+              )}
+
+              {/* Row 3: Timer + Atmosphere Preset */}
+              <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+                <div>
+                  <span className="flex items-center gap-1.5 text-xs font-extrabold text-slate-700">
+                    <Clock className="h-4 w-4 text-sky-600" aria-hidden="true" />
+                    <span>Timer Per Soal</span>
+                  </span>
+                  <div className="mt-1.5 grid grid-cols-5 gap-1.5">
+                    {TIMER_SECONDS_OPTIONS.map((sec: MillionaireProTimerOption) => {
+                      const active = config.timerSeconds === sec;
+                      return (
+                        <button
+                          key={sec}
+                          type="button"
+                          data-testid={`mp-timer-${sec}`}
+                          aria-pressed={active}
+                          onClick={() =>
+                            onChangeConfig({...config, timerSeconds: sec})
+                          }
+                          className={`flex min-h-[44px] items-center justify-center rounded-xl border-2 px-1 text-xs font-extrabold transition-colors ${
+                            active
+                              ? 'border-sky-600 bg-sky-600 text-white'
+                              : 'border-slate-200 bg-white text-slate-700 hover:border-sky-300'
+                          }`}
+                        >
+                          {sec === 0 ? 'Off' : `${sec}d`}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div>
+                  <span className="flex items-center gap-1.5 text-xs font-extrabold text-slate-700">
+                    <Sun className="h-4 w-4 text-amber-600" aria-hidden="true" />
+                    <span>Suasana Arena</span>
+                  </span>
+                  <div className="mt-1.5 grid grid-cols-4 gap-1.5">
+                    {ATMOSPHERE_OPTIONS.map((opt) => {
+                      const active = config.atmospherePreference === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          data-testid={`mp-atmo-${opt.id}`}
+                          aria-pressed={active}
+                          onClick={() =>
+                            onChangeConfig({
+                              ...config,
+                              atmospherePreference: opt.id,
+                            })
+                          }
+                          className={`flex min-h-[44px] items-center justify-center rounded-xl border-2 px-1 text-xs font-extrabold transition-colors ${
+                            active
+                              ? 'border-amber-500 bg-amber-500 text-slate-950'
+                              : 'border-slate-200 bg-white text-slate-700 hover:border-amber-300'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Footer Actions */}
+            <div className="mt-5 flex flex-col gap-3 border-t border-amber-200/80 pt-4 sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  data-testid="mp-lobby-sfx-toggle"
+                  aria-pressed={config.sfxEnabled}
+                  onClick={() =>
+                    onChangeConfig({...config, sfxEnabled: !config.sfxEnabled})
+                  }
+                  className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 text-xs font-extrabold text-slate-700 hover:bg-slate-50"
+                >
+                  {config.sfxEnabled ? (
+                    <Volume2 className="h-4 w-4 text-emerald-600" aria-hidden="true" />
+                  ) : (
+                    <VolumeX className="h-4 w-4 text-slate-400" aria-hidden="true" />
+                  )}
+                  <span>{config.sfxEnabled ? 'Suara Aktif' : 'Suara Bisu'}</span>
+                </button>
+
+                <span className="inline-flex items-center gap-1 text-xs font-semibold text-slate-500">
+                  <Mountain className="h-3.5 w-3.5 text-amber-600" aria-hidden="true" />
+                  <span>Tangga dinamis otomatis · Offline-first</span>
+                </span>
+              </div>
+
+              {!isLicensedOffline ? (
+                <button
+                  type="button"
+                  data-testid="mp-upgrade-required-btn"
+                  onClick={() => onRequireUpgrade?.()}
+                  className="inline-flex min-h-[54px] w-full items-center justify-center gap-2 rounded-2xl bg-slate-900 px-7 font-display text-base font-extrabold text-amber-300 shadow-md transition-colors hover:bg-slate-800 sm:w-auto sm:min-w-[230px]"
+                >
+                  <span>Aktifkan Lisensi Pro</span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  data-testid="mp-start-btn"
+                  data-start="true"
+                  disabled={!canStart}
+                  onClick={onStartGame}
+                  className="inline-flex min-h-[54px] w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-b from-amber-400 to-amber-500 px-7 font-display text-base font-extrabold text-slate-950 shadow-md transition-transform hover:from-amber-300 hover:to-amber-400 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto sm:min-w-[230px]"
+                >
+                  <Play className="h-5 w-5 fill-current" aria-hidden="true" />
+                  <span>Mulai Ekspedisi</span>
+                </button>
+              )}
+            </div>
+          </div>
+        </section>
+      </div>
+    </div>
+  );
+};

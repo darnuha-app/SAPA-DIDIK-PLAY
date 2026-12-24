@@ -5,6 +5,7 @@ import {holeAbsorbQuizPlugin} from './hole-absorb-quiz';
 import {lccChampionStagePlugin} from './lcc-champion-stage';
 import {matchAndConnectPlugin} from './match-and-connect';
 import {millionaireQuizPlugin} from './millionaire-quiz';
+import {millionaireQuizPremiumPlugin} from './millionaire-quiz-premium';
 import {monopolyQuizTourPlugin} from './monopoly-quiz-tour';
 import {mysteryRevealPlugin} from './mystery-reveal';
 import {numberGhostHunterPlugin} from './number-ghost-hunter';
@@ -28,6 +29,7 @@ export function registerAllGamePlugins(): void {
   gamePluginRegistry.register(tugOfWarPremiumPlugin);
   gamePluginRegistry.register(matchAndConnectPlugin);
   gamePluginRegistry.register(millionaireQuizPlugin);
+  gamePluginRegistry.register(millionaireQuizPremiumPlugin);
   gamePluginRegistry.register(sortAndClassifyPlugin);
   gamePluginRegistry.register(mysteryRevealPlugin);
   gamePluginRegistry.register(tkaQuestClimbPlugin);
