@@ -70,25 +70,48 @@ export interface TugOfWarArenaProps {
   celebrationBannerText?: string | null;
   /** Stadium lighting atmosphere preset */
   atmosphere?: StadiumAtmosphereId;
+  /** Optional custom sizing classes for the field container (used when centered in Mode Rebutan) */
+  fieldClassName?: string;
+  /** Uses tighter top badges when placed inside a narrower center column */
+  compactOverlay?: boolean;
 }
 
 const TIMER_RING_RADIUS = 19;
 const TIMER_RING_CIRCUMFERENCE = 2 * Math.PI * TIMER_RING_RADIUS;
 
 /**
- * Top Tug-of-War HUD Bar (-T .. 0 .. +T) + Circular Countdown Timer + 3D Nusantara School Stadium Arena.
- * - Renders a live Three.js 3D stadium with articulated 3v3..7v7 Indonesian student athletes & catenary rope.
- * - Falls back automatically to crisp parametric 2D SVG if WebGL is unavailable or lost.
- * - Syncs HUD marker and 3D rope center ribbon mathematically 1-to-1.
+ * Top Tug-of-War HUD Bar (-T .. 0 .. +T) + Circular Countdown Timer + Icon+Tooltip SFX Mute.
  */
-export const TugOfWarArena: React.FC<TugOfWarArenaProps> = ({
+export const TugOfWarHudBar: React.FC<
+  Pick<
+    TugOfWarArenaProps,
+    | 'leftTeamName'
+    | 'rightTeamName'
+    | 'teamSize'
+    | 'targetSteps'
+    | 'position'
+    | 'activeTeam'
+    | 'arenaState'
+    | 'winnerSide'
+    | 'leftCorrect'
+    | 'rightCorrect'
+    | 'sfxMuted'
+    | 'onToggleSfxMute'
+    | 'reducedMotion'
+    | 'turnMode'
+    | 'awaitingTeacherPick'
+    | 'leftHighlightedPlayer'
+    | 'rightHighlightedPlayer'
+    | 'timerSeconds'
+    | 'timerRemainingMs'
+    | 'compactField'
+  >
+> = ({
   leftTeamName,
   rightTeamName,
-  teamSize,
   targetSteps,
   position,
   activeTeam,
-  actingTeam,
   arenaState,
   winnerSide,
   leftCorrect,
@@ -103,34 +126,14 @@ export const TugOfWarArena: React.FC<TugOfWarArenaProps> = ({
   timerSeconds = 0,
   timerRemainingMs = null,
   compactField = false,
-  celebrationBannerText = null,
-  atmosphere = 'siang',
 }) => {
-  const [webglFallback, setWebglFallback] = useState(false);
-  const handleWebglFallback = useCallback(() => {
-    setWebglFallback(true);
-  }, []);
-
   const normalizedRatio = computeRopeNormalizedRatio(position, targetSteps);
   const hudPercent = ((normalizedRatio + 1) / 2) * 100;
-  const svgRopeOffsetX = Math.round(normalizedRatio * ROPE_MAX_OFFSET_X);
 
   const ticks = useMemo(
     () => Array.from({length: targetSteps * 2 + 1}, (_, idx) => idx - targetSteps),
     [targetSteps],
   );
-
-  const leftFormation = useMemo(
-    () => computeTeamFormationLayout('left', teamSize),
-    [teamSize],
-  );
-  const rightFormation = useMemo(
-    () => computeTeamFormationLayout('right', teamSize),
-    [teamSize],
-  );
-
-  const leftPose = deriveTeamPose(arenaState, 'left', actingTeam, winnerSide);
-  const rightPose = deriveTeamPose(arenaState, 'right', actingTeam, winnerSide);
 
   const isVictoryVisual =
     arenaState === 'victory' ||
@@ -167,30 +170,13 @@ export const TugOfWarArena: React.FC<TugOfWarArenaProps> = ({
   const isTimerIdle = isPaused || awaitingTeacherPick || isVictoryVisual;
   const isTimerWarning = !isTimerIdle && displaySeconds <= 5;
 
-  const ropeStartX = leftFormation.ropeStartX;
-  const ropeEndX = rightFormation.ropeEndX;
-
-  // Rope path: taut straight line along y = 144 during gameplay; droops slack onto grass during Victory
-  const ropePathD = isVictoryVisual
-    ? `M ${ropeStartX} ${ROPE_BASE_Y + 26} Q ${ROPE_CENTER_X} ${ROPE_BASE_Y + 52} ${ropeEndX} ${ROPE_BASE_Y + 26}`
-    : `M ${ropeStartX} ${ROPE_BASE_Y} L ${ropeEndX} ${ROPE_BASE_Y}`;
-
-  const ribbonY = isVictoryVisual ? ROPE_BASE_Y + 39 : ROPE_BASE_Y;
-  const ropeTransition = isPaused
-    ? 'none'
-    : reducedMotion
-      ? 'transform 110ms ease-out'
-      : 'transform 620ms cubic-bezier(0.22, 1, 0.36, 1)';
-
   return (
-    <div className="flex shrink-0 flex-col gap-1.5 sm:gap-2 phone-landscape:contents!">
-      {/* 1. Top Tug-of-War HUD Bar (-T .. 0 .. +T) + Circular Timer + SFX Mute */}
-      <section
-        data-testid="tug-hud-bar"
-        className={`grid grid-cols-12 items-center gap-1.5 rounded-2xl border border-[#CBD5E1] bg-white px-2 shadow-xs sm:gap-2.5 sm:px-4 2xl:px-5 2xl:py-2.5 phone-landscape:col-span-12! phone-landscape:gap-1.5! phone-landscape:rounded-xl! phone-landscape:px-2! phone-landscape:py-1! ${
-          compactField ? 'py-1 sm:py-1.5' : 'py-1.5 sm:py-2'
-        }`}
-      >
+    <section
+      data-testid="tug-hud-bar"
+      className={`grid shrink-0 grid-cols-12 items-center gap-1.5 rounded-2xl border border-[#CBD5E1] bg-white px-2 shadow-xs sm:gap-2.5 sm:px-4 2xl:px-5 2xl:py-2.5 phone-landscape:col-span-12! phone-landscape:gap-1.5! phone-landscape:rounded-xl! phone-landscape:px-2! phone-landscape:py-1! ${
+        compactField ? 'py-1 sm:py-1.5' : 'py-1.5 sm:py-2'
+      }`}
+    >
         {/* Left Team Scoreboard (Harimau Merah) */}
         <div
           className={`order-1 col-span-5 flex min-w-0 items-center gap-1.5 rounded-xl border-2 px-1.5 py-1 transition-colors sm:order-1 sm:col-span-3 sm:gap-2 sm:px-2.5 2xl:gap-3 2xl:px-3.5 2xl:py-1.5 phone-landscape:order-1! phone-landscape:col-span-3! phone-landscape:gap-1.5! phone-landscape:rounded-lg! phone-landscape:px-1.5! phone-landscape:py-0.5! ${
@@ -399,29 +385,142 @@ export const TugOfWarArena: React.FC<TugOfWarArenaProps> = ({
             </div>
           )}
 
-          <button
-            type="button"
-            data-testid="tug-sfx-mute-btn"
-            aria-pressed={sfxMuted}
-            aria-label={sfxMuted ? 'Aktifkan efek suara game' : 'Bisukan efek suara game'}
-            title={sfxMuted ? 'Efek Suara Bisu (Ketuk untuk aktifkan)' : 'Bisukan Efek Suara'}
-            onClick={onToggleSfxMute}
-            className={`sdp-pressable inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border-2 transition-colors sm:h-12 sm:w-12 2xl:h-13 2xl:w-13 phone-landscape:h-8! phone-landscape:w-8! phone-landscape:rounded-lg! ${
-              sfxMuted
-                ? 'border-[#FDE68A] bg-[#FEF7E6] text-[#92400E]'
-                : 'border-[#D2DAE4] bg-[#F8FAFC] text-[#151B26] hover:bg-[#E8EEF5]'
-            }`}
-          >
-            {sfxMuted ? (
-              <VolumeX className="h-4 w-4 sm:h-5 sm:w-5 phone-landscape:h-3.5! phone-landscape:w-3.5!" aria-hidden="true" />
-            ) : (
-              <Volume2 className="h-4 w-4 text-[#0F766E] sm:h-5 sm:w-5 phone-landscape:h-3.5! phone-landscape:w-3.5!" aria-hidden="true" />
-            )}
-          </button>
+          <div className="group/tip relative inline-flex shrink-0">
+            <button
+              type="button"
+              data-testid="tug-sfx-mute-btn"
+              aria-pressed={sfxMuted}
+              aria-label={sfxMuted ? 'Aktifkan efek suara game' : 'Bisukan efek suara game'}
+              onClick={onToggleSfxMute}
+              className={`sdp-pressable inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border-2 transition-colors sm:h-12 sm:w-12 2xl:h-13 2xl:w-13 phone-landscape:h-8! phone-landscape:w-8! phone-landscape:rounded-lg! ${
+                sfxMuted
+                  ? 'border-[#FDE68A] bg-[#FEF7E6] text-[#92400E]'
+                  : 'border-[#D2DAE4] bg-[#F8FAFC] text-[#151B26] hover:bg-[#E8EEF5]'
+              }`}
+            >
+              {sfxMuted ? (
+                <VolumeX className="h-4 w-4 sm:h-5 sm:w-5 phone-landscape:h-3.5! phone-landscape:w-3.5!" aria-hidden="true" />
+              ) : (
+                <Volume2 className="h-4 w-4 text-[#0F766E] sm:h-5 sm:w-5 phone-landscape:h-3.5! phone-landscape:w-3.5!" aria-hidden="true" />
+              )}
+            </button>
+            <span
+              role="tooltip"
+              className="pointer-events-none invisible absolute top-full right-0 z-40 mt-2 whitespace-nowrap rounded-lg bg-[#0F1B2D] px-2.5 py-1 text-[11px] font-bold text-white opacity-0 shadow-lg transition-opacity duration-150 group-hover/tip:visible group-hover/tip:opacity-100 group-focus-within/tip:visible group-focus-within/tip:opacity-100"
+            >
+              {sfxMuted
+                ? 'Efek Suara: Bisu (Ketuk untuk aktifkan)'
+                : 'Efek Suara: Aktif (Ketuk untuk bisukan)'}
+              <span
+                aria-hidden="true"
+                className="absolute right-3 bottom-full h-0 w-0 border-x-4 border-b-4 border-x-transparent border-b-[#0F1B2D]"
+              />
+            </span>
+          </div>
         </div>
       </section>
+  );
+};
 
-      {/* 2. 3D Nusantara School Stadium Arena (with automatic safe 2D SVG fallback) */}
+/**
+ * 3D Nusantara School Stadium Arena (with automatic safe 2D SVG fallback).
+ * Supports both full-width banner placement and centered column placement in Mode Rebutan.
+ */
+export const TugOfWarFieldArena: React.FC<
+  Pick<
+    TugOfWarArenaProps,
+    | 'teamSize'
+    | 'targetSteps'
+    | 'position'
+    | 'activeTeam'
+    | 'actingTeam'
+    | 'arenaState'
+    | 'winnerSide'
+    | 'reducedMotion'
+    | 'turnMode'
+    | 'awaitingTeacherPick'
+    | 'leftHighlightedPlayer'
+    | 'rightHighlightedPlayer'
+    | 'compactField'
+    | 'celebrationBannerText'
+    | 'atmosphere'
+    | 'fieldClassName'
+    | 'compactOverlay'
+  >
+> = ({
+  teamSize,
+  targetSteps,
+  position,
+  activeTeam,
+  actingTeam,
+  arenaState,
+  winnerSide,
+  reducedMotion,
+  turnMode = 'alternating',
+  awaitingTeacherPick = false,
+  leftHighlightedPlayer = 1,
+  rightHighlightedPlayer = 1,
+  compactField = false,
+  celebrationBannerText = null,
+  atmosphere = 'siang',
+  fieldClassName,
+  compactOverlay = false,
+}) => {
+  const [webglFallback, setWebglFallback] = useState(false);
+  const handleWebglFallback = useCallback(() => {
+    setWebglFallback(true);
+  }, []);
+
+  const normalizedRatio = computeRopeNormalizedRatio(position, targetSteps);
+  const svgRopeOffsetX = Math.round(normalizedRatio * ROPE_MAX_OFFSET_X);
+
+  const leftFormation = useMemo(
+    () => computeTeamFormationLayout('left', teamSize),
+    [teamSize],
+  );
+  const rightFormation = useMemo(
+    () => computeTeamFormationLayout('right', teamSize),
+    [teamSize],
+  );
+
+  const leftPose = deriveTeamPose(arenaState, 'left', actingTeam, winnerSide);
+  const rightPose = deriveTeamPose(arenaState, 'right', actingTeam, winnerSide);
+
+  const isVictoryVisual =
+    arenaState === 'victory' ||
+    (arenaState === 'paused' && winnerSide !== null);
+  const isPaused = arenaState === 'paused';
+  const isBuzzMode = turnMode === 'buzz';
+
+  const leftCardActive =
+    !isVictoryVisual &&
+    !awaitingTeacherPick &&
+    (isBuzzMode || activeTeam === 'left');
+  const rightCardActive =
+    !isVictoryVisual &&
+    !awaitingTeacherPick &&
+    (isBuzzMode || activeTeam === 'right');
+
+  const ropeStartX = leftFormation.ropeStartX;
+  const ropeEndX = rightFormation.ropeEndX;
+
+  // Rope path: taut straight line along y = 144 during gameplay; droops slack onto grass during Victory
+  const ropePathD = isVictoryVisual
+    ? `M ${ropeStartX} ${ROPE_BASE_Y + 26} Q ${ROPE_CENTER_X} ${ROPE_BASE_Y + 52} ${ropeEndX} ${ROPE_BASE_Y + 26}`
+    : `M ${ropeStartX} ${ROPE_BASE_Y} L ${ropeEndX} ${ROPE_BASE_Y}`;
+
+  const ribbonY = isVictoryVisual ? ROPE_BASE_Y + 39 : ROPE_BASE_Y;
+  const ropeTransition = isPaused
+    ? 'none'
+    : reducedMotion
+      ? 'transform 110ms ease-out'
+      : 'transform 620ms cubic-bezier(0.22, 1, 0.36, 1)';
+
+  const defaultFieldSizeClass = compactField
+    ? 'h-[clamp(124px,19dvh,190px)] sm:h-[clamp(146px,22dvh,244px)] 2xl:h-[clamp(205px,27dvh,320px)] phone-landscape:h-full! phone-landscape:min-h-0! phone-landscape:col-span-5!'
+    : 'h-[clamp(144px,23dvh,224px)] sm:h-[clamp(168px,26dvh,310px)] 2xl:h-[clamp(245px,33dvh,410px)] phone-landscape:h-full! phone-landscape:min-h-0! phone-landscape:col-span-6!';
+
+  return (
       <section
         data-testid="tug-field-arena"
         data-arena-state={arenaState}
@@ -433,10 +532,8 @@ export const TugOfWarArena: React.FC<TugOfWarArenaProps> = ({
         data-left-pose={leftPose}
         data-right-pose={rightPose}
         aria-label={`Arena tarik tambang 3D posisi ${position} dari target ${targetSteps}`}
-        className={`relative w-full overflow-hidden rounded-2xl border-2 border-[#14532D] bg-[#1B823E] shadow-sm phone-landscape:h-full! phone-landscape:min-h-0! phone-landscape:rounded-xl! ${
-          compactField
-            ? 'h-[clamp(124px,19dvh,190px)] sm:h-[clamp(146px,22dvh,244px)] 2xl:h-[clamp(205px,27dvh,320px)] phone-landscape:col-span-5!'
-            : 'h-[clamp(144px,23dvh,224px)] sm:h-[clamp(168px,26dvh,310px)] 2xl:h-[clamp(245px,33dvh,410px)] phone-landscape:col-span-6!'
+        className={`relative w-full overflow-hidden rounded-2xl border-2 border-[#14532D] bg-[#1B823E] shadow-sm phone-landscape:rounded-xl! ${
+          fieldClassName ?? defaultFieldSizeClass
         } ${isPaused ? 'tow-paused' : ''} ${reducedMotion ? 'tow-reduced-motion' : ''}`}
       >
         {!webglFallback ? (
@@ -467,23 +564,73 @@ export const TugOfWarArena: React.FC<TugOfWarArenaProps> = ({
             </Suspense>
 
             {/* Lightweight non-blocking top stadium overlay indicators (solid/rgba only, zero backdrop-blur) */}
-            <div className="pointer-events-none absolute inset-x-0 top-2 flex items-center justify-between px-2.5 sm:px-3.5 phone-landscape:top-1.5! phone-landscape:px-1.5!">
-              <div className="flex items-center gap-1.5 rounded-xl border border-white/60 bg-[#991B1B]/92 px-2 py-1 text-white shadow-sm phone-landscape:gap-1! phone-landscape:rounded-lg! phone-landscape:px-1.5! phone-landscape:py-0.5!">
-                <LeftTeamCrest className="h-4 w-4 shrink-0 sm:h-5 sm:w-5 phone-landscape:h-3.5! phone-landscape:w-3.5!" />
-                <span className="text-[10px] font-extrabold tracking-wide tabular-nums sm:text-xs 2xl:text-sm phone-landscape:text-[9px]!">
-                  MENANG -{targetSteps}
+            <div
+              className={`pointer-events-none absolute inset-x-0 flex items-center justify-between gap-1 ${
+                compactOverlay
+                  ? 'top-1.5 px-1.5 sm:top-2 sm:px-2'
+                  : 'top-2 px-2.5 sm:px-3.5 phone-landscape:top-1.5! phone-landscape:px-1.5!'
+              }`}
+            >
+              <div
+                className={`flex items-center rounded-xl border border-white/60 bg-[#991B1B]/92 text-white shadow-sm phone-landscape:rounded-lg! ${
+                  compactOverlay
+                    ? 'gap-1 px-1.5 py-0.5'
+                    : 'gap-1.5 px-2 py-1 phone-landscape:gap-1! phone-landscape:px-1.5! phone-landscape:py-0.5!'
+                }`}
+              >
+                <LeftTeamCrest
+                  className={
+                    compactOverlay
+                      ? 'h-3.5 w-3.5 shrink-0'
+                      : 'h-4 w-4 shrink-0 sm:h-5 sm:w-5 phone-landscape:h-3.5! phone-landscape:w-3.5!'
+                  }
+                />
+                <span
+                  className={`font-extrabold tracking-wide tabular-nums ${
+                    compactOverlay
+                      ? 'text-[9px] sm:text-[10px]'
+                      : 'text-[10px] sm:text-xs 2xl:text-sm phone-landscape:text-[9px]!'
+                  }`}
+                >
+                  {compactOverlay ? `-${targetSteps}` : `MENANG -${targetSteps}`}
                 </span>
               </div>
 
-              <div className="rounded-xl border border-white/60 bg-[#0F1B2D]/88 px-2.5 py-1 text-[10px] font-extrabold tracking-wide text-white shadow-sm tabular-nums sm:text-xs 2xl:text-sm phone-landscape:rounded-lg! phone-landscape:px-1.5! phone-landscape:py-0.5! phone-landscape:text-[9px]!">
-                0 · TENGAH
+              <div
+                className={`rounded-xl border border-white/60 bg-[#0F1B2D]/88 font-extrabold tracking-wide text-white shadow-sm tabular-nums phone-landscape:rounded-lg! ${
+                  compactOverlay
+                    ? 'px-1.5 py-0.5 text-[9px] sm:text-[10px]'
+                    : 'px-2.5 py-1 text-[10px] sm:text-xs 2xl:text-sm phone-landscape:px-1.5! phone-landscape:py-0.5! phone-landscape:text-[9px]!'
+                }`}
+              >
+                {compactOverlay
+                  ? `${position > 0 ? `+${position}` : position} · TENGAH`
+                  : '0 · TENGAH'}
               </div>
 
-              <div className="flex items-center gap-1.5 rounded-xl border border-white/60 bg-[#1E3A8A]/92 px-2 py-1 text-white shadow-sm phone-landscape:gap-1! phone-landscape:rounded-lg! phone-landscape:px-1.5! phone-landscape:py-0.5!">
-                <span className="text-[10px] font-extrabold tracking-wide tabular-nums sm:text-xs 2xl:text-sm phone-landscape:text-[9px]!">
-                  MENANG +{targetSteps}
+              <div
+                className={`flex items-center rounded-xl border border-white/60 bg-[#1E3A8A]/92 text-white shadow-sm phone-landscape:rounded-lg! ${
+                  compactOverlay
+                    ? 'gap-1 px-1.5 py-0.5'
+                    : 'gap-1.5 px-2 py-1 phone-landscape:gap-1! phone-landscape:px-1.5! phone-landscape:py-0.5!'
+                }`}
+              >
+                <span
+                  className={`font-extrabold tracking-wide tabular-nums ${
+                    compactOverlay
+                      ? 'text-[9px] sm:text-[10px]'
+                      : 'text-[10px] sm:text-xs 2xl:text-sm phone-landscape:text-[9px]!'
+                  }`}
+                >
+                  {compactOverlay ? `+${targetSteps}` : `MENANG +${targetSteps}`}
                 </span>
-                <RightTeamCrest className="h-4 w-4 shrink-0 sm:h-5 sm:w-5 phone-landscape:h-3.5! phone-landscape:w-3.5!" />
+                <RightTeamCrest
+                  className={
+                    compactOverlay
+                      ? 'h-3.5 w-3.5 shrink-0'
+                      : 'h-4 w-4 shrink-0 sm:h-5 sm:w-5 phone-landscape:h-3.5! phone-landscape:w-3.5!'
+                  }
+                />
               </div>
             </div>
 
@@ -813,6 +960,15 @@ export const TugOfWarArena: React.FC<TugOfWarArenaProps> = ({
           </div>
         )}
       </section>
-    </div>
   );
 };
+
+/**
+ * Standard stacked HUD Bar + 3D/2D Field Arena wrapper used in Bergantian and Guru Memilih modes.
+ */
+export const TugOfWarArena: React.FC<TugOfWarArenaProps> = (props) => (
+  <div className="flex shrink-0 flex-col gap-1.5 sm:gap-2 phone-landscape:contents!">
+    <TugOfWarHudBar {...props} />
+    <TugOfWarFieldArena {...props} />
+  </div>
+);

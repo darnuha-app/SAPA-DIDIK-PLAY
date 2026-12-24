@@ -53,12 +53,14 @@ export const MillionaireQuizGame: React.FC<GameStagePluginProps> = ({
   onSelectPack,
   onCreateNewPack,
   onExitToHub,
+  initialPlayMode,
 }) => {
   const [rawRecords, setRawRecords] = useState<QuestionItemRecord[]>([]);
   const [loadingQuestions, setLoadingQuestions] = useState(true);
-  const [config, setConfig] = useState<MillionaireConfig>(
-    DEFAULT_MILLIONAIRE_CONFIG,
-  );
+  const [config, setConfig] = useState<MillionaireConfig>(() => ({
+    ...DEFAULT_MILLIONAIRE_CONFIG,
+    playMode: initialPlayMode === 'local_teams' ? 'local_teams' : 'solo',
+  }));
   const [gameState, setGameState] = useState<MillionaireGameState | null>(null);
   const [savedLocally, setSavedLocally] = useState(false);
 
@@ -67,17 +69,16 @@ export const MillionaireQuizGame: React.FC<GameStagePluginProps> = ({
   const [reducedMotion, setReducedMotion] = useState<boolean>(() =>
     gameMotion.isReduced(),
   );
+  const [sfxMuted, setSfxMuted] = useState<boolean>(() => gameSfx.isMuted());
 
   const revealTimerRef = useRef<number | null>(null);
   const savedSessionRef = useRef(false);
   const gameStateRef = useRef<MillionaireGameState | null>(gameState);
   gameStateRef.current = gameState;
-  const sfxEnabled = config.sfxEnabled ?? true;
-  const sfxEnabledRef = useRef(sfxEnabled);
-  sfxEnabledRef.current = sfxEnabled;
+  const sfxEnabled = !sfxMuted;
 
   const playSfx = useCallback((fn: () => void) => {
-    if (!sfxEnabledRef.current) return;
+    if (gameSfx.isMuted()) return;
     try {
       fn();
     } catch {
@@ -92,9 +93,14 @@ export const MillionaireQuizGame: React.FC<GameStagePluginProps> = ({
     }
   }, []);
 
-  // Subscribe to shared SDK Reduced Motion preference
+  // Subscribe to shared SDK Reduced Motion & Global SFX Mute preferences
   useEffect(() => {
-    return gameMotion.subscribe((next) => setReducedMotion(next));
+    const unsubMotion = gameMotion.subscribe((next) => setReducedMotion(next));
+    const unsubSfx = gameSfx.subscribeMute((muted) => setSfxMuted(muted));
+    return () => {
+      unsubMotion();
+      unsubSfx();
+    };
   }, []);
 
   const handleToggleReducedMotion = useCallback(() => {
@@ -102,10 +108,15 @@ export const MillionaireQuizGame: React.FC<GameStagePluginProps> = ({
   }, []);
 
   const handleToggleSfx = useCallback(() => {
-    setConfig((prev) => ({
-      ...prev,
-      sfxEnabled: !(prev.sfxEnabled ?? true),
-    }));
+    const muted = gameSfx.toggleMuted();
+    setSfxMuted(muted);
+    if (!muted) {
+      try {
+        gameSfx.playClick();
+      } catch {
+        // Safe silent fallback
+      }
+    }
   }, []);
 
   const activePackId = activePack?.id ?? null;
@@ -283,7 +294,11 @@ export const MillionaireQuizGame: React.FC<GameStagePluginProps> = ({
     setDrawerOpen(false);
     setWalkAwayDialogOpen(false);
     setGameState(
-      createInitialMillionaireState(config, playableQuestions, Date.now()),
+      createInitialMillionaireState(
+        {...config, sfxEnabled: !gameSfx.isMuted()},
+        playableQuestions,
+        Date.now(),
+      ),
     );
   }, [clearRevealTimer, config, playableQuestions, playSfx]);
 
@@ -342,7 +357,7 @@ export const MillionaireQuizGame: React.FC<GameStagePluginProps> = ({
   const handleOpenAskClass = useCallback(() => {
     const current = gameStateRef.current;
     if (!current) return;
-    const res = openAskClass(current);
+    const res = openAskClass(current, Date.now());
     if (res.nextState !== current) {
       gameStateRef.current = res.nextState;
       setGameState(res.nextState);
@@ -369,7 +384,7 @@ export const MillionaireQuizGame: React.FC<GameStagePluginProps> = ({
 
   const handleCloseAskClass = useCallback(() => {
     playSfx(() => gameSfx.playClick());
-    setGameState((prev) => (prev ? closeAskClass(prev) : prev));
+    setGameState((prev) => (prev ? closeAskClass(prev, Date.now()) : prev));
   }, [playSfx]);
 
   const handleUseHintOrSwap = useCallback(() => {
@@ -391,7 +406,7 @@ export const MillionaireQuizGame: React.FC<GameStagePluginProps> = ({
   const handleTogglePause = useCallback(() => {
     const current = gameStateRef.current;
     if (!current) return;
-    const next = togglePauseMillionaire(current);
+    const next = togglePauseMillionaire(current, Date.now());
     if (next !== current) {
       gameStateRef.current = next;
       setGameState(next);
@@ -498,6 +513,8 @@ export const MillionaireQuizGame: React.FC<GameStagePluginProps> = ({
         skippedMultiSelectCount={skippedMultiSelectCount}
         loadingQuestions={loadingQuestions}
         config={config}
+        sfxEnabled={sfxEnabled}
+        onToggleSfx={handleToggleSfx}
         onChangeConfig={setConfig}
         onStartGame={handleStartGame}
         onExitToHub={onExitToHub}
@@ -528,6 +545,7 @@ export const MillionaireQuizGame: React.FC<GameStagePluginProps> = ({
   return (
     <MillionaireArena
       gameState={gameState}
+      packLanguage={activePack?.bahasa || 'id-ID'}
       isOnline={isOnline}
       childTouchZone={childTouchZone}
       sfxEnabled={sfxEnabled}

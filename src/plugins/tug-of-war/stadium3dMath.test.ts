@@ -193,8 +193,8 @@ test('computeCinematicCameraTarget tracks rope displacement, zooms in on pull/ne
   assert.ok(wideLandscapeVictory.fov >= 23, 'Ultra-wide landscape victory FOV never drops below 23deg');
 });
 
-test('computeCinematicCameraTarget keeps all 3v3..7v7 athletes framed on HP Landscape split and HP Portrait viewports', () => {
-  const aspects = [1.4, 1.68, 1.85, 3.8];
+test('computeCinematicCameraTarget keeps all 3v3..7v7 athletes framed on Mode Rebutan center, HP Landscape split, and HP Portrait viewports', () => {
+  const aspects = [0.85, 1.0, 1.4, 1.68, 1.85, 3.8];
   const sizes: TeamSize[] = [3, 4, 5, 6, 7];
 
   for (const aspect of aspects) {

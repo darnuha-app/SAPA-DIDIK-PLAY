@@ -72,7 +72,11 @@ import {
   nextStadiumAtmosphere,
   type StadiumAtmosphereId,
 } from './stadium3dCamera';
-import {TugOfWarArena} from './TugOfWarArena';
+import {
+  TugOfWarArena,
+  TugOfWarFieldArena,
+  TugOfWarHudBar,
+} from './TugOfWarArena';
 import {TugOfWarLobby} from './TugOfWarLobby';
 import {tugStadiumSfx} from './tugStadiumSfx';
 
@@ -201,7 +205,6 @@ export const TugOfWarGame: React.FC<GameStagePluginProps> = ({
   const [atmosphere, setAtmosphere] = useState<StadiumAtmosphereId>(
     readStoredAtmosphere,
   );
-  const [questionAudioMuted, setQuestionAudioMuted] = useState(false);
   const [confirmEndOpen, setConfirmEndOpen] = useState(false);
   const [spotlightPopoverOpen, setSpotlightPopoverOpen] = useState(false);
   const [teacherControlsVisible, setTeacherControlsVisible] = useState(true);
@@ -982,105 +985,162 @@ export const TugOfWarGame: React.FC<GameStagePluginProps> = ({
   return (
     <div
       data-testid="tug-active-stage"
-      className="relative flex min-h-0 flex-1 flex-col gap-2 sm:gap-2.5 2xl:gap-3.5 phone-landscape:grid! phone-landscape:grid-cols-12! phone-landscape:grid-rows-[auto_minmax(0,1fr)_auto]! phone-landscape:gap-1.5! phone-landscape:overflow-hidden!"
+      className={
+        isBuzzMode
+          ? 'relative flex min-h-0 flex-1 flex-col gap-2 sm:gap-2.5 2xl:gap-3.5 phone-landscape:gap-1! phone-landscape:overflow-hidden!'
+          : 'relative flex min-h-0 flex-1 flex-col gap-2 sm:gap-2.5 2xl:gap-3.5 phone-landscape:grid! phone-landscape:grid-cols-12! phone-landscape:grid-rows-[auto_minmax(0,1fr)_auto]! phone-landscape:gap-1.5! phone-landscape:overflow-hidden!'
+      }
     >
-      {/* Top Tug-Meter HUD + Circular Countdown Timer + 3D Nusantara School Stadium Arena */}
-      <TugOfWarArena
-        leftTeamName={gameState.config.leftTeamName}
-        rightTeamName={gameState.config.rightTeamName}
-        teamSize={gameState.config.teamSize}
-        targetSteps={gameState.config.targetSteps}
-        position={gameState.position}
-        activeTeam={gameState.activeTeam}
-        actingTeam={actingTeam}
-        arenaState={arenaState}
-        winnerSide={celebratingVictory ? gameState.winner : null}
-        leftCorrect={gameState.stats.leftCorrect}
-        rightCorrect={gameState.stats.rightCorrect}
-        sfxMuted={sfxMuted}
-        onToggleSfxMute={handleToggleSfxMute}
-        reducedMotion={reducedMotion}
-        turnMode={gameState.config.turnMode}
-        awaitingTeacherPick={isAwaitingTeacherPick}
-        leftHighlightedPlayer={gameState.activePlayerByTeam.left}
-        rightHighlightedPlayer={gameState.activePlayerByTeam.right}
-        timerSeconds={gameState.config.timerSeconds}
-        timerRemainingMs={gameState.timerRemainingMs}
-        compactField={isBuzzMode || isShortViewport}
-        celebrationBannerText={celebrationBannerText}
-        atmosphere={atmosphere}
-      />
+      {isBuzzMode ? (
+        <>
+          {/* Top Full-Width Tug-Meter HUD + Timer + SFX Mute */}
+          <TugOfWarHudBar
+            leftTeamName={gameState.config.leftTeamName}
+            rightTeamName={gameState.config.rightTeamName}
+            teamSize={gameState.config.teamSize}
+            targetSteps={gameState.config.targetSteps}
+            position={gameState.position}
+            activeTeam={gameState.activeTeam}
+            arenaState={arenaState}
+            winnerSide={celebratingVictory ? gameState.winner : null}
+            leftCorrect={gameState.stats.leftCorrect}
+            rightCorrect={gameState.stats.rightCorrect}
+            sfxMuted={sfxMuted}
+            onToggleSfxMute={handleToggleSfxMute}
+            reducedMotion={reducedMotion}
+            turnMode={gameState.config.turnMode}
+            awaitingTeacherPick={isAwaitingTeacherPick}
+            leftHighlightedPlayer={gameState.activePlayerByTeam.left}
+            rightHighlightedPlayer={gameState.activePlayerByTeam.right}
+            timerSeconds={gameState.config.timerSeconds}
+            timerRemainingMs={gameState.timerRemainingMs}
+            compactField={true}
+          />
 
-      {/* Middle-Bottom Child Touch Zone (Right Broadcast Column in HP Landscape): Question Card + Answer Panels */}
-      <section
-        data-testid="tug-question-area"
-        className={`flex min-h-0 flex-1 flex-col justify-between gap-2 overflow-y-auto rounded-2xl border-2 bg-white px-3 py-2 sm:rounded-3xl sm:px-5 sm:py-2.5 2xl:gap-4 2xl:p-5 phone-landscape:h-full! phone-landscape:min-h-0! phone-landscape:flex-none! phone-landscape:justify-between! phone-landscape:gap-1.5! phone-landscape:overflow-y-auto! phone-landscape:rounded-xl! phone-landscape:px-2.5! phone-landscape:py-2! ${
-          isBuzzMode
-            ? 'border-[#5EEAD4] phone-landscape:col-span-7!'
-            : isAwaitingTeacherPick
-              ? 'border-[#93C5FD] phone-landscape:col-span-6!'
-              : gameState.activeTeam === 'left'
-                ? 'border-[#FCA5A5] phone-landscape:col-span-6!'
-                : 'border-[#93C5FD] phone-landscape:col-span-6!'
-        }`}
-      >
-        {currentQuestion && (
-          <>
-            {/* Question Header + Prompt + Compact Icon-Only Audio Speaker */}
-            <div className="flex shrink-0 flex-col justify-center gap-1.5 sm:min-h-0 phone-landscape:flex-none! phone-landscape:gap-1!">
-              {gameState.phase === 'feedback_lock' && gameState.lastOutcome ? (
-                <div
-                  role="status"
-                  data-testid="tug-feedback-banner"
-                  className={`flex items-center gap-2 rounded-xl border-2 px-3 py-1 text-xs font-extrabold sm:px-3.5 sm:text-sm phone-landscape:px-2! phone-landscape:py-0.5! phone-landscape:text-[11px]! ${
-                    gameState.lastOutcome.isCorrect
-                      ? 'border-[#86EFAC] bg-[#ECFDF5] text-[#065F46]'
-                      : 'border-[#FDE68A] bg-[#FEF7E6] text-[#92400E]'
-                  }`}
-                >
-                  {gameState.lastOutcome.isCorrect ? (
-                    <CheckCircle2
-                      className="h-4 w-4 shrink-0"
-                      aria-hidden="true"
-                    />
-                  ) : (
-                    <Sparkles
-                      className="h-4 w-4 shrink-0"
-                      aria-hidden="true"
-                    />
-                  )}
-                  <span className="truncate">
-                    {gameState.lastOutcome.feedbackText}
+          {/* MODE REBUTAN 3-COLUMN ARENA: Left Red (Question+Options) | Center Arena | Right Blue (Question+Options) */}
+          {currentQuestion && (
+            <div
+              data-testid="tug-buzz-dual-panels"
+              className="grid min-h-0 flex-1 grid-cols-1 gap-2 md:grid-cols-[minmax(0,1.05fr)_minmax(240px,0.92fr)_minmax(0,1.05fr)] md:gap-2.5 2xl:grid-cols-[minmax(0,1.05fr)_minmax(340px,1fr)_minmax(0,1.05fr)] 2xl:gap-3.5 phone-landscape:grid-cols-[minmax(0,1.08fr)_minmax(180px,0.84fr)_minmax(0,1.08fr)]! phone-landscape:gap-1.5!"
+            >
+              {/* LEFT RED TEAM PANEL (Soal + Pilihan Tim Merah) */}
+              <section
+                data-testid="tug-buzz-panel-left"
+                className="order-2 flex min-h-0 flex-col justify-between gap-2 overflow-y-auto rounded-2xl border-2 border-[#FCA5A5] bg-[#FEF2F2]/85 p-2.5 sm:p-3 2xl:p-4 md:order-1 phone-landscape:order-1! phone-landscape:gap-1! phone-landscape:rounded-xl! phone-landscape:p-1.5!"
+              >
+                <div className="flex shrink-0 items-center justify-between gap-1.5 px-0.5">
+                  <div className="flex min-w-0 items-center gap-1.5 phone-landscape:gap-1!">
+                    <LeftTeamCrest className="h-5 w-5 shrink-0 phone-landscape:h-4! phone-landscape:w-4!" />
+                    <span className="font-display truncate text-xs font-extrabold text-[#991B1B] sm:text-sm 2xl:text-base phone-landscape:text-[11px]!">
+                      {gameState.config.leftTeamName}
+                    </span>
+                  </div>
+                  <span className="shrink-0 rounded-lg bg-white px-2 py-0.5 text-[11px] font-extrabold text-[#B91C1C] ring-1 ring-[#FECACA] tabular-nums phone-landscape:px-1.5! phone-landscape:text-[10px]!">
+                    <span className="phone-landscape:hidden!">Peserta </span>#
+                    {gameState.activePlayerByTeam.left}
                   </span>
                 </div>
-              ) : (
-                <div className="flex flex-wrap items-center justify-between gap-1.5 text-[11px] font-bold text-[#5F6A7B] sm:gap-2 sm:text-xs phone-landscape:text-[10px]!">
-                  <span className="tabular-nums">
-                    Soal {gameState.currentQuestionIndex + 1} dari{' '}
+
+                <div className="flex shrink-0 items-center gap-2 rounded-xl border border-[#FECACA] bg-white px-2.5 py-2 sm:px-3 sm:py-2.5 phone-landscape:gap-1.5! phone-landscape:rounded-lg! phone-landscape:px-2! phone-landscape:py-1!">
+                  {hasVisual && (
+                    <div className="shrink-0 phone-landscape:origin-left! phone-landscape:scale-[0.72]! phone-landscape:-mr-4!">
+                      <VisualMediaRenderer
+                        visualType={currentQuestion.visualType}
+                        visualContent={currentQuestion.visualContent}
+                        isOnline={isOnline}
+                        size="sm"
+                      />
+                    </div>
+                  )}
+                  <div
+                    data-testid="tug-question-prompt"
+                    className="font-display min-w-0 flex-1 break-words text-xs font-extrabold leading-snug text-[#151B26] sm:text-sm xl:text-base 2xl:text-xl phone-landscape:text-[11px]! phone-landscape:leading-tight!"
+                  >
+                    <MathTextRenderer text={currentQuestion.pertanyaan} />
+                  </div>
+                </div>
+
+                <div className="grid shrink-0 grid-cols-2 gap-1.5 sm:gap-2 phone-landscape:gap-1!">
+                  {currentQuestion.options.map((opt, idx) => {
+                    const isThisTeamSelected =
+                      gameState.lastOutcome?.team === 'left' &&
+                      gameState.lastOutcome.selectedValue === opt.value;
+                    const isCorrectHighlight =
+                      (gameState.phase === 'feedback_lock' || celebratingVictory) &&
+                      gameState.lastOutcome?.isCorrect &&
+                      isThisTeamSelected;
+                    const isWrongSelected =
+                      gameState.phase === 'feedback_lock' &&
+                      gameState.lastOutcome &&
+                      !gameState.lastOutcome.isCorrect &&
+                      isThisTeamSelected;
+
+                    return (
+                      <button
+                        key={`buzz-left-${currentQuestion.id}-${opt.letter}-${idx}`}
+                        type="button"
+                        data-testid={`tug-buzz-left-${opt.letter}`}
+                        data-option-value={opt.value}
+                        disabled={isLocked}
+                        onClick={() => handleSelectAnswer(opt.value, 'left')}
+                        className={`flex min-h-[44px] w-full min-w-0 items-center gap-1.5 rounded-xl border-2 border-b-[4px] px-2 py-1.5 text-left transition-transform active:translate-y-[2px] active:border-b-[2px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#DC2626] sm:min-h-[56px] sm:gap-2 sm:px-2.5 2xl:min-h-[72px] 2xl:px-3.5 phone-landscape:min-h-[36px]! phone-landscape:gap-1! phone-landscape:rounded-lg! phone-landscape:border-b-[3px]! phone-landscape:px-1.5! phone-landscape:py-1! ${
+                          isCorrectHighlight
+                            ? 'border-[#15803D] border-b-[#14532D] bg-[#DCFCE7] text-[#14532D]'
+                            : isWrongSelected
+                              ? 'border-[#D97706] border-b-[#92400E] bg-[#FEF3C7] text-[#78350F]'
+                              : isLocked
+                                ? 'cursor-not-allowed border-[#CBD5E1] border-b-[#94A3B8] bg-white/85 text-[#64748B] opacity-75'
+                                : 'border-[#DC2626] border-b-[#991B1B] bg-white text-[#151B26] hover:bg-[#FEE2E2]'
+                        }`}
+                      >
+                        <span
+                          className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-lg font-display text-[11px] font-extrabold sm:h-8 sm:w-8 sm:text-xs 2xl:h-10 2xl:w-10 2xl:text-sm phone-landscape:h-5! phone-landscape:w-5! phone-landscape:rounded-md! phone-landscape:text-[10px]! ${
+                            isCorrectHighlight
+                              ? 'bg-[#15803D] text-white'
+                              : isWrongSelected
+                                ? 'bg-[#D97706] text-white'
+                                : 'bg-[#DC2626] text-white'
+                          }`}
+                        >
+                          {opt.letter}
+                        </span>
+                        <span className="font-display min-w-0 flex-1 break-words text-[11px] font-extrabold leading-tight sm:text-sm 2xl:text-base phone-landscape:text-[10px]! phone-landscape:leading-tight!">
+                          <MathTextRenderer text={opt.label} />
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </section>
+
+              {/* CENTER COLUMN: Shared Question Meta + Centered Tarik Tambang 3D/2D Arena + Feedback */}
+              <div className="order-1 flex min-h-0 flex-col gap-1.5 md:order-2 phone-landscape:order-2! phone-landscape:gap-1!">
+                <div className="flex shrink-0 items-center justify-between gap-1.5 rounded-xl border border-[#CBD5E1] bg-white px-2.5 py-1 text-[11px] font-bold text-[#5F6A7B] phone-landscape:rounded-lg! phone-landscape:px-2! phone-landscape:py-0.5! phone-landscape:text-[10px]!">
+                  <span className="truncate tabular-nums">
+                    Soal {gameState.currentQuestionIndex + 1}/
                     {gameState.questions.length} ·{' '}
-                    {currentQuestion.tipe === 'boolean'
-                      ? 'Benar / Salah'
-                      : 'Pilihan Ganda'}
+                    {currentQuestion.tipe === 'boolean' ? 'B/S' : 'PG'}
                   </span>
 
-                  <div className="flex items-center gap-2">
-                    <span
-                      className={`hidden sm:inline phone-landscape:hidden! ${
-                        isBuzzMode
-                          ? 'text-[#0F766E]'
-                          : isAwaitingTeacherPick
-                            ? 'text-[#1B4FD8]'
-                            : gameState.activeTeam === 'left'
-                              ? 'text-[#B91C1C]'
-                              : 'text-[#1D4ED8]'
-                      }`}
-                    >
-                      {isBuzzMode
-                        ? `Rebutan: ${gameState.config.leftTeamName} (#${gameState.activePlayerByTeam.left}) vs ${gameState.config.rightTeamName} (#${gameState.activePlayerByTeam.right})`
-                        : isAwaitingTeacherPick
-                          ? 'Menunggu guru memilih regu penjawab'
-                          : `Giliran: ${activeTeamName} · Peserta #${activePlayerNumber}`}
-                    </span>
+                  <div className="flex shrink-0 items-center gap-1.5">
+                    <AudioSpeakerButton
+                      questionId={currentQuestion.id}
+                      audioType={
+                        currentQuestion.audioType === 'none'
+                          ? 'tts'
+                          : currentQuestion.audioType
+                      }
+                      audioContent={currentQuestion.audioContent}
+                      enableTts={true}
+                      textToSpeak={currentQuestion.pertanyaan}
+                      lang={activePack?.bahasa || 'id-ID'}
+                      isOnline={isOnline}
+                      compact={true}
+                      iconOnly={true}
+                      companionModeActive={companionSpeakerActive}
+                      onCompanionDispatch={onCompanionAudioDispatch}
+                      label="Bacakan Soal"
+                    />
 
                     {!teacherControlsVisible && (
                       <TeacherIconTooltipButton
@@ -1090,7 +1150,7 @@ export const TugOfWarGame: React.FC<GameStagePluginProps> = ({
                         tooltipAlign="right"
                         tooltipPlacement="bottom"
                         onClick={() => setTeacherControlsVisible(true)}
-                        className="sdp-pressable inline-flex h-7 w-7 items-center justify-center rounded-lg border border-[#CBD5E1] bg-[#F8FAFC] text-[#3D4756] hover:bg-[#E8EEF5] hover:text-[#151B26] phone-landscape:h-6! phone-landscape:w-6!"
+                        className="sdp-pressable inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[#CBD5E1] bg-[#F8FAFC] text-[#3D4756] hover:bg-[#E8EEF5] hover:text-[#151B26] phone-landscape:h-7! phone-landscape:w-7!"
                       >
                         <SlidersHorizontal
                           className="h-3.5 w-3.5"
@@ -1100,12 +1160,70 @@ export const TugOfWarGame: React.FC<GameStagePluginProps> = ({
                     )}
                   </div>
                 </div>
-              )}
 
-              <div className="flex items-center justify-between gap-2.5 phone-landscape:gap-1.5!">
-                <div className="flex min-w-0 flex-1 items-center gap-2 sm:gap-3 phone-landscape:gap-2!">
+                <TugOfWarFieldArena
+                  teamSize={gameState.config.teamSize}
+                  targetSteps={gameState.config.targetSteps}
+                  position={gameState.position}
+                  activeTeam={gameState.activeTeam}
+                  actingTeam={actingTeam}
+                  arenaState={arenaState}
+                  winnerSide={celebratingVictory ? gameState.winner : null}
+                  reducedMotion={reducedMotion}
+                  turnMode={gameState.config.turnMode}
+                  awaitingTeacherPick={isAwaitingTeacherPick}
+                  leftHighlightedPlayer={gameState.activePlayerByTeam.left}
+                  rightHighlightedPlayer={gameState.activePlayerByTeam.right}
+                  compactField={true}
+                  celebrationBannerText={celebrationBannerText}
+                  atmosphere={atmosphere}
+                  compactOverlay={true}
+                  fieldClassName="h-[clamp(132px,22dvh,190px)] flex-1 md:h-full md:min-h-0 phone-landscape:h-full! phone-landscape:min-h-0!"
+                />
+
+                {gameState.phase === 'feedback_lock' && gameState.lastOutcome && (
+                  <div
+                    role="status"
+                    data-testid="tug-feedback-banner"
+                    className={`flex shrink-0 items-center gap-1.5 rounded-xl border-2 px-2.5 py-1 text-[11px] font-extrabold sm:text-xs phone-landscape:px-2! phone-landscape:py-0.5! phone-landscape:text-[10px]! ${
+                      gameState.lastOutcome.isCorrect
+                        ? 'border-[#86EFAC] bg-[#ECFDF5] text-[#065F46]'
+                        : 'border-[#FDE68A] bg-[#FEF7E6] text-[#92400E]'
+                    }`}
+                  >
+                    {gameState.lastOutcome.isCorrect ? (
+                      <CheckCircle2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    ) : (
+                      <Sparkles className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    )}
+                    <span className="truncate">
+                      {gameState.lastOutcome.feedbackText}
+                    </span>
+                  </div>
+                )}
+              </div>
+
+              {/* RIGHT BLUE TEAM PANEL (Soal + Pilihan Tim Biru) */}
+              <section
+                data-testid="tug-buzz-panel-right"
+                className="order-3 flex min-h-0 flex-col justify-between gap-2 overflow-y-auto rounded-2xl border-2 border-[#93C5FD] bg-[#EFF6FF]/85 p-2.5 sm:p-3 2xl:p-4 phone-landscape:gap-1! phone-landscape:rounded-xl! phone-landscape:p-1.5!"
+              >
+                <div className="flex shrink-0 items-center justify-between gap-1.5 px-0.5">
+                  <span className="shrink-0 rounded-lg bg-white px-2 py-0.5 text-[11px] font-extrabold text-[#1D4ED8] ring-1 ring-[#BFDBFE] tabular-nums phone-landscape:px-1.5! phone-landscape:text-[10px]!">
+                    <span className="phone-landscape:hidden!">Peserta </span>#
+                    {gameState.activePlayerByTeam.right}
+                  </span>
+                  <div className="flex min-w-0 items-center gap-1.5 phone-landscape:gap-1!">
+                    <span className="font-display truncate text-xs font-extrabold text-[#1E3A8A] sm:text-sm 2xl:text-base phone-landscape:text-[11px]!">
+                      {gameState.config.rightTeamName}
+                    </span>
+                    <RightTeamCrest className="h-5 w-5 shrink-0 phone-landscape:h-4! phone-landscape:w-4!" />
+                  </div>
+                </div>
+
+                <div className="flex shrink-0 items-center gap-2 rounded-xl border border-[#BFDBFE] bg-white px-2.5 py-2 sm:px-3 sm:py-2.5 phone-landscape:gap-1.5! phone-landscape:rounded-lg! phone-landscape:px-2! phone-landscape:py-1!">
                   {hasVisual && (
-                    <div className="shrink-0 phone-landscape:origin-left! phone-landscape:scale-[0.78]! phone-landscape:-mr-3!">
+                    <div className="shrink-0 phone-landscape:origin-left! phone-landscape:scale-[0.72]! phone-landscape:-mr-4!">
                       <VisualMediaRenderer
                         visualType={currentQuestion.visualType}
                         visualContent={currentQuestion.visualContent}
@@ -1114,264 +1232,286 @@ export const TugOfWarGame: React.FC<GameStagePluginProps> = ({
                       />
                     </div>
                   )}
-
-                  <div
-                    data-testid="tug-question-prompt"
-                    className={`font-display min-w-0 flex-1 font-extrabold leading-snug text-[#151B26] phone-landscape:text-[13px]! phone-landscape:leading-snug! ${
-                      isBuzzMode
-                        ? 'text-sm sm:text-base 2xl:text-2xl min-[1920px]:text-3xl'
-                        : isShortViewport
-                          ? 'text-[15px] sm:text-lg 2xl:text-2xl'
-                          : 'text-[15px] sm:text-xl 2xl:text-3xl min-[1920px]:text-4xl'
-                    }`}
-                  >
+                  <div className="font-display min-w-0 flex-1 break-words text-xs font-extrabold leading-snug text-[#151B26] sm:text-sm xl:text-base 2xl:text-xl phone-landscape:text-[11px]! phone-landscape:leading-tight!">
                     <MathTextRenderer text={currentQuestion.pertanyaan} />
                   </div>
                 </div>
 
-                {/* Clean Icon-Only Audio Button + Tooltip (keeps question spacious & uncluttered) */}
-                <div className="flex shrink-0 items-center justify-end self-center">
-                  <AudioSpeakerButton
-                    questionId={currentQuestion.id}
-                    audioType={
-                      currentQuestion.audioType === 'none'
-                        ? 'tts'
-                        : currentQuestion.audioType
-                    }
-                    audioContent={currentQuestion.audioContent}
-                    enableTts={true}
-                    textToSpeak={currentQuestion.pertanyaan}
-                    lang={activePack?.bahasa || 'id-ID'}
-                    isOnline={isOnline}
-                    muted={questionAudioMuted}
-                    onToggleMute={() => setQuestionAudioMuted((prev) => !prev)}
-                    ifpSize={!isBuzzMode && !isCompactMobile && !isShortViewport}
-                    compact={isCompactMobile}
-                    iconOnly={true}
-                    companionModeActive={companionSpeakerActive}
-                    onCompanionDispatch={onCompanionAudioDispatch}
-                    label="Bacakan Soal"
-                  />
+                <div className="grid shrink-0 grid-cols-2 gap-1.5 sm:gap-2 phone-landscape:gap-1!">
+                  {currentQuestion.options.map((opt, idx) => {
+                    const isThisTeamSelected =
+                      gameState.lastOutcome?.team === 'right' &&
+                      gameState.lastOutcome.selectedValue === opt.value;
+                    const isCorrectHighlight =
+                      (gameState.phase === 'feedback_lock' || celebratingVictory) &&
+                      gameState.lastOutcome?.isCorrect &&
+                      isThisTeamSelected;
+                    const isWrongSelected =
+                      gameState.phase === 'feedback_lock' &&
+                      gameState.lastOutcome &&
+                      !gameState.lastOutcome.isCorrect &&
+                      isThisTeamSelected;
+
+                    return (
+                      <button
+                        key={`buzz-right-${currentQuestion.id}-${opt.letter}-${idx}`}
+                        type="button"
+                        data-testid={`tug-buzz-right-${opt.letter}`}
+                        data-option-value={opt.value}
+                        disabled={isLocked}
+                        onClick={() => handleSelectAnswer(opt.value, 'right')}
+                        className={`flex min-h-[44px] w-full min-w-0 items-center gap-1.5 rounded-xl border-2 border-b-[4px] px-2 py-1.5 text-left transition-transform active:translate-y-[2px] active:border-b-[2px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1D4ED8] sm:min-h-[56px] sm:gap-2 sm:px-2.5 2xl:min-h-[72px] 2xl:px-3.5 phone-landscape:min-h-[36px]! phone-landscape:gap-1! phone-landscape:rounded-lg! phone-landscape:border-b-[3px]! phone-landscape:px-1.5! phone-landscape:py-1! ${
+                          isCorrectHighlight
+                            ? 'border-[#15803D] border-b-[#14532D] bg-[#DCFCE7] text-[#14532D]'
+                            : isWrongSelected
+                              ? 'border-[#D97706] border-b-[#92400E] bg-[#FEF3C7] text-[#78350F]'
+                              : isLocked
+                                ? 'cursor-not-allowed border-[#CBD5E1] border-b-[#94A3B8] bg-white/85 text-[#64748B] opacity-75'
+                                : 'border-[#1D4ED8] border-b-[#1E3A8A] bg-white text-[#151B26] hover:bg-[#DBEAFE]'
+                        }`}
+                      >
+                        <span
+                          className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-lg font-display text-[11px] font-extrabold sm:h-8 sm:w-8 sm:text-xs 2xl:h-10 2xl:w-10 2xl:text-sm phone-landscape:h-5! phone-landscape:w-5! phone-landscape:rounded-md! phone-landscape:text-[10px]! ${
+                            isCorrectHighlight
+                              ? 'bg-[#15803D] text-white'
+                              : isWrongSelected
+                                ? 'bg-[#D97706] text-white'
+                                : 'bg-[#1D4ED8] text-white'
+                          }`}
+                        >
+                          {opt.letter}
+                        </span>
+                        <span className="font-display min-w-0 flex-1 break-words text-[11px] font-extrabold leading-tight sm:text-sm 2xl:text-base phone-landscape:text-[10px]! phone-landscape:leading-tight!">
+                          <MathTextRenderer text={opt.label} />
+                        </span>
+                      </button>
+                    );
+                  })}
                 </div>
-              </div>
+              </section>
             </div>
+          )}
+        </>
+      ) : (
+        <>
+          {/* Top Tug-Meter HUD + Circular Countdown Timer + 3D Nusantara School Stadium Arena */}
+          <TugOfWarArena
+            leftTeamName={gameState.config.leftTeamName}
+            rightTeamName={gameState.config.rightTeamName}
+            teamSize={gameState.config.teamSize}
+            targetSteps={gameState.config.targetSteps}
+            position={gameState.position}
+            activeTeam={gameState.activeTeam}
+            actingTeam={actingTeam}
+            arenaState={arenaState}
+            winnerSide={celebratingVictory ? gameState.winner : null}
+            leftCorrect={gameState.stats.leftCorrect}
+            rightCorrect={gameState.stats.rightCorrect}
+            sfxMuted={sfxMuted}
+            onToggleSfxMute={handleToggleSfxMute}
+            reducedMotion={reducedMotion}
+            turnMode={gameState.config.turnMode}
+            awaitingTeacherPick={isAwaitingTeacherPick}
+            leftHighlightedPlayer={gameState.activePlayerByTeam.left}
+            rightHighlightedPlayer={gameState.activePlayerByTeam.right}
+            timerSeconds={gameState.config.timerSeconds}
+            timerRemainingMs={gameState.timerRemainingMs}
+            compactField={isShortViewport}
+            celebrationBannerText={celebrationBannerText}
+            atmosphere={atmosphere}
+          />
 
-            {/* INTERACTION ZONE: (A) Mode Guru Memilih Picker | (B) Mode Rebutan Dual Panels | (C) Standard Single Grid */}
-            {isAwaitingTeacherPick ? (
-              <div
-                data-testid="tug-teacher-pick-zone"
-                className={`flex shrink-0 flex-col gap-2 rounded-2xl border-2 border-[#BFDBFE] bg-[#F8FAFC] p-2.5 sm:gap-2.5 sm:p-4 ${
-                  childTouchZone ? 'mt-auto' : ''
-                }`}
-              >
-                <div className="flex items-center justify-center gap-2 text-center text-xs font-extrabold text-[#1E3A8A] sm:text-sm">
-                  <Hand className="h-4 w-4 shrink-0" aria-hidden="true" />
-                  <span>
-                    Pilih regu yang akan menjawab soal ini (opsi jawaban &amp;
-                    timer aktif setelah dipilih):
-                  </span>
-                </div>
-                <div className="grid grid-cols-2 gap-2 sm:gap-3">
-                  <button
-                    type="button"
-                    data-testid="tug-pick-left-btn"
-                    onClick={() => handleTeacherPickTeam('left')}
-                    className="sdp-pressable flex min-h-[56px] items-center justify-center gap-2 rounded-2xl border-2 border-[#DC2626] border-b-[4px] border-b-[#991B1B] bg-[#FEF2F2] px-2.5 text-left text-[#991B1B] hover:bg-[#FEE2E2] sm:min-h-[72px] sm:gap-3 sm:border-b-[5px] sm:px-5"
-                  >
-                    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-white ring-1 ring-[#FECACA] sm:h-11 sm:w-11">
-                      <LeftTeamCrest className="h-6 w-6 sm:h-9 sm:w-9" />
-                    </span>
-                    <span className="min-w-0">
-                      <span className="block truncate font-display text-xs font-extrabold sm:text-lg">
-                        Pilih {gameState.config.leftTeamName}
-                      </span>
-                      <span className="block truncate text-[10px] font-bold text-[#B91C1C] tabular-nums sm:text-xs">
-                        Peserta #{gameState.activePlayerByTeam.left}
-                      </span>
-                    </span>
-                  </button>
-
-                  <button
-                    type="button"
-                    data-testid="tug-pick-right-btn"
-                    onClick={() => handleTeacherPickTeam('right')}
-                    className="sdp-pressable flex min-h-[56px] items-center justify-center gap-2 rounded-2xl border-2 border-[#1D4ED8] border-b-[4px] border-b-[#1E3A8A] bg-[#EFF6FF] px-2.5 text-left text-[#1E3A8A] hover:bg-[#DBEAFE] sm:min-h-[72px] sm:gap-3 sm:border-b-[5px] sm:px-5"
-                  >
-                    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-white ring-1 ring-[#BFDBFE] sm:h-11 sm:w-11">
-                      <RightTeamCrest className="h-6 w-6 sm:h-9 sm:w-9" />
-                    </span>
-                    <span className="min-w-0">
-                      <span className="block truncate font-display text-xs font-extrabold sm:text-lg">
-                        Pilih {gameState.config.rightTeamName}
-                      </span>
-                      <span className="block truncate text-[10px] font-bold text-[#1D4ED8] tabular-nums sm:text-xs">
-                        Peserta #{gameState.activePlayerByTeam.right}
-                      </span>
-                    </span>
-                  </button>
-                </div>
-              </div>
-            ) : isBuzzMode ? (
-              /* MODE REBUTAN: Dual Side-by-Side Team Panels with Safe Physical Center Divider & >= 64x64 px Buttons on Tablet/IFP */
-              <div
-                data-testid="tug-buzz-dual-panels"
-                className={`grid shrink-0 grid-cols-1 items-stretch gap-2 md:grid-cols-[1fr_24px_1fr] md:gap-2 phone-landscape:grid-cols-[1fr_18px_1fr]! phone-landscape:gap-1! ${
-                  childTouchZone ? 'mt-auto' : ''
-                }`}
-              >
-                {/* LEFT RED TEAM PANEL */}
-                <div
-                  data-testid="tug-buzz-panel-left"
-                  className="flex flex-col gap-1.5 rounded-2xl border-2 border-[#FCA5A5] bg-[#FEF2F2]/75 p-2 sm:p-2.5 phone-landscape:gap-1! phone-landscape:rounded-xl! phone-landscape:p-1.5!"
-                >
-                  <div className="flex items-center justify-between gap-2 px-1 phone-landscape:gap-1! phone-landscape:px-0.5!">
-                    <div className="flex min-w-0 items-center gap-1.5 phone-landscape:gap-1!">
-                      <LeftTeamCrest className="h-5 w-5 shrink-0 phone-landscape:h-4! phone-landscape:w-4!" />
-                      <span className="font-display truncate text-xs font-extrabold text-[#991B1B] sm:text-sm phone-landscape:text-[11px]!">
-                        {gameState.config.leftTeamName}
+          {/* Middle-Bottom Child Touch Zone (Right Broadcast Column in HP Landscape): Question Card + Answer Panels */}
+          <section
+            data-testid="tug-question-area"
+            className={`flex min-h-0 flex-1 flex-col justify-between gap-2 overflow-y-auto rounded-2xl border-2 bg-white px-3 py-2 sm:rounded-3xl sm:px-5 sm:py-2.5 2xl:gap-4 2xl:p-5 phone-landscape:h-full! phone-landscape:min-h-0! phone-landscape:flex-none! phone-landscape:justify-between! phone-landscape:gap-1.5! phone-landscape:overflow-y-auto! phone-landscape:rounded-xl! phone-landscape:px-2.5! phone-landscape:py-2! ${
+              isAwaitingTeacherPick
+                ? 'border-[#93C5FD] phone-landscape:col-span-6!'
+                : gameState.activeTeam === 'left'
+                  ? 'border-[#FCA5A5] phone-landscape:col-span-6!'
+                  : 'border-[#93C5FD] phone-landscape:col-span-6!'
+            }`}
+          >
+            {currentQuestion && (
+              <>
+                {/* Question Header + Prompt + Compact Icon-Only Audio Speaker */}
+                <div className="flex shrink-0 flex-col justify-center gap-1.5 sm:min-h-0 phone-landscape:flex-none! phone-landscape:gap-1!">
+                  {gameState.phase === 'feedback_lock' && gameState.lastOutcome ? (
+                    <div
+                      role="status"
+                      data-testid="tug-feedback-banner"
+                      className={`flex items-center gap-2 rounded-xl border-2 px-3 py-1 text-xs font-extrabold sm:px-3.5 sm:text-sm phone-landscape:px-2! phone-landscape:py-0.5! phone-landscape:text-[11px]! ${
+                        gameState.lastOutcome.isCorrect
+                          ? 'border-[#86EFAC] bg-[#ECFDF5] text-[#065F46]'
+                          : 'border-[#FDE68A] bg-[#FEF7E6] text-[#92400E]'
+                      }`}
+                    >
+                      {gameState.lastOutcome.isCorrect ? (
+                        <CheckCircle2
+                          className="h-4 w-4 shrink-0"
+                          aria-hidden="true"
+                        />
+                      ) : (
+                        <Sparkles
+                          className="h-4 w-4 shrink-0"
+                          aria-hidden="true"
+                        />
+                      )}
+                      <span className="truncate">
+                        {gameState.lastOutcome.feedbackText}
                       </span>
                     </div>
-                    <span className="shrink-0 rounded-lg bg-white px-2 py-0.5 text-[11px] font-extrabold text-[#B91C1C] ring-1 ring-[#FECACA] tabular-nums phone-landscape:px-1.5! phone-landscape:text-[10px]!">
-                      <span className="phone-landscape:hidden!">Peserta </span>#{gameState.activePlayerByTeam.left}
-                    </span>
-                  </div>
+                  ) : (
+                    <div className="flex flex-wrap items-center justify-between gap-1.5 text-[11px] font-bold text-[#5F6A7B] sm:gap-2 sm:text-xs phone-landscape:text-[10px]!">
+                      <span className="tabular-nums">
+                        Soal {gameState.currentQuestionIndex + 1} dari{' '}
+                        {gameState.questions.length} ·{' '}
+                        {currentQuestion.tipe === 'boolean'
+                          ? 'Benar / Salah'
+                          : 'Pilihan Ganda'}
+                      </span>
 
-                  <div className="grid grid-cols-2 gap-1.5 sm:gap-2 phone-landscape:gap-1!">
-                    {currentQuestion.options.map((opt, idx) => {
-                      const isThisTeamSelected =
-                        gameState.lastOutcome?.team === 'left' &&
-                        gameState.lastOutcome.selectedValue === opt.value;
-                      const isCorrectHighlight =
-                        (gameState.phase === 'feedback_lock' || celebratingVictory) &&
-                        gameState.lastOutcome?.isCorrect &&
-                        isThisTeamSelected;
-                      const isWrongSelected =
-                        gameState.phase === 'feedback_lock' &&
-                        gameState.lastOutcome &&
-                        !gameState.lastOutcome.isCorrect &&
-                        isThisTeamSelected;
-
-                      return (
-                        <button
-                          key={`buzz-left-${currentQuestion.id}-${opt.letter}-${idx}`}
-                          type="button"
-                          data-testid={`tug-buzz-left-${opt.letter}`}
-                          data-option-value={opt.value}
-                          disabled={isLocked}
-                          onClick={() => handleSelectAnswer(opt.value, 'left')}
-                          className={`flex min-h-[48px] w-full items-center gap-2 rounded-xl border-2 border-b-[4px] px-2 py-1.5 text-left transition-transform active:translate-y-[2px] active:border-b-[2px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#DC2626] sm:min-h-[64px] sm:min-w-[64px] sm:px-2.5 2xl:min-h-[76px] 2xl:px-3.5 phone-landscape:min-h-[38px]! phone-landscape:min-w-0! phone-landscape:gap-1! phone-landscape:rounded-lg! phone-landscape:border-b-[3px]! phone-landscape:px-1.5! phone-landscape:py-1! ${
-                            isCorrectHighlight
-                              ? 'border-[#15803D] border-b-[#14532D] bg-[#DCFCE7] text-[#14532D]'
-                              : isWrongSelected
-                                ? 'border-[#D97706] border-b-[#92400E] bg-[#FEF3C7] text-[#78350F]'
-                                : isLocked
-                                  ? 'cursor-not-allowed border-[#CBD5E1] border-b-[#94A3B8] bg-white/80 text-[#64748B] opacity-75'
-                                  : 'border-[#DC2626] border-b-[#991B1B] bg-white text-[#151B26] hover:bg-[#FEE2E2]'
+                      <div className="flex items-center gap-2">
+                        <span
+                          className={`hidden sm:inline phone-landscape:hidden! ${
+                            isAwaitingTeacherPick
+                              ? 'text-[#1B4FD8]'
+                              : gameState.activeTeam === 'left'
+                                ? 'text-[#B91C1C]'
+                                : 'text-[#1D4ED8]'
                           }`}
                         >
-                          <span
-                            className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg font-display text-xs font-extrabold sm:h-9 sm:w-9 sm:text-sm 2xl:h-11 2xl:w-11 2xl:text-base phone-landscape:h-5! phone-landscape:w-5! phone-landscape:rounded-md! phone-landscape:text-[10px]! ${
-                              isCorrectHighlight
-                                ? 'bg-[#15803D] text-white'
-                                : isWrongSelected
-                                  ? 'bg-[#D97706] text-white'
-                                  : 'bg-[#DC2626] text-white'
-                            }`}
+                          {isAwaitingTeacherPick
+                            ? 'Menunggu guru memilih regu penjawab'
+                            : `Giliran: ${activeTeamName} · Peserta #${activePlayerNumber}`}
+                        </span>
+
+                        {!teacherControlsVisible && (
+                          <TeacherIconTooltipButton
+                            data-testid="tug-controls-toggle-btn"
+                            aria-label="Tampilkan Kontrol Guru"
+                            tooltip="Tampilkan Kontrol Guru"
+                            tooltipAlign="right"
+                            tooltipPlacement="bottom"
+                            onClick={() => setTeacherControlsVisible(true)}
+                            className="sdp-pressable inline-flex h-7 w-7 items-center justify-center rounded-lg border border-[#CBD5E1] bg-[#F8FAFC] text-[#3D4756] hover:bg-[#E8EEF5] hover:text-[#151B26] phone-landscape:h-6! phone-landscape:w-6!"
                           >
-                            {opt.letter}
-                          </span>
-                          <span className="font-display min-w-0 flex-1 break-words text-xs font-extrabold leading-tight sm:text-base 2xl:text-lg phone-landscape:text-[11px]!">
-                            <MathTextRenderer text={opt.label} />
-                          </span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
+                            <SlidersHorizontal
+                              className="h-3.5 w-3.5"
+                              aria-hidden="true"
+                            />
+                          </TeacherIconTooltipButton>
+                        )}
+                      </div>
+                    </div>
+                  )}
 
-                {/* SAFE PHYSICAL CENTER DIVIDER (prevents accidental cross-taps on IFP) */}
-                <div
-                  aria-hidden="true"
-                  className="hidden select-none flex-col items-center justify-center md:flex"
-                >
-                  <div className="w-0.5 flex-1 rounded-full bg-[#CBD5E1]" />
-                  <span className="my-1 rounded-md bg-[#0F1B2D] px-1 py-0.5 text-[10px] font-extrabold text-white phone-landscape:px-0.5! phone-landscape:text-[9px]!">
-                    VS
-                  </span>
-                  <div className="w-0.5 flex-1 rounded-full bg-[#CBD5E1]" />
-                </div>
+                  <div className="flex items-center justify-between gap-2.5 phone-landscape:gap-1.5!">
+                    <div className="flex min-w-0 flex-1 items-center gap-2 sm:gap-3 phone-landscape:gap-2!">
+                      {hasVisual && (
+                        <div className="shrink-0 phone-landscape:origin-left! phone-landscape:scale-[0.78]! phone-landscape:-mr-3!">
+                          <VisualMediaRenderer
+                            visualType={currentQuestion.visualType}
+                            visualContent={currentQuestion.visualContent}
+                            isOnline={isOnline}
+                            size="sm"
+                          />
+                        </div>
+                      )}
 
-                {/* RIGHT BLUE TEAM PANEL */}
-                <div
-                  data-testid="tug-buzz-panel-right"
-                  className="flex flex-col gap-1.5 rounded-2xl border-2 border-[#93C5FD] bg-[#EFF6FF]/75 p-2 sm:p-2.5 phone-landscape:gap-1! phone-landscape:rounded-xl! phone-landscape:p-1.5!"
-                >
-                  <div className="flex items-center justify-between gap-2 px-1 phone-landscape:gap-1! phone-landscape:px-0.5!">
-                    <span className="shrink-0 rounded-lg bg-white px-2 py-0.5 text-[11px] font-extrabold text-[#1D4ED8] ring-1 ring-[#BFDBFE] tabular-nums phone-landscape:px-1.5! phone-landscape:text-[10px]!">
-                      <span className="phone-landscape:hidden!">Peserta </span>#{gameState.activePlayerByTeam.right}
-                    </span>
-                    <div className="flex min-w-0 items-center gap-1.5 phone-landscape:gap-1!">
-                      <span className="font-display truncate text-xs font-extrabold text-[#1E3A8A] sm:text-sm phone-landscape:text-[11px]!">
-                        {gameState.config.rightTeamName}
-                      </span>
-                      <RightTeamCrest className="h-5 w-5 shrink-0 phone-landscape:h-4! phone-landscape:w-4!" />
+                      <div
+                        data-testid="tug-question-prompt"
+                        className={`font-display min-w-0 flex-1 font-extrabold leading-snug text-[#151B26] phone-landscape:text-[13px]! phone-landscape:leading-snug! ${
+                          isShortViewport
+                            ? 'text-[15px] sm:text-lg 2xl:text-2xl'
+                            : 'text-[15px] sm:text-xl 2xl:text-3xl min-[1920px]:text-4xl'
+                        }`}
+                      >
+                        <MathTextRenderer text={currentQuestion.pertanyaan} />
+                      </div>
+                    </div>
+
+                    {/* Clean Single Icon-Only Audio Button + Tooltip (keeps question spacious & uncluttered) */}
+                    <div className="flex shrink-0 items-center justify-end self-center">
+                      <AudioSpeakerButton
+                        questionId={currentQuestion.id}
+                        audioType={
+                          currentQuestion.audioType === 'none'
+                            ? 'tts'
+                            : currentQuestion.audioType
+                        }
+                        audioContent={currentQuestion.audioContent}
+                        enableTts={true}
+                        textToSpeak={currentQuestion.pertanyaan}
+                        lang={activePack?.bahasa || 'id-ID'}
+                        isOnline={isOnline}
+                        ifpSize={!isCompactMobile && !isShortViewport}
+                        compact={isCompactMobile}
+                        iconOnly={true}
+                        companionModeActive={companionSpeakerActive}
+                        onCompanionDispatch={onCompanionAudioDispatch}
+                        label="Bacakan Soal"
+                      />
                     </div>
                   </div>
-
-                  <div className="grid grid-cols-2 gap-1.5 sm:gap-2 phone-landscape:gap-1!">
-                    {currentQuestion.options.map((opt, idx) => {
-                      const isThisTeamSelected =
-                        gameState.lastOutcome?.team === 'right' &&
-                        gameState.lastOutcome.selectedValue === opt.value;
-                      const isCorrectHighlight =
-                        (gameState.phase === 'feedback_lock' || celebratingVictory) &&
-                        gameState.lastOutcome?.isCorrect &&
-                        isThisTeamSelected;
-                      const isWrongSelected =
-                        gameState.phase === 'feedback_lock' &&
-                        gameState.lastOutcome &&
-                        !gameState.lastOutcome.isCorrect &&
-                        isThisTeamSelected;
-
-                      return (
-                        <button
-                          key={`buzz-right-${currentQuestion.id}-${opt.letter}-${idx}`}
-                          type="button"
-                          data-testid={`tug-buzz-right-${opt.letter}`}
-                          data-option-value={opt.value}
-                          disabled={isLocked}
-                          onClick={() => handleSelectAnswer(opt.value, 'right')}
-                          className={`flex min-h-[48px] w-full items-center gap-2 rounded-xl border-2 border-b-[4px] px-2 py-1.5 text-left transition-transform active:translate-y-[2px] active:border-b-[2px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1D4ED8] sm:min-h-[64px] sm:min-w-[64px] sm:px-2.5 2xl:min-h-[76px] 2xl:px-3.5 phone-landscape:min-h-[38px]! phone-landscape:min-w-0! phone-landscape:gap-1! phone-landscape:rounded-lg! phone-landscape:border-b-[3px]! phone-landscape:px-1.5! phone-landscape:py-1! ${
-                            isCorrectHighlight
-                              ? 'border-[#15803D] border-b-[#14532D] bg-[#DCFCE7] text-[#14532D]'
-                              : isWrongSelected
-                                ? 'border-[#D97706] border-b-[#92400E] bg-[#FEF3C7] text-[#78350F]'
-                                : isLocked
-                                  ? 'cursor-not-allowed border-[#CBD5E1] border-b-[#94A3B8] bg-white/80 text-[#64748B] opacity-75'
-                                  : 'border-[#1D4ED8] border-b-[#1E3A8A] bg-white text-[#151B26] hover:bg-[#DBEAFE]'
-                          }`}
-                        >
-                          <span
-                            className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg font-display text-xs font-extrabold sm:h-9 sm:w-9 sm:text-sm 2xl:h-11 2xl:w-11 2xl:text-base phone-landscape:h-5! phone-landscape:w-5! phone-landscape:rounded-md! phone-landscape:text-[10px]! ${
-                              isCorrectHighlight
-                                ? 'bg-[#15803D] text-white'
-                                : isWrongSelected
-                                  ? 'bg-[#D97706] text-white'
-                                  : 'bg-[#1D4ED8] text-white'
-                            }`}
-                          >
-                            {opt.letter}
-                          </span>
-                          <span className="font-display min-w-0 flex-1 break-words text-xs font-extrabold leading-tight sm:text-base 2xl:text-lg phone-landscape:text-[11px]!">
-                            <MathTextRenderer text={opt.label} />
-                          </span>
-                        </button>
-                      );
-                    })}
-                  </div>
                 </div>
-              </div>
-            ) : (
+
+                {/* INTERACTION ZONE: (A) Mode Guru Memilih Picker | (B) Standard Single Grid */}
+                {isAwaitingTeacherPick ? (
+                  <div
+                    data-testid="tug-teacher-pick-zone"
+                    className={`flex shrink-0 flex-col gap-2 rounded-2xl border-2 border-[#BFDBFE] bg-[#F8FAFC] p-2.5 sm:gap-2.5 sm:p-4 ${
+                      childTouchZone ? 'mt-auto' : ''
+                    }`}
+                  >
+                    <div className="flex items-center justify-center gap-2 text-center text-xs font-extrabold text-[#1E3A8A] sm:text-sm">
+                      <Hand className="h-4 w-4 shrink-0" aria-hidden="true" />
+                      <span>
+                        Pilih regu yang akan menjawab soal ini (opsi jawaban &amp;
+                        timer aktif setelah dipilih):
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-2 gap-2 sm:gap-3">
+                      <button
+                        type="button"
+                        data-testid="tug-pick-left-btn"
+                        onClick={() => handleTeacherPickTeam('left')}
+                        className="sdp-pressable flex min-h-[56px] items-center justify-center gap-2 rounded-2xl border-2 border-[#DC2626] border-b-[4px] border-b-[#991B1B] bg-[#FEF2F2] px-2.5 text-left text-[#991B1B] hover:bg-[#FEE2E2] sm:min-h-[72px] sm:gap-3 sm:border-b-[5px] sm:px-5"
+                      >
+                        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-white ring-1 ring-[#FECACA] sm:h-11 sm:w-11">
+                          <LeftTeamCrest className="h-6 w-6 sm:h-9 sm:w-9" />
+                        </span>
+                        <span className="min-w-0">
+                          <span className="block truncate font-display text-xs font-extrabold sm:text-lg">
+                            Pilih {gameState.config.leftTeamName}
+                          </span>
+                          <span className="block truncate text-[10px] font-bold text-[#B91C1C] tabular-nums sm:text-xs">
+                            Peserta #{gameState.activePlayerByTeam.left}
+                          </span>
+                        </span>
+                      </button>
+
+                      <button
+                        type="button"
+                        data-testid="tug-pick-right-btn"
+                        onClick={() => handleTeacherPickTeam('right')}
+                        className="sdp-pressable flex min-h-[56px] items-center justify-center gap-2 rounded-2xl border-2 border-[#1D4ED8] border-b-[4px] border-b-[#1E3A8A] bg-[#EFF6FF] px-2.5 text-left text-[#1E3A8A] hover:bg-[#DBEAFE] sm:min-h-[72px] sm:gap-3 sm:border-b-[5px] sm:px-5"
+                      >
+                        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-white ring-1 ring-[#BFDBFE] sm:h-11 sm:w-11">
+                          <RightTeamCrest className="h-6 w-6 sm:h-9 sm:w-9" />
+                        </span>
+                        <span className="min-w-0">
+                          <span className="block truncate font-display text-xs font-extrabold sm:text-lg">
+                            Pilih {gameState.config.rightTeamName}
+                          </span>
+                          <span className="block truncate text-[10px] font-bold text-[#1D4ED8] tabular-nums sm:text-xs">
+                            Peserta #{gameState.activePlayerByTeam.right}
+                          </span>
+                        </span>
+                      </button>
+                    </div>
+                  </div>
+                ) : (
               /* STANDARD SINGLE ANSWER GRID (Bergantian & Guru Memilih after pick) */
               <div
                 data-testid="tug-options-grid"
@@ -1440,7 +1580,9 @@ export const TugOfWarGame: React.FC<GameStagePluginProps> = ({
             )}
           </>
         )}
-      </section>
+          </section>
+        </>
+      )}
 
       {/* Separate Bottom-Right Compact Icon+Tooltip Teacher Control Dock (Shown by default, hideable so question stays spacious) */}
       {teacherControlsVisible && (

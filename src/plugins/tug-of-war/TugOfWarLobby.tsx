@@ -7,7 +7,6 @@ import {
   Hand,
   Moon,
   Play,
-  Plus,
   Repeat,
   Sparkles,
   Sun,
@@ -28,7 +27,6 @@ import {
 import {LeftTeamCrest, RightTeamCrest} from './TeamCrests';
 import {
   MAX_TEAM_NAME_LENGTH,
-  type DifficultyFilter,
   type TargetSteps,
   type TeamSize,
   type TimerSeconds,
@@ -82,16 +80,6 @@ const TARGET_OPTIONS: ReadonlyArray<{
   {value: 7, label: '7 Langkah', hint: 'Seru'},
 ];
 
-const DIFFICULTY_OPTIONS: ReadonlyArray<{
-  value: DifficultyFilter;
-  label: string;
-}> = [
-  {value: 'pack', label: 'Ikuti Paket'},
-  {value: 'mudah', label: 'Mudah'},
-  {value: 'sedang', label: 'Sedang'},
-  {value: 'menantang', label: 'Menantang'},
-];
-
 const TURN_MODE_OPTIONS: ReadonlyArray<{
   value: TurnMode;
   label: string;
@@ -130,6 +118,34 @@ const TIMER_OPTIONS: ReadonlyArray<{
 
 export {LeftTeamCrest, RightTeamCrest};
 
+interface LobbyIconTooltipButtonProps
+  extends Omit<React.ButtonHTMLAttributes<HTMLButtonElement>, 'title'> {
+  tooltip: string;
+}
+
+const LobbyIconTooltipButton: React.FC<LobbyIconTooltipButtonProps> = ({
+  tooltip,
+  className = '',
+  children,
+  ...props
+}) => (
+  <div className="group/tip relative inline-flex shrink-0">
+    <button type="button" className={className} {...props}>
+      {children}
+    </button>
+    <span
+      role="tooltip"
+      className="pointer-events-none invisible absolute top-full right-0 z-40 mt-2 whitespace-nowrap rounded-lg bg-[#0F1B2D] px-2.5 py-1 text-[11px] font-bold text-white opacity-0 shadow-lg transition-opacity duration-150 group-hover/tip:visible group-hover/tip:opacity-100 group-focus-within/tip:visible group-focus-within/tip:opacity-100"
+    >
+      {tooltip}
+      <span
+        aria-hidden="true"
+        className="absolute right-3 bottom-full h-0 w-0 border-x-4 border-b-4 border-x-transparent border-b-[#0F1B2D]"
+      />
+    </span>
+  </div>
+);
+
 /**
  * Quick 5-10 Second Classroom Pre-Game Lobby for Game 01: Tarik Tambang Edukasi.
  * Supports all 3 Turn Modes (Bergantian, Rebutan 2-Panel, Guru Memilih),
@@ -139,7 +155,7 @@ export const TugOfWarLobby: React.FC<TugOfWarLobbyProps> = ({
   activePack,
   availablePacks = [],
   onSelectPack,
-  onCreateNewPack,
+  onCreateNewPack: _onCreateNewPack,
   playableCount,
   skippedMultiSelectCount = 0,
   loadingQuestions,
@@ -206,9 +222,9 @@ export const TugOfWarLobby: React.FC<TugOfWarLobbyProps> = ({
           <p className="mt-2 text-sm leading-relaxed text-[#3D4756]">
             {activePack
               ? skippedMultiSelectCount > 0
-                ? `Paket "${cleanPackTitle(activePack.title)}" berisi ${skippedMultiSelectCount} soal Pilihan Ganda Kompleks (multi-centang) yang disiapkan untuk game simulasi TKA / multi-centang. Tarik Tambang Edukasi hanya memainkan Pilihan Ganda tunggal atau Benar / Salah. Pilih paket lain di bawah atau buat paket soal baru.`
-                : `Paket "${cleanPackTitle(activePack.title)}" belum memiliki soal Pilihan Ganda atau Benar / Salah. Pilih paket lain di bawah atau buat paket soal baru.`
-              : 'Belum ada paket soal aktif yang dipilih. Pilih paket di bawah atau buat paket soal baru.'}
+                ? `Paket "${cleanPackTitle(activePack.title)}" berisi ${skippedMultiSelectCount} soal Pilihan Ganda Kompleks (multi-centang) yang disiapkan untuk game simulasi TKA / multi-centang. Tarik Tambang Edukasi memainkan Pilihan Ganda tunggal atau Benar / Salah. Pilih paket lain di bawah atau siapkan paket di menu Bank Soal (akun Guru/Admin).`
+                : `Paket "${cleanPackTitle(activePack.title)}" belum memiliki soal Pilihan Ganda atau Benar / Salah. Pilih paket lain di bawah atau siapkan paket di menu Bank Soal (akun Guru/Admin).`
+              : 'Belum ada paket soal aktif yang dipilih. Pilih paket di bawah atau siapkan paket di menu Bank Soal (akun Guru/Admin).'}
           </p>
 
           {selectablePacks.length > 0 && onSelectPack && (
@@ -237,17 +253,6 @@ export const TugOfWarLobby: React.FC<TugOfWarLobbyProps> = ({
           )}
 
           <div className="mt-5 flex flex-wrap items-center justify-center gap-2.5">
-            {onCreateNewPack && (
-              <button
-                type="button"
-                data-testid="lobby-create-pack-btn"
-                onClick={onCreateNewPack}
-                className="sdp-pressable inline-flex min-h-[52px] items-center justify-center gap-2 rounded-2xl bg-[#1B4FD8] px-5 text-sm font-extrabold text-white hover:bg-[#163FB0]"
-              >
-                <Plus className="h-4 w-4 shrink-0" aria-hidden="true" />
-                <span>Buat Paket Soal Baru</span>
-              </button>
-            )}
             {onExitToHub && (
               <button
                 type="button"
@@ -267,63 +272,49 @@ export const TugOfWarLobby: React.FC<TugOfWarLobbyProps> = ({
 
   const ruleSummary =
     config.turnMode === 'buzz'
-      ? 'Mode Rebutan: Kedua regu menjawab bersamaan dari panel kiri & kanan · Jawaban pertama yang masuk dikunci otomatis.'
+      ? 'Mode Rebutan: Kedua regu menjawab bersamaan dari panel kiri & kanan · Arena tarik tambang di tengah.'
       : config.turnMode === 'teacher_select'
         ? 'Mode Guru Memilih: Guru menunjuk regu penjawab di setiap soal sebelum tombol jawaban terbuka.'
-        : 'Aturan adil: Jawaban benar menarik tali 1 langkah · Jawaban salah tidak menguntungkan lawan.';
+        : 'Aturan main: Jawaban benar menarik tali 1 langkah · Jawaban salah atau waktu habis menarik tali ke arah lawan.';
 
   return (
     <div
       data-testid="tug-lobby"
       className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto lg:justify-between phone-landscape:gap-1.5!"
     >
-      {/* Compact Pack Selector & Quick Controls Strip */}
+      {/* Compact Pack Selector & Icon+Tooltip Quick Controls Strip */}
       <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#DFDCD4] bg-white px-3.5 py-2 sm:px-4 phone-landscape:gap-1.5! phone-landscape:rounded-xl! phone-landscape:px-2.5! phone-landscape:py-1.5!">
         <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2.5">
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#ECFDF5] text-2xl">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#ECFDF5] text-2xl phone-landscape:h-8! phone-landscape:w-8! phone-landscape:text-lg!">
             <span aria-hidden="true">🪢</span>
           </div>
 
           {selectablePacks.length > 0 && onSelectPack ? (
-            <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
-              <div className="min-w-[200px] max-w-md flex-1">
-                <label
-                  htmlFor="tug-lobby-pack-select"
-                  className="block text-[11px] font-bold text-[#5F6A7B]"
-                >
-                  Paket Soal Aktif (
-                  {loadingQuestions
-                    ? 'memuat...'
-                    : `${playableCount} soal siap${skippedMultiSelectCount > 0 ? ` · ${skippedMultiSelectCount} PG Kompleks dilewati` : ''}`}
-                  )
-                </label>
-                <select
-                  id="tug-lobby-pack-select"
-                  data-testid="lobby-pack-select"
-                  value={activePack?.id ?? ''}
-                  onChange={(e) => onSelectPack(e.target.value)}
-                  className="mt-0.5 min-h-[40px] w-full rounded-xl border border-[#C7D7FE] bg-[#F8FAFC] px-3 text-xs font-extrabold text-[#151B26] focus:border-[#1B4FD8] focus:outline-none sm:text-sm"
-                >
-                  {selectablePacks.map((pack) => (
-                    <option key={pack.id} value={pack.id}>
-                      {cleanPackTitle(pack.title)} · {FRIENDLY_PHASE[pack.phase]} ·{' '}
-                      {pack.itemCount} soal
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              {onCreateNewPack && (
-                <button
-                  type="button"
-                  data-testid="lobby-create-pack-btn"
-                  onClick={onCreateNewPack}
-                  className="sdp-pressable mt-3.5 inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-xl border border-[#C7D7FE] bg-[#EEF3FF] px-3 text-xs font-extrabold text-[#1B4FD8] hover:bg-[#E0E9FF] whitespace-nowrap"
-                >
-                  <Plus className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                  <span>Buat Paket Baru</span>
-                </button>
-              )}
+            <div className="min-w-[200px] max-w-lg flex-1">
+              <label
+                htmlFor="tug-lobby-pack-select"
+                className="block text-[11px] font-bold text-[#5F6A7B]"
+              >
+                Paket Soal Aktif (
+                {loadingQuestions
+                  ? 'memuat...'
+                  : `${playableCount} soal siap${skippedMultiSelectCount > 0 ? ` · ${skippedMultiSelectCount} PG Kompleks dilewati` : ''}`}
+                )
+              </label>
+              <select
+                id="tug-lobby-pack-select"
+                data-testid="lobby-pack-select"
+                value={activePack?.id ?? ''}
+                onChange={(e) => onSelectPack(e.target.value)}
+                className="mt-0.5 min-h-[40px] w-full rounded-xl border border-[#C7D7FE] bg-[#F8FAFC] px-3 text-xs font-extrabold text-[#151B26] focus:border-[#1B4FD8] focus:outline-none sm:text-sm phone-landscape:min-h-[34px]!"
+              >
+                {selectablePacks.map((pack) => (
+                  <option key={pack.id} value={pack.id}>
+                    {cleanPackTitle(pack.title)} · {FRIENDLY_PHASE[pack.phase]} ·{' '}
+                    {pack.itemCount} soal
+                  </option>
+                ))}
+              </select>
             </div>
           ) : (
             <div className="min-w-0">
@@ -339,14 +330,14 @@ export const TugOfWarLobby: React.FC<TugOfWarLobbyProps> = ({
           )}
         </div>
 
-        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+        <div className="flex items-center gap-1.5 sm:gap-2">
           {onCycleAtmosphere && (
-            <button
-              type="button"
+            <LobbyIconTooltipButton
               data-testid="lobby-atmosphere-btn"
               onClick={onCycleAtmosphere}
-              title={`Ganti Suasana Stadion (Saat ini: ${atmospherePreset.label})`}
-              className={`sdp-pressable inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border-2 px-2.5 text-xs font-extrabold whitespace-nowrap sm:min-h-[48px] sm:px-3 sm:text-sm ${
+              aria-label={`Suasana Stadion: ${atmospherePreset.label}`}
+              tooltip={`Suasana Stadion: ${atmospherePreset.label}`}
+              className={`sdp-pressable inline-flex h-10 w-10 items-center justify-center rounded-xl border-2 transition-colors sm:h-11 sm:w-11 phone-landscape:h-9! phone-landscape:w-9! ${
                 atmosphere === 'malam'
                   ? 'border-[#1E3A8A] bg-[#0F172A] text-[#E0F2FE]'
                   : atmosphere === 'sore'
@@ -355,75 +346,84 @@ export const TugOfWarLobby: React.FC<TugOfWarLobbyProps> = ({
               }`}
             >
               {atmosphere === 'malam' ? (
-                <Moon className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <Moon className="h-5 w-5 phone-landscape:h-4! phone-landscape:w-4!" aria-hidden="true" />
               ) : atmosphere === 'sore' ? (
-                <Sunset className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <Sunset className="h-5 w-5 phone-landscape:h-4! phone-landscape:w-4!" aria-hidden="true" />
               ) : (
-                <Sun className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <Sun className="h-5 w-5 phone-landscape:h-4! phone-landscape:w-4!" aria-hidden="true" />
               )}
-              <span>Stadion: {atmospherePreset.shortLabel}</span>
-            </button>
+            </LobbyIconTooltipButton>
           )}
 
-          <button
-            type="button"
+          <LobbyIconTooltipButton
             data-testid="lobby-explanation-toggle-btn"
             aria-pressed={config.showExplanation}
+            aria-label={
+              config.showExplanation
+                ? 'Pembahasan Korektif: Aktif'
+                : 'Pembahasan Korektif: Nonaktif'
+            }
+            tooltip={
+              config.showExplanation
+                ? 'Pembahasan Korektif: Aktif'
+                : 'Pembahasan Korektif: Nonaktif'
+            }
             onClick={() =>
               onChangeConfig({
                 ...config,
                 showExplanation: !config.showExplanation,
               })
             }
-            className={`sdp-pressable inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border-2 px-2.5 text-xs font-extrabold whitespace-nowrap sm:min-h-[48px] sm:px-3 sm:text-sm ${
+            className={`sdp-pressable inline-flex h-10 w-10 items-center justify-center rounded-xl border-2 transition-colors sm:h-11 sm:w-11 phone-landscape:h-9! phone-landscape:w-9! ${
               config.showExplanation
                 ? 'border-[#0F766E] bg-[#F0FDFA] text-[#0F766E]'
                 : 'border-[#D2DAE4] bg-[#F8FAFC] text-[#5F6A7B] hover:bg-[#E8EEF5]'
             }`}
           >
-            <BookOpen className="h-4 w-4 shrink-0" aria-hidden="true" />
-            <span>
-              {config.showExplanation
-                ? 'Pembahasan: Aktif'
-                : 'Pembahasan: Nonaktif'}
-            </span>
-          </button>
+            <BookOpen className="h-5 w-5 phone-landscape:h-4! phone-landscape:w-4!" aria-hidden="true" />
+          </LobbyIconTooltipButton>
 
-          <button
-            type="button"
+          <LobbyIconTooltipButton
             data-testid="lobby-reduce-motion-btn"
             aria-pressed={reducedMotion}
+            aria-label={reducedMotion ? 'Mode Animasi: Hemat' : 'Mode Animasi: Normal'}
+            tooltip={
+              reducedMotion
+                ? 'Animasi: Hemat (Ketuk untuk normal)'
+                : 'Animasi: Normal (Ketuk untuk hemat)'
+            }
             onClick={onToggleReducedMotion}
-            className={`sdp-pressable inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border-2 px-2.5 text-xs font-extrabold whitespace-nowrap sm:min-h-[48px] sm:px-3 sm:text-sm ${
+            className={`sdp-pressable inline-flex h-10 w-10 items-center justify-center rounded-xl border-2 transition-colors sm:h-11 sm:w-11 phone-landscape:h-9! phone-landscape:w-9! ${
               reducedMotion
                 ? 'border-[#1B4FD8] bg-[#EEF3FF] text-[#1B4FD8]'
                 : 'border-[#D2DAE4] bg-[#F8FAFC] text-[#151B26] hover:bg-[#E8EEF5]'
             }`}
           >
-            <Sparkles className="h-4 w-4 shrink-0" aria-hidden="true" />
-            <span>
-              {reducedMotion ? 'Animasi: Hemat' : 'Kurangi Animasi'}
-            </span>
-          </button>
+            <Sparkles className="h-5 w-5 phone-landscape:h-4! phone-landscape:w-4!" aria-hidden="true" />
+          </LobbyIconTooltipButton>
 
-          <button
-            type="button"
+          <LobbyIconTooltipButton
             data-testid="lobby-sfx-mute-btn"
             aria-pressed={sfxMuted}
+            aria-label={sfxMuted ? 'Efek Suara: Bisu' : 'Efek Suara: Aktif'}
+            tooltip={
+              sfxMuted
+                ? 'Efek Suara: Bisu (Ketuk untuk aktifkan)'
+                : 'Efek Suara: Aktif (Ketuk untuk bisukan)'
+            }
             onClick={onToggleSfxMute}
-            className={`sdp-pressable inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border-2 px-2.5 text-xs font-extrabold whitespace-nowrap sm:min-h-[48px] sm:px-3 sm:text-sm ${
+            className={`sdp-pressable inline-flex h-10 w-10 items-center justify-center rounded-xl border-2 transition-colors sm:h-11 sm:w-11 phone-landscape:h-9! phone-landscape:w-9! ${
               sfxMuted
                 ? 'border-[#FDE68A] bg-[#FEF7E6] text-[#92400E]'
                 : 'border-[#D2DAE4] bg-[#F8FAFC] text-[#151B26] hover:bg-[#E8EEF5]'
             }`}
           >
             {sfxMuted ? (
-              <VolumeX className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <VolumeX className="h-5 w-5 phone-landscape:h-4! phone-landscape:w-4!" aria-hidden="true" />
             ) : (
-              <Volume2 className="h-4 w-4 shrink-0 text-[#0F766E]" aria-hidden="true" />
+              <Volume2 className="h-5 w-5 text-[#0F766E] phone-landscape:h-4! phone-landscape:w-4!" aria-hidden="true" />
             )}
-            <span>{sfxMuted ? 'Suara: Bisu' : 'Suara: Aktif'}</span>
-          </button>
+          </LobbyIconTooltipButton>
         </div>
       </div>
 
@@ -604,8 +604,8 @@ export const TugOfWarLobby: React.FC<TugOfWarLobbyProps> = ({
           </div>
         </section>
 
-        {/* Right: Target Steps, Question Timer, & Difficulty */}
-        <section className="flex flex-col justify-between gap-2.5 rounded-3xl border border-[#D2DAE4] bg-white p-3.5 sm:p-4 lg:col-span-5 phone-landscape:col-span-5! phone-landscape:gap-2! phone-landscape:rounded-2xl! phone-landscape:p-2.5!">
+        {/* Right: Target Steps & Question Timer */}
+        <section className="flex flex-col justify-center gap-4 rounded-3xl border border-[#D2DAE4] bg-white p-3.5 sm:p-5 lg:col-span-5 phone-landscape:col-span-5! phone-landscape:gap-2.5! phone-landscape:rounded-2xl! phone-landscape:p-2.5!">
           {/* Target Steps (T = 3, 5, 7) */}
           <div>
             <p className="text-sm font-extrabold text-[#151B26]">
@@ -628,7 +628,7 @@ export const TugOfWarLobby: React.FC<TugOfWarLobbyProps> = ({
                     onClick={() =>
                       onChangeConfig({...config, targetSteps: opt.value})
                     }
-                    className={`sdp-pressable flex min-h-[54px] flex-col items-center justify-center rounded-2xl border-2 px-2 text-center transition-colors ${
+                    className={`sdp-pressable flex min-h-[58px] flex-col items-center justify-center rounded-2xl border-2 px-2 text-center transition-colors ${
                       selected
                         ? 'border-[#0F766E] bg-[#0F766E] text-white'
                         : 'border-[#D2DAE4] bg-[#F8FAFC] text-[#151B26] hover:border-[#5EEAD4]'
@@ -651,7 +651,7 @@ export const TugOfWarLobby: React.FC<TugOfWarLobbyProps> = ({
           </div>
 
           {/* Deterministic Question Timer (Nonaktif | 10s | 15s | 20s) */}
-          <div className="border-t border-[#E2E8F0] pt-3">
+          <div className="border-t border-[#E2E8F0] pt-4 phone-landscape:pt-2.5!">
             <div className="flex flex-wrap items-center justify-between gap-1.5">
               <span className="flex items-center gap-1.5 text-sm font-extrabold text-[#151B26]">
                 <Clock className="h-4 w-4 text-[#0F766E]" aria-hidden="true" />
@@ -684,39 +684,10 @@ export const TugOfWarLobby: React.FC<TugOfWarLobbyProps> = ({
                     onClick={() =>
                       onChangeConfig({...config, timerSeconds: opt.value})
                     }
-                    className={`sdp-pressable flex min-h-[48px] items-center justify-center rounded-xl border-2 px-2 text-xs font-extrabold tabular-nums transition-colors ${
+                    className={`sdp-pressable flex min-h-[50px] items-center justify-center rounded-xl border-2 px-2 text-xs font-extrabold tabular-nums transition-colors ${
                       selected
                         ? 'border-[#0F766E] bg-[#0F766E] text-white'
                         : 'border-[#D2DAE4] bg-[#F8FAFC] text-[#151B26] hover:border-[#5EEAD4]'
-                    }`}
-                  >
-                    {opt.label}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* Difficulty Filter */}
-          <div className="border-t border-[#E2E8F0] pt-3">
-            <p className="text-sm font-extrabold text-[#151B26]">
-              Tingkat Soal
-            </p>
-            <div className="mt-2 grid grid-cols-2 gap-2">
-              {DIFFICULTY_OPTIONS.map((opt) => {
-                const selected = config.difficulty === opt.value;
-                return (
-                  <button
-                    key={opt.value}
-                    type="button"
-                    aria-pressed={selected}
-                    onClick={() =>
-                      onChangeConfig({...config, difficulty: opt.value})
-                    }
-                    className={`sdp-pressable min-h-[44px] rounded-xl border-2 px-3 text-xs font-extrabold transition-colors ${
-                      selected
-                        ? 'border-[#0F1B2D] bg-[#0F1B2D] text-white'
-                        : 'border-[#D2DAE4] bg-[#F8FAFC] text-[#3D4756] hover:bg-[#E8EEF5]'
                     }`}
                   >
                     {opt.label}

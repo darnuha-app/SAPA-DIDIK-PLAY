@@ -163,8 +163,13 @@ export function computeCinematicCameraTarget(options: {
     baseFov = 30;
     baseY = 2.2;
     baseZ = 8.2 + sizeFactor;
+  } else if (safeAspect < 1.15) {
+    // Center-column split (Mode Rebutan desktop/landscape center arena)
+    baseFov = 48;
+    baseY = 3.1;
+    baseZ = 11.4 + sizeFactor;
   } else if (safeAspect < 1.35) {
-    // Tall / near-square container (e.g. HP Landscape Buzz left column)
+    // Near-square container
     baseFov = 44;
     baseY = 2.9;
     baseZ = 10.4 + sizeFactor;
@@ -175,12 +180,12 @@ export function computeCinematicCameraTarget(options: {
     baseZ = 9.0 + sizeFactor;
   }
 
-  // Fit horizontal frustum cleanly to full team span on narrower aspects (HP Portrait / HP Landscape split)
+  // Fit horizontal frustum cleanly to full team span on narrower aspects (HP Portrait / HP Landscape split / Rebutan center)
   const halfFovRad = (baseFov * Math.PI) / 360;
   const minFitZ = desiredHalfSpanX / (Math.tan(halfFovRad) * safeAspect);
-  baseZ = Math.min(15.2, Math.max(baseZ, minFitZ));
+  baseZ = Math.min(19.5, Math.max(baseZ, minFitZ));
   if (baseZ > 10.2) {
-    baseY = Math.min(3.45, baseY + (baseZ - 10.2) * 0.16);
+    baseY = Math.min(3.75, baseY + (baseZ - 10.2) * 0.14);
   }
 
   // Smooth hero tracking along rope movement (never pushes opposite anchor out of frame)

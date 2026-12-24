@@ -24,15 +24,22 @@ export const TIMER_SECONDS_OPTIONS = [0, 30, 45, 60] as const;
 export type MillionaireTimerOption = (typeof TIMER_SECONDS_OPTIONS)[number];
 
 export type ConfirmationMode = 'confirm' | 'direct';
+export type MillionairePlayMode = 'solo' | 'local_teams';
 export type DeviceClass = 'mobile' | 'tablet' | 'laptop' | 'ifp';
 export type MillionaireEndStatus = 'WINNER' | 'WALK_AWAY' | 'WRONG' | 'TIMEOUT';
 export type MillionaireLifelineId = 'fifty_fifty' | 'ask_class' | 'hint_or_swap';
+export type MillionaireRoundOutcome = 'correct' | 'wrong' | 'timeout';
 export type MillionairePhase =
   | 'playing'
   | 'paused'
   | 'revealing'
   | 'correct_wait'
   | 'finished';
+
+export const DEFAULT_MILLIONAIRE_TEAM_NAMES: readonly [string, string] = [
+  'Tim Merah',
+  'Tim Biru',
+];
 
 /** Non-money elevation rungs (MDPL — inspired by Mt. Semeru Mahameru 3.676 MDPL) */
 export const LADDER_ALTITUDES_10: readonly number[] = [
@@ -87,6 +94,8 @@ export interface MountainLadderRung {
 }
 
 export interface MillionaireConfig {
+  playMode?: MillionairePlayMode;
+  teamNames?: [string, string];
   requestedLadderSize: LadderSizePreset;
   confirmationMode: ConfirmationMode;
   /** Optional per-question countdown timer (0 = Nonaktif, 30, 45, or 60 seconds) */
@@ -96,6 +105,8 @@ export interface MillionaireConfig {
 }
 
 export const DEFAULT_MILLIONAIRE_CONFIG: MillionaireConfig = {
+  playMode: 'solo',
+  teamNames: ['Tim Merah', 'Tim Biru'],
   requestedLadderSize: 10,
   confirmationMode: 'confirm',
   timerSeconds: 0,
@@ -104,6 +115,15 @@ export const DEFAULT_MILLIONAIRE_CONFIG: MillionaireConfig = {
 
 export interface MillionaireGameState {
   config: MillionaireConfig;
+  playMode: MillionairePlayMode;
+  teamNames: [string, string];
+  /** 0 = Tim 1, 1 = Tim 2 (used in local_teams mode) */
+  activeTeamIndex: 0 | 1;
+  teamCorrectCounts: [number, number];
+  teamIncorrectCounts: [number, number];
+  teamPoints: [number, number];
+  teamLifelinesUsed: [MillionaireLifelineId[], MillionaireLifelineId[]];
+  lastRoundOutcome: MillionaireRoundOutcome | null;
   phase: MillionairePhase;
   ladder: MountainLadderRung[];
   questions: MillionaireQuestion[];
@@ -143,6 +163,8 @@ export interface MillionaireGameState {
   pointsEarned: number;
   endStatus: MillionaireEndStatus | null;
   startedAtMs: number;
+  pausedAtMs: number | null;
+  accumulatedPauseMs: number;
   completedAtMs: number | null;
 }
 
@@ -434,6 +456,81 @@ export function getSecuredSafeHavenAltitude(
   return secured;
 }
 
+const BOOLEAN_TRUE_TOKENS = new Set([
+  'true',
+  'benar',
+  'ya',
+  'yes',
+  'betul',
+  't',
+  '1',
+]);
+
+const BOOLEAN_FALSE_TOKENS = new Set([
+  'false',
+  'salah',
+  'tidak',
+  'no',
+  'bukan',
+  'f',
+  '0',
+]);
+
+export function sanitizeTeamNames(
+  names?: readonly [string, string],
+): [string, string] {
+  const left = (names?.[0] ?? '').trim().slice(0, 16) || DEFAULT_MILLIONAIRE_TEAM_NAMES[0];
+  const right = (names?.[1] ?? '').trim().slice(0, 16) || DEFAULT_MILLIONAIRE_TEAM_NAMES[1];
+  return [left, right];
+}
+
+export function getRungStepAltitudeGain(
+  ladder: readonly MountainLadderRung[],
+  stepIndex: number,
+): number {
+  const rung = ladder[stepIndex];
+  if (!rung) return 0;
+  const prevAlt = stepIndex > 0 ? (ladder[stepIndex - 1]?.altitude ?? 0) : 0;
+  return Math.max(0, rung.altitude - prevAlt);
+}
+
+export function getActiveLifelinesUsed(
+  state: MillionaireGameState,
+): readonly MillionaireLifelineId[] {
+  if (state.playMode === 'local_teams') {
+    return state.teamLifelinesUsed[state.activeTeamIndex] ?? [];
+  }
+  return state.lifelinesUsed;
+}
+
+function appendActiveLifeline(
+  state: MillionaireGameState,
+  lifelineId: MillionaireLifelineId,
+): {
+  lifelinesUsed: MillionaireLifelineId[];
+  teamLifelinesUsed: [MillionaireLifelineId[], MillionaireLifelineId[]];
+} {
+  const lifelinesUsed = state.lifelinesUsed.includes(lifelineId)
+    ? state.lifelinesUsed
+    : [...state.lifelinesUsed, lifelineId];
+  const nextTeamLifelines: [MillionaireLifelineId[], MillionaireLifelineId[]] = [
+    [...state.teamLifelinesUsed[0]],
+    [...state.teamLifelinesUsed[1]],
+  ];
+  if (
+    state.playMode === 'local_teams' &&
+    !nextTeamLifelines[state.activeTeamIndex].includes(lifelineId)
+  ) {
+    nextTeamLifelines[state.activeTeamIndex].push(lifelineId);
+  } else if (
+    state.playMode === 'solo' &&
+    !nextTeamLifelines[0].includes(lifelineId)
+  ) {
+    nextTeamLifelines[0].push(lifelineId);
+  }
+  return {lifelinesUsed, teamLifelinesUsed: nextTeamLifelines};
+}
+
 export function findCorrectOptionIndex(question: MillionaireQuestion): number {
   const exactIdx = question.options.findIndex(
     (opt) => opt.value.trim() === question.correctValue.trim(),
@@ -447,7 +544,14 @@ export function findCorrectOptionIndex(question: MillionaireQuestion): number {
       opt.label.trim().toLowerCase() === lowerKey ||
       opt.letter.toLowerCase() === lowerKey,
   );
-  return ciIdx >= 0 ? ciIdx : 0;
+  if (ciIdx >= 0) return ciIdx;
+
+  if (question.tipe === 'boolean' && question.options.length >= 2) {
+    if (BOOLEAN_TRUE_TOKENS.has(lowerKey)) return 0;
+    if (BOOLEAN_FALSE_TOKENS.has(lowerKey)) return 1;
+  }
+
+  return 0;
 }
 
 export function createInitialMillionaireState(
@@ -455,9 +559,14 @@ export function createInitialMillionaireState(
   playableQuestions: readonly MillionaireQuestion[],
   startedAtMs: number = Date.now(),
 ): MillionaireGameState {
+  const playMode: MillionairePlayMode =
+    config.playMode === 'local_teams' ? 'local_teams' : 'solo';
+  const teamNames = sanitizeTeamNames(config.teamNames);
   const normalizedConfig: MillionaireConfig = {
     ...DEFAULT_MILLIONAIRE_CONFIG,
     ...config,
+    playMode,
+    teamNames,
     timerSeconds: config.timerSeconds ?? 0,
     sfxEnabled: config.sfxEnabled ?? true,
   };
@@ -475,6 +584,14 @@ export function createInitialMillionaireState(
 
   return {
     config: normalizedConfig,
+    playMode,
+    teamNames,
+    activeTeamIndex: 0,
+    teamCorrectCounts: [0, 0],
+    teamIncorrectCounts: [0, 0],
+    teamPoints: [0, 0],
+    teamLifelinesUsed: [[], []],
+    lastRoundOutcome: null,
     phase: ladder.length > 0 ? 'playing' : 'finished',
     ladder,
     questions: selectedQuestions,
@@ -500,6 +617,8 @@ export function createInitialMillionaireState(
     pointsEarned: 0,
     endStatus: ladder.length > 0 ? null : 'WALK_AWAY',
     startedAtMs,
+    pausedAtMs: null,
+    accumulatedPauseMs: 0,
     completedAtMs: ladder.length > 0 ? null : startedAtMs,
   };
 }
@@ -525,7 +644,7 @@ export function getFiftyFiftyAvailability(state: MillionaireGameState): {
   used: boolean;
   reason: string | null;
 } {
-  const used = state.lifelinesUsed.includes('fifty_fifty');
+  const used = getActiveLifelinesUsed(state).includes('fifty_fifty');
   if (used) {
     return {available: false, used: true, reason: 'Sudah dipakai'};
   }
@@ -577,13 +696,15 @@ export function applyFiftyFifty(
       ? null
       : state.selectedOptionIndex;
 
+  const updatedLifelines = appendActiveLifeline(state, 'fifty_fifty');
+
   return {
     applied: true,
     nextState: {
       ...state,
       selectedOptionIndex: clearedSelection,
       eliminatedOptionIndices: eliminated,
-      lifelinesUsed: [...state.lifelinesUsed, 'fifty_fifty'],
+      ...updatedLifelines,
     },
   };
 }
@@ -596,7 +717,7 @@ export function getAskClassAvailability(state: MillionaireGameState): {
   used: boolean;
   reason: string | null;
 } {
-  const used = state.lifelinesUsed.includes('ask_class');
+  const used = getActiveLifelinesUsed(state).includes('ask_class');
   if (used) {
     return {available: false, used: true, reason: 'Sudah dipakai'};
   }
@@ -612,6 +733,7 @@ export function getAskClassAvailability(state: MillionaireGameState): {
 
 export function openAskClass(
   state: MillionaireGameState,
+  nowMs: number = Date.now(),
 ): {opened: boolean; nextState: MillionaireGameState} {
   const check = getAskClassAvailability(state);
   if (!check.available) {
@@ -620,6 +742,8 @@ export function openAskClass(
   const currentQ = getCurrentQuestion(state);
   if (!currentQ) return {opened: false, nextState: state};
 
+  const updatedLifelines = appendActiveLifeline(state, 'ask_class');
+
   return {
     opened: true,
     nextState: {
@@ -627,7 +751,8 @@ export function openAskClass(
       askClassOpen: true,
       askClassVotes: Array.from({length: currentQ.options.length}, () => 0),
       askClassSimulated: false,
-      lifelinesUsed: [...state.lifelinesUsed, 'ask_class'],
+      pausedAtMs: state.pausedAtMs ?? nowMs,
+      ...updatedLifelines,
     },
   };
 }
@@ -729,11 +854,21 @@ export function simulateAskClassPoll(
   };
 }
 
-export function closeAskClass(state: MillionaireGameState): MillionaireGameState {
+export function closeAskClass(
+  state: MillionaireGameState,
+  nowMs: number = Date.now(),
+): MillionaireGameState {
   if (!state.askClassOpen) return state;
+  const extraPause =
+    state.pausedAtMs !== null ? Math.max(0, nowMs - state.pausedAtMs) : 0;
   return {
     ...state,
     askClassOpen: false,
+    pausedAtMs: state.phase === 'paused' ? state.pausedAtMs : null,
+    accumulatedPauseMs:
+      state.phase === 'paused'
+        ? state.accumulatedPauseMs
+        : state.accumulatedPauseMs + extraPause,
   };
 }
 
@@ -768,7 +903,7 @@ export function getHintOrSwapAvailability(state: MillionaireGameState): {
   mode: 'hint' | 'swap' | 'exhausted' | 'locked';
   reason: string | null;
 } {
-  const used = state.lifelinesUsed.includes('hint_or_swap');
+  const used = getActiveLifelinesUsed(state).includes('hint_or_swap');
   if (used) {
     return {
       available: false,
@@ -813,13 +948,14 @@ export function applyHintOrSwap(state: MillionaireGameState): {
   if (!currentQ) return {applied: false, mode: 'none', nextState: state};
 
   if (check.mode === 'hint' && currentQ.hint) {
+    const updatedLifelines = appendActiveLifeline(state, 'hint_or_swap');
     return {
       applied: true,
       mode: 'hint',
       nextState: {
         ...state,
         activeHintText: currentQ.hint.trim(),
-        lifelinesUsed: [...state.lifelinesUsed, 'hint_or_swap'],
+        ...updatedLifelines,
       },
     };
   }
@@ -828,6 +964,7 @@ export function applyHintOrSwap(state: MillionaireGameState): {
     const [replacement, ...restReserve] = state.reserveQuestions;
     const nextQuestions = [...state.questions];
     nextQuestions[state.currentStepIndex] = replacement;
+    const updatedLifelines = appendActiveLifeline(state, 'hint_or_swap');
 
     return {
       applied: true,
@@ -838,12 +975,12 @@ export function applyHintOrSwap(state: MillionaireGameState): {
         reserveQuestions: restReserve,
         selectedOptionIndex: null,
         lockedOptionIndex: null,
-        // Reset 50:50 mask for the fresh replacement question while keeping `fifty_fifty` in lifelinesUsed!
+        // Reset 50:50 mask for the fresh replacement question while keeping `fifty_fifty` locked!
         eliminatedOptionIndices: [],
         activeHintText: null,
         swappedQuestionNotice: true,
         remainingTimerMs: state.timerDurationMs,
-        lifelinesUsed: [...state.lifelinesUsed, 'hint_or_swap'],
+        ...updatedLifelines,
       },
     };
   }
@@ -852,18 +989,30 @@ export function applyHintOrSwap(state: MillionaireGameState): {
 }
 
 /**
- * Pause / Resume toggle. Freezes countdown timer cleanly at exact remaining ms.
- * Blocked during 'revealing', 'correct_wait', 'finished', or while Tanya Kelas is open.
+ * Pause / Resume toggle. Freezes countdown timer cleanly at exact remaining ms
+ * and tracks pause intervals so active duration excludes paused/discussion time.
  */
 export function togglePauseMillionaire(
   state: MillionaireGameState,
+  nowMs: number = Date.now(),
 ): MillionaireGameState {
   if (state.askClassOpen) return state;
   if (state.phase === 'playing') {
-    return {...state, phase: 'paused'};
+    return {
+      ...state,
+      phase: 'paused',
+      pausedAtMs: state.pausedAtMs ?? nowMs,
+    };
   }
   if (state.phase === 'paused') {
-    return {...state, phase: 'playing'};
+    const pauseDelta =
+      state.pausedAtMs !== null ? Math.max(0, nowMs - state.pausedAtMs) : 0;
+    return {
+      ...state,
+      phase: 'playing',
+      pausedAtMs: null,
+      accumulatedPauseMs: state.accumulatedPauseMs + pauseDelta,
+    };
   }
   return state;
 }
@@ -871,7 +1020,9 @@ export function togglePauseMillionaire(
 /**
  * Deterministic per-question countdown ticker.
  * - Freezes completely during 'paused', 'askClassOpen', 'revealing', 'correct_wait', or 'finished'.
- * - On reaching 0 ms, immediately locks session as `TIMEOUT` with highest passed Safe Haven MDPL.
+ * - On reaching 0 ms:
+ *   - Solo mode: locks session as `TIMEOUT` with highest passed Safe Haven MDPL.
+ *   - Local Teams mode: reveals correct answer for review without awarding points to active team, then continues to next Pos/team (or finishes on final Pos).
  */
 export function tickQuestionTimer(
   state: MillionaireGameState,
@@ -897,9 +1048,55 @@ export function tickQuestionTimer(
     };
   }
 
-  // Deterministic TIMEOUT at 0 ms: reveals correct answer and secures last passed Safe Haven
   const question = getCurrentQuestion(state);
+  const rung = getCurrentRung(state);
   const correctIdx = question ? findCorrectOptionIndex(question) : null;
+
+  if (state.playMode === 'local_teams' && rung) {
+    const isFinalRung =
+      rung.isSummit || state.currentStepIndex >= state.ladder.length - 1;
+    const nextTeamIncorrect: [number, number] = [...state.teamIncorrectCounts];
+    nextTeamIncorrect[state.activeTeamIndex] += 1;
+    const nextReached = Math.max(state.reachedLevel, rung.level);
+    const nextAltitude = Math.max(state.currentAltitude, rung.altitude);
+
+    if (isFinalRung) {
+      return {
+        timedOut: true,
+        nextState: {
+          ...state,
+          phase: 'finished',
+          remainingTimerMs: 0,
+          reachedLevel: nextReached,
+          currentAltitude: nextAltitude,
+          timeoutCount: state.timeoutCount + 1,
+          teamIncorrectCounts: nextTeamIncorrect,
+          lastRoundOutcome: 'timeout',
+          revealedCorrectIndex: correctIdx,
+          pointsEarned: Math.max(state.teamPoints[0], state.teamPoints[1]),
+          endStatus: 'WINNER',
+          completedAtMs: nowMs,
+        },
+      };
+    }
+
+    return {
+      timedOut: true,
+      nextState: {
+        ...state,
+        phase: 'correct_wait',
+        remainingTimerMs: 0,
+        reachedLevel: nextReached,
+        currentAltitude: nextAltitude,
+        timeoutCount: state.timeoutCount + 1,
+        teamIncorrectCounts: nextTeamIncorrect,
+        lastRoundOutcome: 'timeout',
+        revealedCorrectIndex: correctIdx,
+      },
+    };
+  }
+
+  // Solo deterministic TIMEOUT at 0 ms: reveals correct answer and secures last passed Safe Haven
   const safeHavenPoints = getSecuredSafeHavenAltitude(
     state.ladder,
     state.reachedLevel,
@@ -912,6 +1109,7 @@ export function tickQuestionTimer(
       phase: 'finished',
       remainingTimerMs: 0,
       timeoutCount: state.timeoutCount + 1,
+      lastRoundOutcome: 'timeout',
       revealedCorrectIndex: correctIdx,
       pointsEarned: safeHavenPoints,
       endStatus: 'TIMEOUT',
@@ -1026,6 +1224,63 @@ export function resolveAnswerReveal(
   const correctIdx = findCorrectOptionIndex(question);
   const isCorrect = state.lockedOptionIndex === correctIdx;
 
+  if (state.playMode === 'local_teams') {
+    const isSummit = rung.isSummit || state.currentStepIndex >= state.ladder.length - 1;
+    const nextReached = Math.max(state.reachedLevel, rung.level);
+    const nextAltitude = Math.max(state.currentAltitude, rung.altitude);
+    const stepGain = getRungStepAltitudeGain(state.ladder, state.currentStepIndex);
+
+    const nextTeamCorrect: [number, number] = [...state.teamCorrectCounts];
+    const nextTeamIncorrect: [number, number] = [...state.teamIncorrectCounts];
+    const nextTeamPoints: [number, number] = [...state.teamPoints];
+
+    if (isCorrect) {
+      nextTeamCorrect[state.activeTeamIndex] += 1;
+      nextTeamPoints[state.activeTeamIndex] += stepGain;
+    } else {
+      nextTeamIncorrect[state.activeTeamIndex] += 1;
+    }
+
+    if (isSummit) {
+      return {
+        outcome: isCorrect ? 'winner' : 'wrong',
+        nextState: {
+          ...state,
+          phase: 'finished',
+          reachedLevel: nextReached,
+          currentAltitude: nextAltitude,
+          teamCorrectCounts: nextTeamCorrect,
+          teamIncorrectCounts: nextTeamIncorrect,
+          teamPoints: nextTeamPoints,
+          lastRoundOutcome: isCorrect ? 'correct' : 'wrong',
+          revealedCorrectIndex: correctIdx,
+          correctCount: state.correctCount + (isCorrect ? 1 : 0),
+          incorrectCount: state.incorrectCount + (isCorrect ? 0 : 1),
+          pointsEarned: Math.max(nextTeamPoints[0], nextTeamPoints[1]),
+          endStatus: 'WINNER',
+          completedAtMs: nowMs,
+        },
+      };
+    }
+
+    return {
+      outcome: isCorrect ? 'correct' : 'wrong',
+      nextState: {
+        ...state,
+        phase: 'correct_wait',
+        reachedLevel: nextReached,
+        currentAltitude: nextAltitude,
+        teamCorrectCounts: nextTeamCorrect,
+        teamIncorrectCounts: nextTeamIncorrect,
+        teamPoints: nextTeamPoints,
+        lastRoundOutcome: isCorrect ? 'correct' : 'wrong',
+        revealedCorrectIndex: correctIdx,
+        correctCount: state.correctCount + (isCorrect ? 1 : 0),
+        incorrectCount: state.incorrectCount + (isCorrect ? 0 : 1),
+      },
+    };
+  }
+
   if (isCorrect) {
     const nextReached = rung.level;
     const nextAltitude = rung.altitude;
@@ -1039,6 +1294,7 @@ export function resolveAnswerReveal(
           phase: 'finished',
           reachedLevel: nextReached,
           currentAltitude: nextAltitude,
+          lastRoundOutcome: 'correct',
           revealedCorrectIndex: correctIdx,
           correctCount: state.correctCount + 1,
           pointsEarned: nextAltitude,
@@ -1055,6 +1311,7 @@ export function resolveAnswerReveal(
         phase: 'correct_wait',
         reachedLevel: nextReached,
         currentAltitude: nextAltitude,
+        lastRoundOutcome: 'correct',
         revealedCorrectIndex: correctIdx,
         correctCount: state.correctCount + 1,
       },
@@ -1071,6 +1328,7 @@ export function resolveAnswerReveal(
     nextState: {
       ...state,
       phase: 'finished',
+      lastRoundOutcome: 'wrong',
       revealedCorrectIndex: correctIdx,
       incorrectCount: state.incorrectCount + 1,
       pointsEarned: safeHavenPoints,
@@ -1081,7 +1339,8 @@ export function resolveAnswerReveal(
 }
 
 /**
- * Advances to the next Pos on the ladder after a correct answer celebration.
+ * Advances to the next Pos on the ladder after a round review.
+ * In `local_teams`, automatically alternates the active team turn (`0 <-> 1`).
  */
 export function advanceToNextPos(
   state: MillionaireGameState,
@@ -1090,9 +1349,18 @@ export function advanceToNextPos(
   const nextIdx = state.currentStepIndex + 1;
   if (nextIdx >= state.ladder.length) return state;
 
+  const nextActiveTeam: 0 | 1 =
+    state.playMode === 'local_teams'
+      ? state.activeTeamIndex === 0
+        ? 1
+        : 0
+      : 0;
+
   return {
     ...state,
     phase: 'playing',
+    activeTeamIndex: nextActiveTeam,
+    lastRoundOutcome: null,
     currentStepIndex: nextIdx,
     selectedOptionIndex: null,
     lockedOptionIndex: null,
@@ -1110,7 +1378,8 @@ export function advanceToNextPos(
 /**
  * Safe Walk Away ("Berhenti & Simpan Pos"):
  * Allowed ONLY while in 'playing' and no Ask Class overlay is open (blocked during 'revealing' and after 'TIMEOUT').
- * Secures the player's current conquered altitude (`currentAltitude`, 0 if still on Pos 1).
+ * Secures the player's current conquered altitude (`currentAltitude`, 0 if still on Pos 1),
+ * or ends the team expedition cleanly preserving the leading team's MDPL points.
  */
 export function walkAwaySafe(
   state: MillionaireGameState,
@@ -1119,12 +1388,16 @@ export function walkAwaySafe(
   if (state.phase !== 'playing' || state.askClassOpen) {
     return {walkedAway: false, nextState: state};
   }
+  const earned =
+    state.playMode === 'local_teams'
+      ? Math.max(state.teamPoints[0], state.teamPoints[1])
+      : state.currentAltitude;
   return {
     walkedAway: true,
     nextState: {
       ...state,
       phase: 'finished',
-      pointsEarned: state.currentAltitude,
+      pointsEarned: earned,
       endStatus: 'WALK_AWAY',
       completedAtMs: nowMs,
     },
@@ -1133,12 +1406,12 @@ export function walkAwaySafe(
 
 /**
  * Pure keyboard shortcut resolver for Laptop/Desktop (Tahap 6B):
- * - A/B/C/D: select/confirm option
+ * - A-F: select/confirm option (matching active question's option count)
  * - Enter: lock selected option (or advance next pos during correct_wait)
  * - 1: 50:50, 2: Tanya Kelas, 3: Petunjuk/Ganti Soal
  * - P / Space: Pause/Resume (ignored when focus is inside button/input/select)
  * - Esc: close Tanya Kelas, Pause, WalkAway dialog, or Ladder drawer
- * - Strictly locked during 'revealing' and blocks A/B/C/D/1/2/3 behind open overlays!
+ * - Strictly locked during 'revealing' and blocks A-F/1/2/3 behind open overlays!
  */
 export function resolveMillionaireKeyboardAction(params: {
   key: string;
@@ -1187,9 +1460,8 @@ export function resolveMillionaireKeyboardAction(params: {
 
   // Active playing phase
   const upper = key.toUpperCase();
-  const optionMap: Record<string, number> = {A: 0, B: 1, C: 2, D: 3};
-  if (upper in optionMap) {
-    const idx = optionMap[upper];
+  const idx = OPTION_LETTERS.indexOf(upper as (typeof OPTION_LETTERS)[number]);
+  if (idx >= 0) {
     const currentQ = getCurrentQuestion(state);
     if (
       currentQ &&
@@ -1226,6 +1498,44 @@ export function resolveMillionaireKeyboardAction(params: {
 }
 
 /**
+ * Computes active gameplay duration in seconds, excluding any accumulated or ongoing pause/discussion intervals.
+ */
+export function computeMillionaireActiveDurationSeconds(
+  state: MillionaireGameState,
+  fallbackEndMs: number = Date.now(),
+): number {
+  const endMs = state.completedAtMs ?? fallbackEndMs;
+  const rawElapsed = Math.max(0, endMs - state.startedAtMs);
+  const ongoingPause =
+    state.pausedAtMs !== null ? Math.max(0, endMs - state.pausedAtMs) : 0;
+  const activeMs = Math.max(
+    0,
+    rawElapsed - state.accumulatedPauseMs - ongoingPause,
+  );
+  return Math.max(1, Math.round(activeMs / 1000));
+}
+
+export function resolveMillionaireTeamWinner(
+  state: MillionaireGameState,
+): 'left' | 'right' | 'draw' {
+  if (state.playMode === 'local_teams') {
+    const [pLeft, pRight] = state.teamPoints;
+    if (pLeft > pRight) return 'left';
+    if (pRight > pLeft) return 'right';
+    const [cLeft, cRight] = state.teamCorrectCounts;
+    if (cLeft > cRight) return 'left';
+    if (cRight > cLeft) return 'right';
+    return 'draw';
+  }
+  const endStatus: MillionaireEndStatus = state.endStatus ?? 'WALK_AWAY';
+  return endStatus === 'WINNER'
+    ? 'left'
+    : endStatus === 'WALK_AWAY'
+      ? 'draw'
+      : 'right';
+}
+
+/**
  * Builds the `session_scores` IndexedDB payload strictly matching Tahap 6A + 6B specification
  * (no student full names, compatible with existing Core SessionScoreRecord schema).
  */
@@ -1240,12 +1550,9 @@ export function buildMillionaireSessionScorePayload(
     : `${pack.level} Fase ${pack.phase as EducationPhase}`;
 
   const endStatus: MillionaireEndStatus = state.endStatus ?? 'WALK_AWAY';
-  const durationSeconds = Math.max(
-    1,
-    Math.round(
-      Math.max(0, (state.completedAtMs ?? completedAtMs) - state.startedAtMs) /
-        1000,
-    ),
+  const durationSeconds = computeMillionaireActiveDurationSeconds(
+    state,
+    completedAtMs,
   );
 
   return {
@@ -1255,20 +1562,18 @@ export function buildMillionaireSessionScorePayload(
     grade: gradeLabel,
     phase: pack.phase,
     subject: pack.subject,
-    team_names: ['Pendaki Kelas', 'Puncak Juara'],
-    team_size: 1,
+    team_names:
+      state.playMode === 'local_teams'
+        ? [state.teamNames[0], state.teamNames[1]]
+        : ['Pendaki Kelas', 'Puncak Juara'],
+    team_size: state.playMode === 'local_teams' ? 2 : 1,
     target_steps: state.ladder.length,
-    turn_mode: `${state.config.confirmationMode}_${deviceClass}`,
+    turn_mode: `${state.playMode}_${state.config.confirmationMode}_${deviceClass}`,
     correct_count: state.correctCount,
     incorrect_count: state.incorrectCount,
     timeout_count: state.timeoutCount,
     final_position: state.reachedLevel,
-    winner:
-      endStatus === 'WINNER'
-        ? 'left'
-        : endStatus === 'WALK_AWAY'
-          ? 'draw'
-          : 'right',
+    winner: resolveMillionaireTeamWinner(state),
     duration: durationSeconds,
     completed_at: completedAtMs,
     synced: false,

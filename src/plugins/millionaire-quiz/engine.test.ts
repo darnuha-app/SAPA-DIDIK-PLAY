@@ -13,8 +13,10 @@ import {
   buildMountainLadder,
   closeAskClass,
   computeAskClassPercentages,
+  computeMillionaireActiveDurationSeconds,
   createInitialMillionaireState,
   extractPlayableMountainQuestions,
+  findCorrectOptionIndex,
   getFiftyFiftyAvailability,
   getHintOrSwapAvailability,
   getSecuredSafeHavenAltitude,
@@ -22,6 +24,7 @@ import {
   openAskClass,
   resolveAnswerReveal,
   resolveMillionaireKeyboardAction,
+  resolveMillionaireTeamWinner,
   selectOption,
   simulateAskClassPoll,
   tickQuestionTimer,
@@ -608,4 +611,186 @@ test('6B Keyboard Resolver: maps A-D/Enter/1/2/3/P/Esc cleanly and blocks inputs
     }),
     {type: 'none'},
   );
+});
+
+test('local_teams mode alternates turns, gives each team independent lifelines, continues after wrong/timeout, and scores winner accurately', () => {
+  const questions = makeSyntheticQuestions(4);
+  let state = createInitialMillionaireState(
+    {
+      playMode: 'local_teams',
+      teamNames: ['Regu Elang', 'Regu Rajawali'],
+      requestedLadderSize: 10,
+      confirmationMode: 'direct',
+      timerSeconds: 30,
+    },
+    questions,
+    1000,
+  );
+
+  assert.equal(state.playMode, 'local_teams');
+  assert.deepEqual(state.teamNames, ['Regu Elang', 'Regu Rajawali']);
+  assert.equal(state.activeTeamIndex, 0);
+
+  // Regu Elang uses 50:50 on Pos 1, answers correctly
+  const ff0 = applyFiftyFifty(state, () => 0.1);
+  assert.equal(ff0.applied, true);
+  state = ff0.nextState;
+  assert.equal(getFiftyFiftyAvailability(state).used, true);
+
+  state = selectOption(state, 1).nextState; // B1 (correct)
+  const r1 = resolveAnswerReveal(state, 5000);
+  assert.equal(r1.outcome, 'correct');
+  state = r1.nextState;
+  assert.ok(state.teamPoints[0] > 0);
+  assert.equal(state.teamCorrectCounts[0], 1);
+
+  // Advance to Pos 2 -> turn switches to Regu Rajawali (index 1) whose 50:50 is still fresh!
+  state = advanceToNextPos(state);
+  assert.equal(state.activeTeamIndex, 1);
+  assert.equal(getFiftyFiftyAvailability(state).available, true);
+  assert.equal(getFiftyFiftyAvailability(state).used, false);
+
+  // Regu Rajawali times out on Pos 2 -> enters review (correct_wait) instead of ending entire game!
+  const timeoutPos2 = tickQuestionTimer(state, 30000, 12000);
+  assert.equal(timeoutPos2.timedOut, true);
+  state = timeoutPos2.nextState;
+  assert.equal(state.phase, 'correct_wait');
+  assert.equal(state.lastRoundOutcome, 'timeout');
+  assert.equal(state.teamPoints[1], 0);
+
+  // Advance to Pos 3 -> Regu Elang answers wrong -> still continues to Pos 4!
+  state = advanceToNextPos(state);
+  assert.equal(state.activeTeamIndex, 0);
+  state = selectOption(state, 0).nextState; // A3 (wrong)
+  const r3 = resolveAnswerReveal(state, 18000);
+  assert.equal(r3.outcome, 'wrong');
+  state = r3.nextState;
+  assert.equal(state.phase, 'correct_wait');
+  assert.equal(state.lastRoundOutcome, 'wrong');
+
+  // Final Pos 4 -> Regu Rajawali answers correctly -> game finishes, winner compared!
+  state = advanceToNextPos(state);
+  assert.equal(state.activeTeamIndex, 1);
+  state = selectOption(state, 1).nextState; // B4 (correct)
+  const r4 = resolveAnswerReveal(state, 25000);
+  state = r4.nextState;
+  assert.equal(state.phase, 'finished');
+  assert.equal(state.endStatus, 'WINNER');
+  assert.ok(state.teamPoints[1] > state.teamPoints[0]);
+  assert.equal(resolveMillionaireTeamWinner(state), 'right');
+
+  const payload = buildMillionaireSessionScorePayload(
+    state,
+    {
+      id: 'pack-team',
+      level: 'SMP',
+      kelas: '8',
+      phase: 'D',
+      subject: 'IPA',
+    },
+    'laptop',
+    25000,
+  );
+  assert.deepEqual(payload.team_names, ['Regu Elang', 'Regu Rajawali']);
+  assert.equal(payload.team_size, 2);
+  assert.equal(payload.winner, 'right');
+});
+
+test('pause and Tanya Kelas intervals are excluded from active session duration', () => {
+  const questions = makeSyntheticQuestions(2);
+  let state = createInitialMillionaireState(
+    {
+      playMode: 'solo',
+      requestedLadderSize: 10,
+      confirmationMode: 'direct',
+      timerSeconds: 0,
+    },
+    questions,
+    10_000, // started at 10s
+  );
+
+  // Pause for 120 seconds (15_000 -> 135_000)
+  state = togglePauseMillionaire(state, 15_000);
+  assert.equal(state.pausedAtMs, 15_000);
+  state = togglePauseMillionaire(state, 135_000);
+  assert.equal(state.pausedAtMs, null);
+  assert.equal(state.accumulatedPauseMs, 120_000);
+
+  // Open Tanya Kelas for 30 seconds (140_000 -> 170_000)
+  state = openAskClass(state, 140_000).nextState;
+  state = closeAskClass(state, 170_000);
+  assert.equal(state.accumulatedPauseMs, 150_000);
+
+  // Finish at 180_000 -> raw elapsed 170s, paused 150s => active duration = 20s!
+  const walked = walkAwaySafe(state, 180_000).nextState;
+  assert.equal(computeMillionaireActiveDurationSeconds(walked), 20);
+});
+
+test('keyboard resolver supports options E/F and boolean normalizes legacy true/false keys', () => {
+  const fiveOptionQuestion: MillionaireQuestion = {
+    id: 'q-5opt',
+    tipe: 'pilihan_ganda',
+    pertanyaan: 'Soal SMA 5 opsi',
+    options: [
+      {letter: 'A', label: '1', value: '1'},
+      {letter: 'B', label: '2', value: '2'},
+      {letter: 'C', label: '3', value: '3'},
+      {letter: 'D', label: '4', value: '4'},
+      {letter: 'E', label: '5', value: '5'},
+    ],
+    correctValue: '5',
+    visualType: 'none',
+    visualContent: '',
+    audioType: 'none',
+    audioContent: '',
+    enableTts: false,
+    pembahasan: '',
+    difficultyRank: null,
+  };
+  const state = createInitialMillionaireState(
+    DEFAULT_MILLIONAIRE_CONFIG,
+    [fiveOptionQuestion],
+    1000,
+  );
+
+  assert.deepEqual(
+    resolveMillionaireKeyboardAction({
+      key: 'e',
+      state,
+      walkAwayDialogOpen: false,
+      ladderDrawerOpen: false,
+      isInteractiveTarget: false,
+    }),
+    {type: 'select_option', optionIndex: 4},
+  );
+  // F is out of bounds for 5-option question
+  assert.deepEqual(
+    resolveMillionaireKeyboardAction({
+      key: 'f',
+      state,
+      walkAwayDialogOpen: false,
+      ladderDrawerOpen: false,
+      isInteractiveTarget: false,
+    }),
+    {type: 'none'},
+  );
+
+  const legacyBoolQuestion: MillionaireQuestion = {
+    id: 'q-bool-legacy',
+    tipe: 'boolean',
+    pertanyaan: 'Matahari terbit dari timur.',
+    options: [
+      {letter: 'A', label: 'Fakta', value: 'Fakta'},
+      {letter: 'B', label: 'Opini', value: 'Opini'},
+    ],
+    correctValue: 'false',
+    visualType: 'none',
+    visualContent: '',
+    audioType: 'none',
+    audioContent: '',
+    enableTts: false,
+    pembahasan: '',
+    difficultyRank: null,
+  };
+  assert.equal(findCorrectOptionIndex(legacyBoolQuestion), 1);
 });
