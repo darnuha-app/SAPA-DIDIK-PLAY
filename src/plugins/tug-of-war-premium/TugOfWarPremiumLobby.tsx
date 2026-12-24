@@ -37,7 +37,10 @@ import {
   PremiumLeftCrest,
   PremiumRightCrest,
 } from './TugOfWarPremiumStageShell';
-import thumbCardWebp from './assets-pwa/thumb-card-512.webp';
+const thumbCardWebp = new URL(
+  './assets-pwa/thumb-card-512.webp',
+  import.meta.url,
+).href;
 
 interface TugOfWarPremiumLobbyProps {
   activePack: QuestionPackRecord | null;
