@@ -7,12 +7,14 @@ import {
   Mountain,
   Play,
   Plus,
+  Repeat,
   ShieldCheck,
   Sun,
   User,
   Users,
   Volume2,
   VolumeX,
+  Zap,
 } from 'lucide-react';
 import {PHASE_LABELS, type EducationPhase, type QuestionPackRecord} from '../../sdk';
 import {
@@ -31,6 +33,7 @@ import {
   type MillionaireProConfig,
   type MillionaireProPlayMode,
   type MillionaireProTimerOption,
+  type TeamCompetitionMode,
 } from './engine';
 
 export interface MillionaireProLobbyProps {
@@ -408,46 +411,133 @@ export const MillionaireProLobby: React.FC<MillionaireProLobbyProps> = ({
                   </div>
                 </div>
 
-                {/* Confirmation Mode */}
+                {/* Confirmation Mode / Fast-Race Speed Indicator */}
                 <div>
                   <span className="flex items-center gap-1.5 text-xs font-extrabold text-slate-700">
                     <ShieldCheck className="h-4 w-4 text-emerald-600" aria-hidden="true" />
-                    <span>Konfirmasi Jawaban</span>
+                    <span>
+                      {config.playMode === 'local_teams' &&
+                      config.teamCompetitionMode === 'fast_race'
+                        ? 'Kunci Jawaban (Adu Cepat)'
+                        : 'Konfirmasi Jawaban'}
+                    </span>
                   </span>
-                  <div className="mt-1.5 grid grid-cols-2 gap-2">
-                    {(
-                      [
-                        {id: 'confirm', label: 'Kunci (Yakin?)'},
-                        {id: 'direct', label: 'Langsung 1×'},
-                      ] as Array<{id: ConfirmationMode; label: string}>
-                    ).map((item) => {
-                      const active = config.confirmationMode === item.id;
-                      return (
-                        <button
-                          key={item.id}
-                          type="button"
-                          data-testid={`mp-confirm-${item.id}`}
-                          aria-pressed={active}
-                          onClick={() =>
-                            onChangeConfig({...config, confirmationMode: item.id})
-                          }
-                          className={`flex min-h-[48px] items-center justify-center rounded-xl border-2 px-3 text-xs font-extrabold transition-colors sm:text-sm ${
-                            active
-                              ? 'border-emerald-600 bg-emerald-600 text-white'
-                              : 'border-slate-200 bg-white text-slate-700 hover:border-emerald-300'
-                          }`}
-                        >
-                          <span className="whitespace-nowrap">{item.label}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
+                  {config.playMode === 'local_teams' &&
+                  config.teamCompetitionMode === 'fast_race' ? (
+                    <div className="mt-1.5 flex min-h-[48px] items-center gap-2 rounded-xl border-2 border-amber-300 bg-amber-50 px-3 text-xs font-extrabold text-amber-950">
+                      <Zap className="h-4 w-4 shrink-0 text-amber-600" aria-hidden="true" />
+                      <span>Kunci otomatis 1× sentuh (tercepat langsung dikunci)</span>
+                    </div>
+                  ) : (
+                    <div className="mt-1.5 grid grid-cols-2 gap-2">
+                      {(
+                        [
+                          {id: 'confirm', label: 'Kunci (Yakin?)'},
+                          {id: 'direct', label: 'Langsung 1×'},
+                        ] as Array<{id: ConfirmationMode; label: string}>
+                      ).map((item) => {
+                        const active = config.confirmationMode === item.id;
+                        return (
+                          <button
+                            key={item.id}
+                            type="button"
+                            data-testid={`mp-confirm-${item.id}`}
+                            aria-pressed={active}
+                            onClick={() =>
+                              onChangeConfig({...config, confirmationMode: item.id})
+                            }
+                            className={`flex min-h-[48px] items-center justify-center rounded-xl border-2 px-3 text-xs font-extrabold transition-colors sm:text-sm ${
+                              active
+                                ? 'border-emerald-600 bg-emerald-600 text-white'
+                                : 'border-slate-200 bg-white text-slate-700 hover:border-emerald-300'
+                            }`}
+                          >
+                            <span className="whitespace-nowrap">{item.label}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
                 </div>
               </div>
 
-              {/* Team Name Inputs for 2-Team Local Duel */}
+              {/* 2-Team Competition Format (Bergantian vs Adu Cepat) & Team Names */}
               {config.playMode === 'local_teams' && (
-                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                <div className="space-y-3">
+                  <div>
+                    <span className="flex items-center gap-1.5 text-xs font-extrabold text-slate-700">
+                      <Zap className="h-4 w-4 text-amber-600" aria-hidden="true" />
+                      <span>Format Adu 2 Tim</span>
+                    </span>
+                    <div className="mt-1.5 grid grid-cols-2 gap-2">
+                      {(
+                        [
+                          {
+                            id: 'turn_based',
+                            label: 'Bergantian',
+                            hint: 'Merah & Biru giliran satu per satu',
+                            icon: Repeat,
+                          },
+                          {
+                            id: 'fast_race',
+                            label: 'Adu Cepat',
+                            hint: 'Kiri & kanan adu cepat menjawab',
+                            icon: Zap,
+                          },
+                        ] as Array<{
+                          id: TeamCompetitionMode;
+                          label: string;
+                          hint: string;
+                          icon: typeof Zap;
+                        }>
+                      ).map((item) => {
+                        const active =
+                          (config.teamCompetitionMode ?? 'turn_based') === item.id;
+                        const Icon = item.icon;
+                        return (
+                          <button
+                            key={item.id}
+                            type="button"
+                            data-testid={`mp-team-flow-${item.id}`}
+                            aria-pressed={active}
+                            onClick={() =>
+                              onChangeConfig({
+                                ...config,
+                                teamCompetitionMode: item.id,
+                              })
+                            }
+                            className={`flex min-h-[52px] items-center gap-2 rounded-xl border-2 px-3 py-2 text-left transition-colors ${
+                              active
+                                ? item.id === 'fast_race'
+                                  ? 'border-amber-500 bg-amber-500 text-slate-950'
+                                  : 'border-indigo-600 bg-indigo-600 text-white'
+                                : 'border-slate-200 bg-white text-slate-700 hover:border-amber-300'
+                            }`}
+                          >
+                            <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+                            <div className="min-w-0">
+                              <p className="text-xs font-black leading-tight sm:text-sm">
+                                {item.label}
+                              </p>
+                              <p
+                                className={`truncate text-[11px] font-semibold ${
+                                  active
+                                    ? item.id === 'fast_race'
+                                      ? 'text-slate-900/80'
+                                      : 'text-indigo-100'
+                                    : 'text-slate-500'
+                                }`}
+                              >
+                                {item.hint}
+                              </p>
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                   <label className="flex items-center gap-2 rounded-xl border-2 border-red-200 bg-red-50/70 px-3 py-1.5">
                     <img
                       src={getAssetSrcWithFallback('crestRed', failedAssets)}
@@ -497,6 +587,7 @@ export const MillionaireProLobby: React.FC<MillionaireProLobbyProps> = ({
                       className="min-h-[40px] w-full bg-transparent text-sm font-extrabold text-blue-950 placeholder:text-blue-400 focus:outline-none"
                     />
                   </label>
+                  </div>
                 </div>
               )}
 

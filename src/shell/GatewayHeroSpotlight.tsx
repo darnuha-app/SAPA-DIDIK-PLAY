@@ -28,6 +28,7 @@ interface GatewayHeroSpotlightProps {
   packCount: number;
   totalQuestionCount: number;
   isOnline: boolean;
+  showValueStrip?: boolean;
   onPlayFeatured: (item: ResolvedGameCatalogItem) => void;
 }
 
@@ -38,6 +39,7 @@ export const GatewayHeroSpotlight: React.FC<GatewayHeroSpotlightProps> = ({
   packCount,
   totalQuestionCount,
   isOnline,
+  showValueStrip = false,
   onPlayFeatured,
 }) => {
   const [bgFailed, setBgFailed] = useState(false);
@@ -183,11 +185,12 @@ export const GatewayHeroSpotlight: React.FC<GatewayHeroSpotlightProps> = ({
         </div>
       </div>
 
-      {/* Authentic Capability & Local Inventory Strip (Zero Fake Numbers) */}
-      <div
-        data-testid="home-value-strip"
-        className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 sm:gap-3"
-      >
+      {/* Authentic Capability & Local Inventory Strip (Hidden by default; Root Admin toggleable) */}
+      {showValueStrip && (
+        <div
+          data-testid="home-value-strip"
+          className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 sm:gap-3"
+        >
         <div className="rounded-xl border border-[#DFDCD4] bg-white px-3.5 py-2.5">
           <p className="text-[11px] font-semibold text-[#5F6A7B]">
             Etalase Permainan
@@ -235,7 +238,8 @@ export const GatewayHeroSpotlight: React.FC<GatewayHeroSpotlightProps> = ({
             Lancar tanpa koneksi internet
           </p>
         </div>
-      </div>
+        </div>
+      )}
     </section>
   );
 };

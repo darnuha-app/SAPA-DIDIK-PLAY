@@ -21,6 +21,7 @@ import {
   VolumeX,
   X,
   XCircle,
+  Zap,
 } from 'lucide-react';
 import {
   AudioSpeakerButton,
@@ -145,8 +146,14 @@ const TeamArenaPanel: React.FC<TeamArenaPanelProps> = ({
   onAdvanceNext,
 }) => {
   const isRed = team.id === 'red';
+  const isFastRace = sharedPrompt.isFastRace;
   const turnStatus = getTeamTurnStatus(gameState, team.id);
-  const isMyTurn = isSolo || turnStatus === 'GILIRAN';
+  const isMyTurn =
+    isSolo ||
+    turnStatus === 'GILIRAN' ||
+    turnStatus === 'ADU CEPAT' ||
+    turnStatus === 'REBUT';
+  const isClaimedByMe = isSolo || gameState.activeTeam === team.id;
   const isPlaying = gameState.phase === 'playing';
   const isRevealing = gameState.phase === 'revealing';
   const isFeedback = gameState.phase === 'round_feedback';
@@ -175,14 +182,18 @@ const TeamArenaPanel: React.FC<TeamArenaPanelProps> = ({
     : 'border-blue-300 bg-gradient-to-b from-blue-500 to-blue-600 text-white hover:from-blue-400 hover:to-blue-500';
 
   const showLastOutcomeHere =
-    isFeedback && gameState.lastOutcome?.teamId === team.id;
+    isFeedback &&
+    (gameState.lastOutcome?.teamId === team.id ||
+      (isFastRace &&
+        gameState.lastOutcome?.result === 'timeout' &&
+        sharedPrompt.fastRaceLockedTeams.length === 0));
 
   return (
     <article
       data-testid={`mp-team-panel-${team.id}`}
       data-turn-status={turnStatus}
       className={`flex h-full min-h-0 flex-col overflow-hidden rounded-3xl border-2 bg-[#FFFBF0]/95 text-slate-900 shadow-xl backdrop-blur-md transition-opacity duration-200 ${accentBorder} ${
-        !isMyTurn && !isFeedback ? 'opacity-85' : 'opacity-100'
+        !isMyTurn && !isFeedback ? 'opacity-80' : 'opacity-100'
       }`}
     >
       {/* Team HUD Header (Crest + Score + Explicit Turn Status Badge) */}
@@ -213,19 +224,26 @@ const TeamArenaPanel: React.FC<TeamArenaPanelProps> = ({
           </div>
         </div>
 
-        {/* Explicit Turn Guard Badge (Strictly 1 GILIRAN vs SIAGA in 2-team mode) */}
+        {/* Explicit Turn Guard / Fast-Race Badge */}
         <div className="flex shrink-0 flex-col items-end gap-1">
           <span
             data-testid={`mp-turn-badge-${team.id}`}
-            className={`inline-flex min-h-[28px] items-center justify-center rounded-lg px-2.5 text-[11px] font-black tracking-wide whitespace-nowrap ${
-              turnStatus === 'GILIRAN'
+            className={`inline-flex min-h-[28px] items-center justify-center gap-1 rounded-lg px-2.5 text-[11px] font-black tracking-wide whitespace-nowrap ${
+              turnStatus === 'GILIRAN' || turnStatus === 'ADU CEPAT'
                 ? 'bg-amber-300 text-slate-950 shadow-sm'
-                : turnStatus === 'AMAN'
-                  ? 'bg-emerald-200 text-emerald-950'
-                  : 'bg-slate-950/45 text-white/90'
+                : turnStatus === 'REBUT'
+                  ? 'bg-emerald-300 text-emerald-950 shadow-sm'
+                  : turnStatus === 'TERKUNCI'
+                    ? 'bg-rose-950/60 text-rose-200'
+                    : turnStatus === 'AMAN'
+                      ? 'bg-emerald-200 text-emerald-950'
+                      : 'bg-slate-950/45 text-white/90'
             }`}
           >
-            {turnStatus}
+            {turnStatus === 'ADU CEPAT' && (
+              <Zap className="h-3 w-3 shrink-0 fill-current" aria-hidden="true" />
+            )}
+            <span>{turnStatus}</span>
           </span>
           {team.streak >= 2 && (
             <span className="font-mono text-[11px] font-extrabold text-amber-200 tabular-nums">
@@ -336,12 +354,16 @@ const TeamArenaPanel: React.FC<TeamArenaPanelProps> = ({
                   {gameState.lastOutcome.result === 'correct'
                     ? `Benar! Naik ke Pos ${gameState.lastOutcome.toLevel} (+${gameState.lastOutcome.pointsDelta} PTS)`
                     : gameState.lastOutcome.result === 'timeout'
-                      ? gameState.lastOutcome.fellToSafeHaven
-                        ? `Waktu habis! Kembali ke Titik Aman Pos ${gameState.lastOutcome.toLevel}.`
-                        : 'Waktu habis! Giliran berpindah ke tim lawan.'
+                      ? isFastRace && sharedPrompt.fastRaceLockedTeams.length === 0
+                        ? 'Waktu habis! Belum ada tim yang menjawab soal ini.'
+                        : gameState.lastOutcome.fellToSafeHaven
+                          ? `Waktu habis! Kembali ke Titik Aman Pos ${gameState.lastOutcome.toLevel}.`
+                          : 'Waktu habis! Lanjut ke soal berikutnya.'
                       : gameState.lastOutcome.fellToSafeHaven
                         ? `Belum tepat! Posisi turun ke Titik Aman Pos ${gameState.lastOutcome.toLevel}.`
-                        : 'Belum tepat! Giliran berpindah ke tim lawan.'}
+                        : isFastRace
+                          ? 'Belum tepat! Lanjut ke soal berikutnya.'
+                          : 'Belum tepat! Giliran berpindah ke tim lawan.'}
                 </span>
               </div>
               {question?.pembahasan && (
@@ -355,11 +377,30 @@ const TeamArenaPanel: React.FC<TeamArenaPanelProps> = ({
 
         {/* Interactive A-D Option Grid + Confirm / Next CTA + Lifelines */}
         <div className="mt-3 space-y-2.5">
+          {isFastRace && isPlaying && turnStatus === 'REBUT' && (
+            <div
+              role="status"
+              data-testid={`mp-rebound-banner-${team.id}`}
+              className="flex items-center justify-center gap-1.5 rounded-xl border border-emerald-400 bg-emerald-50 px-3 py-1.5 text-center text-xs font-extrabold text-emerald-900"
+            >
+              <Zap className="h-3.5 w-3.5 shrink-0 text-emerald-600" aria-hidden="true" />
+              <span>Kesempatan Rebut! Lawan belum tepat — langsung jawab!</span>
+            </div>
+          )}
+
+          {isFastRace && isPlaying && turnStatus === 'ADU CEPAT' && (
+            <p className="text-center text-[11px] font-extrabold text-amber-800">
+              Adu Cepat! Sentuh jawaban tercepat · Tombol {isRed ? '1–4 / Q–R' : '7–0 / U–P'}
+            </p>
+          )}
+
           {!isMyTurn && !isFeedback && (
             <p className="text-center text-xs font-extrabold text-slate-500">
               {turnStatus === 'AMAN'
                 ? 'Skor sudah diamankan — menunggu lawan selesai.'
-                : 'Mode Siaga — menunggu giliran tim lawan menjawab.'}
+                : turnStatus === 'TERKUNCI'
+                  ? 'Jawaban belum tepat — tim lawan mendapat kesempatan rebut.'
+                  : 'Mode Siaga — menunggu giliran tim lawan menjawab.'}
             </p>
           )}
 
@@ -372,9 +413,9 @@ const TeamArenaPanel: React.FC<TeamArenaPanelProps> = ({
               {question.options.map((opt, idx) => {
                 const isEliminated = sharedPrompt.eliminatedOptionIndices.includes(idx);
                 const isSelected =
-                  isMyTurn && sharedPrompt.selectedOptionIndex === idx;
+                  isClaimedByMe && sharedPrompt.selectedOptionIndex === idx;
                 const isLocked =
-                  isMyTurn && sharedPrompt.lockedOptionIndex === idx;
+                  isClaimedByMe && sharedPrompt.lockedOptionIndex === idx;
                 const isCorrectRevealed =
                   sharedPrompt.revealedCorrectIndex === idx &&
                   (isFeedback || gameState.phase === 'finished');
@@ -427,8 +468,9 @@ const TeamArenaPanel: React.FC<TeamArenaPanelProps> = ({
             </div>
           )}
 
-          {/* Confirm Lock Button (when confirm mode & option selected) */}
+          {/* Confirm Lock Button (when confirm mode & option selected, non-fast-race) */}
           {canInteract &&
+            !isFastRace &&
             gameState.config.confirmationMode === 'confirm' &&
             sharedPrompt.selectedOptionIndex !== null && (
               <button
@@ -445,7 +487,7 @@ const TeamArenaPanel: React.FC<TeamArenaPanelProps> = ({
             )}
 
           {/* Revealing Indicator */}
-          {isRevealing && isMyTurn && (
+          {isRevealing && isClaimedByMe && (
             <div
               role="status"
               className="flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-amber-100 px-3 text-xs font-extrabold text-amber-950"
@@ -989,7 +1031,7 @@ export const MillionaireProGame: React.FC<GameStagePluginProps> = ({
 
       switch (action.type) {
         case 'select_option':
-          handleSelectOption(action.optionIndex, gameState.activeTeam);
+          handleSelectOption(action.optionIndex, action.teamId ?? gameState.activeTeam);
           break;
         case 'lock_answer':
           handleLockAnswer(gameState.activeTeam);
@@ -1288,9 +1330,20 @@ export const MillionaireProGame: React.FC<GameStagePluginProps> = ({
               className="h-9 w-9 shrink-0 object-contain"
             />
             <div className="min-w-0">
-              <p className="truncate font-display text-sm font-black tracking-tight text-amber-200 sm:text-base">
-                Puncak Juara Ilmu Pro
-              </p>
+              <div className="flex items-center gap-1.5">
+                <p className="truncate font-display text-sm font-black tracking-tight text-amber-200 sm:text-base">
+                  Puncak Juara Ilmu Pro
+                </p>
+                {sharedPrompt.isFastRace && (
+                  <span
+                    data-testid="mp-hud-fast-race-badge"
+                    className="inline-flex shrink-0 items-center gap-0.5 rounded-md bg-amber-400 px-1.5 py-0.5 text-[10px] font-black text-slate-950"
+                  >
+                    <Zap className="h-3 w-3 fill-current" aria-hidden="true" />
+                    <span>ADU CEPAT</span>
+                  </span>
+                )}
+              </div>
               <p className="text-[11px] font-semibold text-sky-100 tabular-nums">
                 Soal {sharedPrompt.questionNumber}/{sharedPrompt.totalQuestions} ·{' '}
                 {formatAltitudeMdpl(SUMMIT_ALTITUDE_MDPL)}
@@ -1409,7 +1462,8 @@ export const MillionaireProGame: React.FC<GameStagePluginProps> = ({
               {(['red', 'blue'] as TeamId[]).map((tid) => {
                 const t = gameState.teams[tid];
                 const badge = getTeamTurnStatus(gameState, tid);
-                const active = badge === 'GILIRAN';
+                const active =
+                  badge === 'GILIRAN' || badge === 'ADU CEPAT' || badge === 'REBUT';
                 return (
                   <div
                     key={tid}
@@ -1447,6 +1501,7 @@ export const MillionaireProGame: React.FC<GameStagePluginProps> = ({
           <MountainProgressTrack
             ladder={gameState.ladder}
             playMode={gameState.config.playMode}
+            isFastRace={sharedPrompt.isFastRace}
             redLevel={gameState.teams.red.reachedLevel}
             blueLevel={gameState.teams.blue.reachedLevel}
             redName={gameState.teams.red.name}
@@ -1558,6 +1613,7 @@ export const MillionaireProGame: React.FC<GameStagePluginProps> = ({
                 <MountainProgressTrack
                   ladder={gameState.ladder}
                   playMode="local_teams"
+                  isFastRace={sharedPrompt.isFastRace}
                   redLevel={gameState.teams.red.reachedLevel}
                   blueLevel={gameState.teams.blue.reachedLevel}
                   redName={gameState.teams.red.name}
@@ -1728,6 +1784,7 @@ export const MillionaireProGame: React.FC<GameStagePluginProps> = ({
             <MountainProgressTrack
               ladder={gameState.ladder}
               playMode={gameState.config.playMode}
+              isFastRace={sharedPrompt.isFastRace}
               redLevel={gameState.teams.red.reachedLevel}
               blueLevel={gameState.teams.blue.reachedLevel}
               redName={gameState.teams.red.name}

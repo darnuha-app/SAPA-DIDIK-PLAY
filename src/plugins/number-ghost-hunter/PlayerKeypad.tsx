@@ -12,6 +12,7 @@ export interface PlayerKeypadProps {
   sdFriendlyMode: boolean;
   showKeyboardHints: boolean;
   compact: boolean;
+  multiplayerDense?: boolean;
   onSelectOption: (playerIndex: number, optionIndex: number) => void;
 }
 
@@ -33,6 +34,7 @@ export const PlayerKeypad: React.FC<PlayerKeypadProps> = ({
   sdFriendlyMode,
   showKeyboardHints,
   compact,
+  multiplayerDense = false,
   onSelectOption,
 }) => {
   const activePointerIdRef = useRef<number | null>(null);
@@ -66,19 +68,31 @@ export const PlayerKeypad: React.FC<PlayerKeypadProps> = ({
     }
   };
 
+  const isLongPrompt =
+    question !== null &&
+    (question.topic === 'PACK' || question.prompt.length > 30);
+
   return (
     <div
       data-testid={`player-keypad-${player.slotIndex}`}
-      className="flex flex-col justify-between gap-2 rounded-2xl border bg-[#071527] p-2.5 text-slate-100 shadow-lg select-none sm:p-3 [@media(max-height:500px)_and_(min-width:640px)]:gap-1.5 [@media(max-height:500px)_and_(min-width:640px)]:p-2"
+      className={`flex h-full min-w-0 flex-col justify-between rounded-2xl border bg-[#071527] text-slate-100 shadow-lg select-none [@media(max-height:500px)_and_(min-width:640px)]:gap-1 [@media(max-height:500px)_and_(min-width:640px)]:p-1.5 ${
+        multiplayerDense
+          ? 'gap-1 p-1.5 sm:gap-1.5 sm:p-2 [@media(max-height:740px)]:gap-1 [@media(max-height:740px)]:p-1.5'
+          : 'gap-1.5 p-2 sm:gap-2 sm:p-2.5 [@media(max-height:740px)]:gap-1.5 [@media(max-height:740px)]:p-2'
+      }`}
       style={{
         borderColor: `${avatar.glowHex}66`,
       }}
     >
       {/* Compact Player Strip: Pedestal Avatar + Name + HP + Score + Streak */}
-      <div className="flex items-center justify-between gap-2 border-b border-slate-700/70 pb-1.5 sm:pb-2 [@media(max-height:500px)_and_(min-width:640px)]:pb-1">
-        <div className="flex min-w-0 items-center gap-2">
+      <div className="flex items-center justify-between gap-1.5 border-b border-slate-700/70 pb-1 sm:gap-2 sm:pb-1.5 [@media(max-height:740px)]:pb-1 [@media(max-height:500px)_and_(min-width:640px)]:pb-1">
+        <div className="flex min-w-0 items-center gap-1.5 sm:gap-2">
           <div
-            className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full border-2 [@media(max-height:500px)_and_(min-width:640px)]:h-6 [@media(max-height:500px)_and_(min-width:640px)]:w-6"
+            className={`flex shrink-0 items-center justify-center overflow-hidden rounded-full border-2 [@media(max-height:500px)_and_(min-width:640px)]:h-6 [@media(max-height:500px)_and_(min-width:640px)]:w-6 ${
+              multiplayerDense
+                ? 'h-5 w-5 sm:h-7 sm:w-7'
+                : 'h-7 w-7 sm:h-8 sm:w-8 [@media(max-height:740px)]:h-7 [@media(max-height:740px)]:w-7'
+            }`}
             style={{
               backgroundColor: `${avatar.pedestalEdgeHex}99`,
               borderColor: avatar.pedestalTopHex,
@@ -88,24 +102,28 @@ export const PlayerKeypad: React.FC<PlayerKeypadProps> = ({
               src={avatar.sprite.src}
               alt={player.name}
               referrerPolicy="no-referrer"
-              className="h-7 w-7 object-contain [@media(max-height:500px)_and_(min-width:640px)]:h-5 [@media(max-height:500px)_and_(min-width:640px)]:w-5"
+              className={`object-contain [@media(max-height:500px)_and_(min-width:640px)]:h-5 [@media(max-height:500px)_and_(min-width:640px)]:w-5 ${
+                multiplayerDense
+                  ? 'h-4 w-4 sm:h-6 sm:w-6'
+                  : 'h-6 w-6 sm:h-7 sm:w-7 [@media(max-height:740px)]:h-6 [@media(max-height:740px)]:w-6'
+              }`}
             />
           </div>
           <div className="min-w-0">
-            <p className="truncate text-xs font-extrabold text-amber-100 sm:text-sm">
+            <p className="truncate text-[11px] font-extrabold text-amber-100 leading-tight sm:text-sm [@media(max-height:740px)]:text-xs">
               {player.name}
             </p>
-            <div className="flex items-center gap-1.5 text-[11px] font-bold tabular-nums text-slate-300">
-              <span>
+            <div className="flex items-center gap-1 text-[10px] font-bold tabular-nums text-slate-300 leading-tight sm:gap-1.5 sm:text-[11px]">
+              <span className="whitespace-nowrap">
                 HP {hpNow}/{hpMax}
               </span>
               {player.streak >= 2 ? (
                 <>
                   <span aria-hidden="true">·</span>
-                  <span className="text-amber-300">
+                  <span className="truncate text-amber-300">
                     {player.streak >= 5
-                      ? `Segel Ganda ${player.streak}x`
-                      : `Streak ${player.streak}x`}
+                      ? `2x ${player.streak}`
+                      : `${player.streak}x`}
                   </span>
                 </>
               ) : null}
@@ -113,28 +131,42 @@ export const PlayerKeypad: React.FC<PlayerKeypadProps> = ({
           </div>
         </div>
 
-        <div className="text-right tabular-nums">
-          <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">
+        <div className="shrink-0 text-right tabular-nums">
+          <span className="hidden text-[10px] font-bold uppercase tracking-wider text-slate-400 leading-none sm:block">
             SKOR
           </span>
-          <span className="font-display text-base font-black text-amber-300 sm:text-lg [@media(max-height:500px)_and_(min-width:640px)]:text-sm">
+          <span className="font-display text-sm font-black text-amber-300 sm:text-lg [@media(max-height:740px)]:text-base [@media(max-height:500px)_and_(min-width:640px)]:text-sm">
             {player.score}
           </span>
         </div>
       </div>
 
       {/* Question Prompt Box */}
-      <div className="flex min-h-[48px] items-center justify-center rounded-xl bg-[#0D213A] px-3 py-2 text-center ring-1 ring-amber-300/25 [@media(max-height:500px)_and_(min-width:640px)]:min-h-[36px] [@media(max-height:500px)_and_(min-width:640px)]:py-1">
+      <div
+        className={`flex items-center justify-center rounded-xl bg-[#0D213A] px-2 text-center ring-1 ring-amber-300/25 sm:px-3 [@media(max-height:500px)_and_(min-width:640px)]:min-h-[32px] [@media(max-height:500px)_and_(min-width:640px)]:py-1 ${
+          multiplayerDense
+            ? 'min-h-[32px] py-1 sm:min-h-[40px] sm:py-1.5 [@media(max-height:740px)]:min-h-[34px] [@media(max-height:740px)]:py-1'
+            : 'min-h-[42px] py-1.5 sm:min-h-[46px] sm:py-2 [@media(max-height:740px)]:min-h-[38px] [@media(max-height:740px)]:py-1.5'
+        }`}
+      >
         {isFallen ? (
-          <p className="text-xs font-bold text-rose-300">
+          <p className="text-[11px] font-bold text-rose-300 sm:text-xs">
             Energi habis · Menunggu akhir ronde
           </p>
         ) : question ? (
           <div
             data-testid={`player-prompt-${player.slotIndex}`}
-            className={`font-display font-black tracking-tight text-white tabular-nums ${
-              compact ? 'text-sm sm:text-base' : 'text-lg sm:text-2xl'
-            } [@media(max-height:500px)_and_(min-width:640px)]:text-base`}
+            className={`font-display line-clamp-3 font-black tracking-tight text-white tabular-nums leading-snug ${
+              isLongPrompt
+                ? compact
+                  ? 'text-[11px] sm:text-xs'
+                  : 'text-xs sm:text-base'
+                : compact
+                  ? 'text-xs sm:text-base'
+                  : multiplayerDense
+                    ? 'text-sm sm:text-xl [@media(max-height:740px)]:text-base'
+                    : 'text-lg sm:text-2xl [@media(max-height:740px)]:text-lg'
+            } [@media(max-height:500px)_and_(min-width:640px)]:text-xs`}
           >
             {question.topic === 'PACK' ? (
               <MathTextRenderer text={question.prompt} />
@@ -143,19 +175,17 @@ export const PlayerKeypad: React.FC<PlayerKeypadProps> = ({
             )}
           </div>
         ) : (
-          <p className="text-xs font-semibold text-sky-200/80">
-            Menyiapkan soal berikutnya...
+          <p className="text-[11px] font-semibold text-sky-200/80 sm:text-xs">
+            Menyiapkan soal...
           </p>
         )}
       </div>
 
       {/* Answer Options Grid (4 options for Math/MCQ, 2 options for Boolean Bank Soal) */}
       <div
-        className={`grid gap-2 [@media(max-height:500px)_and_(min-width:640px)]:gap-1.5 ${
-          question && question.options.length === 2
-            ? 'grid-cols-2'
-            : 'grid-cols-2'
-        }`}
+        className={`grid grid-cols-2 ${
+          multiplayerDense ? 'gap-1 sm:gap-1.5' : 'gap-1.5 sm:gap-2'
+        } [@media(max-height:740px)]:gap-1`}
       >
         {(question?.options ?? ['—', '—', '—', '—']).map((optText, idx) => {
           const isMistVeiled =
@@ -175,6 +205,7 @@ export const PlayerKeypad: React.FC<PlayerKeypadProps> = ({
             isLocked &&
             player.feedback?.kind === 'wrong' &&
             question?.correctIndex === idx;
+          const isLongOption = optText.length > 16;
 
           return (
             <button
@@ -191,9 +222,21 @@ export const PlayerKeypad: React.FC<PlayerKeypadProps> = ({
                 }
               }}
               aria-label={`Pemain ${player.slotIndex + 1} pilihan ${KEY_LABELS[idx] ?? idx + 1}: ${optText}`}
-              className={`relative flex touch-manipulation items-center justify-center gap-2 rounded-xl border-2 px-2.5 font-extrabold tabular-nums transition-transform active:scale-[0.97] focus-visible:outline-2 focus-visible:outline-amber-300 ${
-                compact ? 'min-h-[46px] text-sm' : 'min-h-[54px] text-base sm:text-lg'
-              } [@media(max-height:500px)_and_(min-width:640px)]:min-h-[38px] [@media(max-height:500px)_and_(min-width:640px)]:text-sm ${
+              className={`relative flex min-w-0 touch-manipulation items-center justify-center gap-1 rounded-xl border-2 px-1.5 py-1 font-extrabold tabular-nums transition-transform active:scale-[0.97] focus-visible:outline-2 focus-visible:outline-amber-300 sm:gap-2 sm:px-2.5 ${
+                compact
+                  ? 'min-h-[36px] sm:min-h-[42px] [@media(max-height:740px)]:min-h-[38px]'
+                  : multiplayerDense
+                    ? 'min-h-[40px] sm:min-h-[48px] [@media(max-height:740px)]:min-h-[40px]'
+                    : 'min-h-[48px] sm:min-h-[52px] [@media(max-height:740px)]:min-h-[42px]'
+              } [@media(max-height:500px)_and_(min-width:640px)]:min-h-[34px] ${
+                isLongOption
+                  ? 'text-[11px] leading-tight sm:text-xs'
+                  : compact
+                    ? 'text-xs sm:text-sm'
+                    : multiplayerDense
+                      ? 'text-xs sm:text-base [@media(max-height:740px)]:text-sm'
+                      : 'text-base sm:text-lg [@media(max-height:740px)]:text-sm'
+              } ${
                 isRevealedCorrect
                   ? 'border-emerald-400 bg-emerald-500/25 text-emerald-100'
                   : wasLastWrong
@@ -207,12 +250,12 @@ export const PlayerKeypad: React.FC<PlayerKeypadProps> = ({
               }}
             >
               {showKeyboardHints && KEY_LABELS[idx] ? (
-                <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-[#081526] text-[11px] font-black text-amber-300">
+                <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-[#081526] text-[10px] font-black text-amber-300 sm:h-6 sm:w-6 sm:text-[11px]">
                   {KEY_LABELS[idx]}
                 </span>
               ) : null}
 
-              <span className="truncate">
+              <span className="line-clamp-2 break-words text-center leading-tight">
                 {question?.topic === 'PACK' ? (
                   <MathTextRenderer text={optText} />
                 ) : (
@@ -235,26 +278,32 @@ export const PlayerKeypad: React.FC<PlayerKeypadProps> = ({
       </div>
 
       {/* Compact Non-Shaming Feedback / Lockout Strip */}
-      <div className="flex min-h-[20px] items-center justify-between gap-2 px-1 text-[11px] font-bold">
+      <div
+        className={`items-center justify-between gap-2 px-1 text-[10px] font-bold leading-tight sm:flex sm:min-h-[18px] sm:text-[11px] ${
+          multiplayerDense && !player.feedback && player.opponentSlowRemainingMs <= 0
+            ? 'hidden'
+            : 'flex min-h-[16px]'
+        }`}
+      >
         {player.feedback ? (
           <span
-            className={
+            className={`truncate ${
               player.feedback.kind === 'correct'
                 ? 'text-emerald-300'
                 : player.feedback.kind === 'armor_crack'
                   ? 'text-lime-300'
                   : 'text-amber-200'
-            }
+            }`}
           >
             {player.feedback.message}
           </span>
         ) : (
-          <span className="text-slate-400">
+          <span className="truncate text-slate-400">
             {isLocked ? 'Tunggu sejenak...' : 'Pilih jawaban tepat untuk menyegel!'}
           </span>
         )}
         {player.opponentSlowRemainingMs > 0 ? (
-          <span className="text-sky-300 whitespace-nowrap">Slow Lawan!</span>
+          <span className="shrink-0 text-sky-300 whitespace-nowrap">Slow Lawan!</span>
         ) : null}
       </div>
     </div>

@@ -304,6 +304,20 @@ export const NumberGhostHunterGame: React.FC<GameStagePluginProps> = ({
           e.preventDefault();
           handleSelectOption(0, idx);
         }
+      } else if (st.phase === 'WAVE_ACTIVE' && st.config.matchMode === 'duet') {
+        const p1Map: Record<string, number> = {'1': 0, '2': 1, '3': 2, '4': 3};
+        const p2Map: Record<string, number> = {'7': 0, '8': 1, '9': 2, '0': 3};
+        const p1Idx = p1Map[e.key];
+        if (p1Idx !== undefined) {
+          e.preventDefault();
+          handleSelectOption(0, p1Idx);
+          return;
+        }
+        const p2Idx = p2Map[e.key];
+        if (p2Idx !== undefined) {
+          e.preventDefault();
+          handleSelectOption(1, p2Idx);
+        }
       }
     };
 
@@ -350,13 +364,13 @@ export const NumberGhostHunterGame: React.FC<GameStagePluginProps> = ({
     <section
       data-testid="number-ghost-hunter-arena"
       data-game-phase={engine.phase}
-      className={`relative flex w-full flex-col gap-2 overflow-hidden rounded-2xl border border-amber-400/30 bg-[#040C1B] p-2 text-slate-100 shadow-2xl sm:gap-2.5 sm:p-3 ${
-        childTouchZone ? 'mt-8' : ''
+      className={`relative flex h-full min-h-0 w-full flex-1 flex-col gap-1.5 overflow-hidden rounded-2xl border border-amber-400/30 bg-[#040C1B] p-1.5 text-slate-100 shadow-2xl sm:gap-2 sm:p-2.5 [@media(max-height:740px)]:gap-1.5 [@media(max-height:740px)]:p-1.5 ${
+        childTouchZone ? '[@media(min-height:860px)]:pt-8' : ''
       }`}
     >
       {/* Compact World-Matched Top Perimeter HUD */}
-      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-300/20 bg-[#08172C] px-3 py-1.5 sm:py-2">
-        <div className="flex flex-wrap items-center gap-2.5 text-xs font-bold tabular-nums sm:gap-3 sm:text-sm">
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-300/20 bg-[#08172C] px-2.5 py-1 sm:px-3 sm:py-1.5 [@media(max-height:740px)]:py-1">
+        <div className="flex flex-wrap items-center gap-2 text-xs font-bold tabular-nums sm:gap-3 sm:text-sm">
           <span className="font-display font-black text-amber-200 whitespace-nowrap">
             GELOMBANG {engine.wave}
             {engine.totalWaves ? `/${engine.totalWaves}` : ''}
@@ -402,7 +416,7 @@ export const NumberGhostHunterGame: React.FC<GameStagePluginProps> = ({
               setConfig((prev) => ({...prev, audioEnabled: nextAudio}));
             }}
             aria-label={config.audioEnabled ? 'Matikan suara' : 'Nyalakan suara'}
-            className="rounded-lg bg-[#0D213B] px-2.5 py-1 text-xs font-bold text-amber-100 whitespace-nowrap ring-1 ring-slate-700 hover:ring-amber-300/60 sm:py-1.5"
+            className="rounded-lg bg-[#0D213B] px-2.5 py-1 text-xs font-bold text-amber-100 whitespace-nowrap ring-1 ring-slate-700 hover:ring-amber-300/60"
           >
             {config.audioEnabled ? 'Suara On' : 'Senyap'}
           </button>
@@ -415,58 +429,71 @@ export const NumberGhostHunterGame: React.FC<GameStagePluginProps> = ({
               handlePauseToggle();
             }}
             aria-label={engine.phase === 'PAUSED' ? 'Lanjutkan permainan' : 'Jeda permainan'}
-            className="rounded-lg bg-amber-400/20 px-3 py-1 text-xs font-extrabold text-amber-200 whitespace-nowrap ring-1 ring-amber-300/50 hover:bg-amber-400/30 sm:py-1.5"
+            className="rounded-lg bg-amber-400/20 px-3 py-1 text-xs font-extrabold text-amber-200 whitespace-nowrap ring-1 ring-amber-300/50 hover:bg-amber-400/30"
           >
             {engine.phase === 'PAUSED' ? 'Lanjut [P]' : 'Jeda [P]'}
           </button>
         </div>
       </div>
 
-      {/* Main Play Stage: Stacked on Desktop & Portrait, Side-by-Side on Short Landscape Phones (844x390) */}
-      <div className="flex min-h-0 flex-1 flex-col gap-2.5 [@media(max-height:500px)_and_(min-width:640px)]:flex-row [@media(max-height:500px)_and_(min-width:640px)]:items-stretch">
+      {/* Main Play Stage: Flex-budgeted Canvas (expands on IFP, compresses cleanly on short laptops) + Priority Lower Keypad Dock */}
+      <div className="flex min-h-0 flex-1 flex-col gap-1.5 sm:gap-2 [@media(max-height:500px)_and_(min-width:640px)]:flex-row [@media(max-height:500px)_and_(min-width:640px)]:items-stretch">
         {/* Live 60fps 2.5D Night Forest Corridor Canvas */}
-        <div className="relative shrink-0 overflow-hidden rounded-xl border border-amber-300/25 [@media(max-height:500px)_and_(min-width:640px)]:w-[46%]">
+        <div
+          className={`relative min-h-[120px] flex-1 overflow-hidden rounded-xl border border-amber-300/25 [@media(max-height:660px)]:min-h-[110px] [@media(max-height:500px)_and_(min-width:640px)]:min-h-0 [@media(max-height:500px)_and_(min-width:640px)]:flex-none ${
+            playerCount >= 2
+              ? '[@media(max-height:500px)_and_(min-width:640px)]:w-[40%]'
+              : '[@media(max-height:500px)_and_(min-width:640px)]:w-[46%]'
+          }`}
+        >
           <ArenaCanvas
             engineRef={engineRef}
             assetsRef={assetsRef}
             onHudSync={bumpHud}
-            className={
-              isSolo
-                ? 'h-[250px] sm:h-[300px] lg:h-[340px] [@media(max-height:500px)_and_(min-width:640px)]:h-full [@media(max-height:500px)_and_(min-width:640px)]:min-h-[245px]'
-                : 'h-[215px] sm:h-[265px] lg:h-[310px] [@media(max-height:500px)_and_(min-width:640px)]:h-full [@media(max-height:500px)_and_(min-width:640px)]:min-h-[245px]'
-            }
+            className="h-full w-full"
           />
         </div>
 
         {/* Multi-Touch Player Keypads Dock (Ergonomic Lower/Side Zone for 1-4 Students) */}
         <div
-          className={`min-w-0 [@media(max-height:500px)_and_(min-width:640px)]:flex-1 [@media(max-height:500px)_and_(min-width:640px)]:overflow-y-auto ${
+          data-testid="ghost-hunter-keypad-dock"
+          className={`min-w-0 shrink-0 [@media(max-height:500px)_and_(min-width:640px)]:flex-1 [@media(max-height:500px)_and_(min-width:640px)]:overflow-y-auto ${
             playerCount === 1
               ? 'mx-auto w-full max-w-2xl'
               : playerCount === 2
-                ? 'grid grid-cols-1 gap-2 sm:grid-cols-2'
+                ? 'grid grid-cols-2 gap-1.5 sm:gap-2'
                 : playerCount === 3
-                  ? 'grid grid-cols-1 gap-2 sm:grid-cols-3'
-                  : 'grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4'
+                  ? 'grid grid-cols-2 gap-1.5 sm:grid-cols-3 sm:gap-2 [@media(max-height:500px)_and_(min-width:640px)]:grid-cols-2 [@media(max-height:680px)]:max-h-[62%] [@media(max-height:680px)]:overflow-y-auto sm:max-h-none sm:overflow-visible'
+                  : 'grid grid-cols-2 gap-1.5 sm:gap-2 lg:grid-cols-4 [@media(max-height:500px)_and_(min-width:640px)]:grid-cols-2 [@media(max-height:680px)]:max-h-[62%] [@media(max-height:680px)]:overflow-y-auto lg:max-h-none lg:overflow-visible'
           }`}
         >
           {engine.players.map((player) => {
             const laneIdx = isCoop ? 0 : player.slotIndex;
             const ghost =
               engine.ghosts.find((g) => g.laneIndex === laneIdx) ?? null;
+            const spanLastOnMobile = playerCount === 3 && player.slotIndex === 2;
             return (
-              <PlayerKeypad
+              <div
                 key={`keypad-${player.slotIndex}`}
-                player={player}
-                ghost={ghost}
-                isCoop={isCoop}
-                sharedHp={engine.sharedHp}
-                sharedMaxHp={engine.sharedMaxHp}
-                sdFriendlyMode={engine.config.sdFriendlyMode}
-                showKeyboardHints={isSolo}
-                compact={playerCount >= 3}
-                onSelectOption={handleSelectOption}
-              />
+                className={
+                  spanLastOnMobile
+                    ? 'col-span-2 sm:col-span-1 [@media(max-height:500px)_and_(min-width:640px)]:col-span-2'
+                    : 'min-w-0'
+                }
+              >
+                <PlayerKeypad
+                  player={player}
+                  ghost={ghost}
+                  isCoop={isCoop}
+                  sharedHp={engine.sharedHp}
+                  sharedMaxHp={engine.sharedMaxHp}
+                  sdFriendlyMode={engine.config.sdFriendlyMode}
+                  showKeyboardHints={isSolo}
+                  compact={playerCount >= 3}
+                  multiplayerDense={playerCount >= 2}
+                  onSelectOption={handleSelectOption}
+                />
+              </div>
             );
           })}
         </div>

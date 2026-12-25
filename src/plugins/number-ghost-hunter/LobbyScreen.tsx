@@ -173,11 +173,18 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
     onConfigChange({...config, topics: nextTopics});
   };
 
+  const activeModeMeta =
+    MATCH_MODE_OPTIONS.find((m) => m.id === config.matchMode) ??
+    MATCH_MODE_OPTIONS[0];
+  const activeLengthMeta =
+    SESSION_LENGTH_OPTIONS.find((s) => s.id === config.sessionLength) ??
+    SESSION_LENGTH_OPTIONS[1];
+
   return (
     <div
       data-testid="ghost-hunter-lobby"
-      className={`relative w-full overflow-hidden rounded-2xl border border-amber-400/30 bg-[#050F1F] text-slate-100 shadow-2xl ${
-        childTouchZone ? 'mt-6' : ''
+      className={`relative flex h-full min-h-0 w-full flex-1 flex-col overflow-hidden rounded-2xl border border-amber-400/30 bg-[#050F1F] text-slate-100 shadow-2xl ${
+        childTouchZone ? '[@media(min-height:860px)]:pt-4' : ''
       }`}
     >
       {/* Hand-Painted Starry Night Forest Canopy Backdrop */}
@@ -193,9 +200,10 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
         className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#040B18]/85 via-[#07162A]/75 to-[#030914]/95"
       />
 
-      <div className="relative z-10 mx-auto flex max-w-6xl flex-col gap-5 px-4 py-5 sm:px-6 sm:py-6">
-        {/* Top World-Matched Title Lockup & Utility Row */}
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-amber-300/20 pb-4">
+      <div className="relative z-10 min-h-0 flex-1 overflow-y-auto overscroll-contain">
+        <div className="mx-auto flex max-w-6xl flex-col gap-4 px-3.5 py-4 sm:gap-5 sm:px-6 sm:py-5">
+          {/* Top World-Matched Title Lockup & Utility Row */}
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-amber-300/20 pb-3.5">
           <div className="flex items-center gap-3">
             <img
               src={PROP_ASSETS.lentera.src}
@@ -450,6 +458,13 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
                     </div>
                   </div>
                 ) : null}
+
+                {config.playerCount >= 3 ? (
+                  <p className="mt-2 rounded-xl bg-sky-500/12 px-3 py-2 text-[11px] font-medium text-sky-100 ring-1 ring-sky-400/35 sm:hidden">
+                    Mode {config.playerCount} pemain paling lega dimainkan di
+                    Tablet, Laptop, atau Layar Kelas (IFP).
+                  </p>
+                ) : null}
               </div>
 
               {/* 2. Sumber Soal: 17 Topik Matematika vs Bank Soal Aktif */}
@@ -627,26 +642,39 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
                 </div>
               </div>
             </div>
-
-            {/* Primary CTA Button */}
-            <div className="flex flex-col gap-2 pt-2">
-              <button
-                type="button"
-                data-start="true"
-                onClick={() => {
-                  ghostHunterAudio.unlock();
-                  ghostHunterAudio.playBeacon();
-                  onStartGame();
-                }}
-                className="flex w-full items-center justify-center gap-2.5 rounded-xl bg-amber-400 px-5 py-3.5 text-base font-black text-slate-950 shadow-[0_8px_24px_rgba(251,191,36,0.38)] transition-transform hover:bg-amber-300 active:scale-[0.99] focus-visible:outline-2 focus-visible:outline-white"
-              >
-                <span>Mulai Berburu Cahaya</span>
-              </button>
-              <p className="text-center text-[11px] text-slate-400">
-                Sentuh cepat multi-touch · Tombol 1–4 / A–D di Solo · Esc / P untuk Jeda
-              </p>
-            </div>
           </div>
+        </div>
+      </div>
+      </div>
+
+      {/* Always-Reachable Bottom Action Dock (Never clipped on Phones, Tablets, or Short Laptops) */}
+      <div className="relative z-20 shrink-0 border-t border-amber-300/25 bg-[#061326]/95 px-3.5 py-2.5 backdrop-blur-sm sm:px-6 sm:py-3">
+        <div className="mx-auto flex max-w-6xl flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+          <div className="hidden min-w-0 sm:block">
+            <p className="truncate text-xs font-extrabold text-amber-100">
+              {activeModeMeta.label} · {config.playerCount} Pemain ·{' '}
+              {activeLengthMeta.label}
+            </p>
+            <p className="truncate text-[11px] text-slate-400">
+              {config.matchMode === 'solo'
+                ? 'Sentuh cepat multi-touch · Tombol 1–4 / A–D di Solo · Esc / P untuk Jeda'
+                : config.matchMode === 'duet'
+                  ? 'Sentuh cepat multi-touch · Keyboard P1: 1–4, P2: 7–0 · Esc / P untuk Jeda'
+                  : 'Sentuh cepat multi-touch 2–4 siswa serentak · Esc / P untuk Jeda'}
+            </p>
+          </div>
+          <button
+            type="button"
+            data-start="true"
+            onClick={() => {
+              ghostHunterAudio.unlock();
+              ghostHunterAudio.playBeacon();
+              onStartGame();
+            }}
+            className="flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl bg-amber-400 px-6 py-2.5 text-sm font-black text-slate-950 shadow-[0_8px_24px_rgba(251,191,36,0.35)] transition-transform hover:bg-amber-300 active:scale-[0.99] focus-visible:outline-2 focus-visible:outline-white sm:w-auto sm:min-w-[260px] sm:text-base"
+          >
+            <span>Mulai Berburu Cahaya</span>
+          </button>
         </div>
       </div>
     </div>

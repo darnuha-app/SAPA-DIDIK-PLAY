@@ -1,4 +1,4 @@
-import React from 'react';
+import React, {useEffect, useMemo, useRef, useState} from 'react';
 import {Crown, Flag, Mountain, ShieldCheck} from 'lucide-react';
 import {
   SUMMIT_ALTITUDE_MDPL,
@@ -8,9 +8,14 @@ import {
   type TeamId,
 } from './engine';
 
+const SCENIC_TRAIL_BG_SRC = '/assets/aistudio/Gemini_Generated_Image__22__2da4feb5.webp';
+const IMG_WIDTH = 1000;
+const IMG_HEIGHT = 562.5;
+
 export interface MountainProgressTrackProps {
   ladder: readonly MountainLadderNode[];
   playMode: MillionaireProPlayMode;
+  isFastRace?: boolean;
   redLevel: number;
   blueLevel: number;
   redName: string;
@@ -21,67 +26,474 @@ export interface MountainProgressTrackProps {
   onOpenFullTrack?: () => void;
 }
 
-interface NodeCoordinate {
-  x: number;
-  y: number;
-  labelSide: 'left' | 'right';
+interface TrailWaypoint {
+  readonly x: number;
+  readonly y: number;
+  /** Preferred roadside edge side for Pos markers (-1 = left of travel, +1 = right of travel) */
+  readonly edgeSide: -1 | 1;
 }
 
 /**
- * Computes responsive S-curve coordinates on the Mahameru mountain silhouette
- * for any dynamic ladder length `N` (`1..N`).
+ * Calibrated centerline waypoints tracing the exact winding dirt road in
+ * `/assets/aistudio/Gemini_Generated_Image__22__2da4feb5.webp` (1344x756 -> 1000x562.5).
+ * Order: Basecamp foreground -> lower wooden bridge -> lower-left bend -> wildflower climb
+ * -> green tent camp -> mid hairpin -> fenced ridge -> upper plank bridge -> volcanic cone -> Summit monument.
  */
-function computeTrailCoordinates(count: number): NodeCoordinate[] {
-  if (count <= 0) return [];
-  if (count === 1) {
-    return [{x: 160, y: 120, labelSide: 'right'}];
-  }
+const SCENIC_TRAIL_WAYPOINTS: readonly TrailWaypoint[] = [
+  {x: 718, y: 538, edgeSide: 1}, // Basecamp dirt road foreground
+  {x: 636, y: 515, edgeSide: 1},
+  {x: 552, y: 499, edgeSide: -1},
+  {x: 522, y: 492, edgeSide: -1}, // Lower wooden bridge right approach
+  {x: 478, y: 478, edgeSide: -1}, // Lower wooden bridge center
+  {x: 432, y: 463, edgeSide: -1}, // Lower wooden bridge left exit
+  {x: 398, y: 448, edgeSide: -1}, // Lower-left meadow bend
+  {x: 428, y: 434, edgeSide: -1},
+  {x: 496, y: 418, edgeSide: -1}, // Wildflower slope ascending right
+  {x: 568, y: 403, edgeSide: 1},
+  {x: 626, y: 382, edgeSide: 1},
+  {x: 632, y: 369, edgeSide: 1}, // Green tent camp entrance
+  {x: 584, y: 353, edgeSide: -1}, // Looping left past green tent
+  {x: 551, y: 333, edgeSide: -1}, // Mid-left cliff hairpin
+  {x: 598, y: 315, edgeSide: -1}, // Fenced ridge ascending right
+  {x: 666, y: 293, edgeSide: -1},
+  {x: 722, y: 273, edgeSide: 1},
+  {x: 740, y: 259, edgeSide: 1}, // Right ridge hairpin
+  {x: 708, y: 244, edgeSide: 1}, // Upper wooden plank bridge right approach
+  {x: 676, y: 230, edgeSide: 1}, // Upper wooden plank bridge center
+  {x: 642, y: 215, edgeSide: -1}, // Upper plank bridge left exit
+  {x: 635, y: 205, edgeSide: -1}, // Upper-left pine ridge turn
+  {x: 676, y: 192, edgeSide: -1}, // Volcanic cone trail ascending right
+  {x: 722, y: 178, edgeSide: 1},
+  {x: 734, y: 169, edgeSide: 1}, // Upper cone right switchback
+  {x: 704, y: 155, edgeSide: -1},
+  {x: 696, y: 145, edgeSide: -1}, // Final summit curve
+  {x: 726, y: 131, edgeSide: -1}, // Summit monument & Red-White flag base
+];
 
-  const topY = 112;
-  const bottomY = 508;
-  const spanY = bottomY - topY;
-  const coords: NodeCoordinate[] = [];
-
-  for (let i = 0; i < count; i++) {
-    const progress = i / (count - 1); // 0 at Pos 1 (bottom), 1 at Summit (top)
-    const y = bottomY - progress * spanY;
-    // Narrow wave amplitude as climbers approach the sharp Mahameru cone peak
-    const waveAmp = (1 - progress * 0.72) * 44;
-    const waveCycles = Math.max(1.2, Math.min(2.8, count / 4.5));
-    const offset = Math.sin(progress * Math.PI * waveCycles + Math.PI * 0.15) * waveAmp;
-    const x = 160 + offset;
-    const labelSide: 'left' | 'right' =
-      i === count - 1 ? 'right' : offset >= 0 ? 'left' : 'right';
-
-    coords.push({x, y, labelSide});
-  }
-
-  return coords;
+interface SampledTrailPoint {
+  readonly x: number;
+  readonly y: number;
+  /** Unit tangent along uphill direction */
+  readonly tx: number;
+  readonly ty: number;
+  /** Outward roadside edge anchor */
+  readonly edgeX: number;
+  readonly edgeY: number;
+  readonly labelSide: 'left' | 'right';
 }
 
-function buildSmoothTrailPath(coords: readonly NodeCoordinate[]): string {
-  if (coords.length === 0) return '';
-  if (coords.length === 1) {
-    return `M ${coords[0].x} ${coords[0].y + 40} L ${coords[0].x} ${coords[0].y}`;
+interface TrailSplineLookup {
+  readonly totalLength: number;
+  readonly cumLengths: readonly number[];
+}
+
+function buildTrailLookup(): TrailSplineLookup {
+  const cumLengths: number[] = [0];
+  let total = 0;
+  for (let i = 1; i < SCENIC_TRAIL_WAYPOINTS.length; i++) {
+    const prev = SCENIC_TRAIL_WAYPOINTS[i - 1];
+    const curr = SCENIC_TRAIL_WAYPOINTS[i];
+    total += Math.hypot(curr.x - prev.x, curr.y - prev.y);
+    cumLengths.push(total);
+  }
+  return {totalLength: total, cumLengths};
+}
+
+const TRAIL_LOOKUP = buildTrailLookup();
+
+function sampleScenicTrail(rawT: number, edgeDistance: number = 18): SampledTrailPoint {
+  const t = Math.max(0, Math.min(1, rawT));
+  const targetDist = t * TRAIL_LOOKUP.totalLength;
+  const pts = SCENIC_TRAIL_WAYPOINTS;
+  const cum = TRAIL_LOOKUP.cumLengths;
+
+  let segIdx = 0;
+  for (let i = 1; i < cum.length; i++) {
+    if (cum[i] >= targetDist || i === cum.length - 1) {
+      segIdx = i - 1;
+      break;
+    }
   }
 
-  let d = `M ${coords[0].x.toFixed(1)} ${coords[0].y.toFixed(1)}`;
-  for (let i = 1; i < coords.length; i++) {
-    const prev = coords[i - 1];
-    const curr = coords[i];
-    const midY = (prev.y + curr.y) / 2;
-    d += ` C ${prev.x.toFixed(1)} ${midY.toFixed(1)}, ${curr.x.toFixed(1)} ${midY.toFixed(1)}, ${curr.x.toFixed(1)} ${curr.y.toFixed(1)}`;
-  }
-  return d;
+  const a = pts[segIdx];
+  const b = pts[Math.min(pts.length - 1, segIdx + 1)];
+  const segLen = Math.max(0.0001, cum[segIdx + 1] - cum[segIdx]);
+  const localT = Math.max(0, Math.min(1, (targetDist - cum[segIdx]) / segLen));
+
+  const x = a.x + (b.x - a.x) * localT;
+  const y = a.y + (b.y - a.y) * localT;
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const len = Math.max(0.0001, Math.hypot(dx, dy));
+  const tx = dx / len;
+  const ty = dy / len;
+
+  // Left-of-travel normal is (-ty, tx); right-of-travel normal is (ty, -tx)
+  const side = localT < 0.5 ? a.edgeSide : b.edgeSide;
+  const nx = side === -1 ? -ty : ty;
+  const ny = side === -1 ? tx : -tx;
+
+  // Keep edge marker cleanly on roadside shoulder and inside safe horizontal slice bounds
+  const rawEdgeX = x + nx * edgeDistance;
+  const rawEdgeY = y + ny * edgeDistance;
+  const edgeX = Math.max(404, Math.min(776, rawEdgeX));
+  const edgeY = Math.max(112, Math.min(542, rawEdgeY));
+  const labelSide: 'left' | 'right' =
+    edgeX > 700 ? 'left' : edgeX < 465 ? 'right' : edgeX >= x ? 'right' : 'left';
+
+  return {x, y, tx, ty, edgeX, edgeY, labelSide};
 }
+
+function getLevelTrailProgress(level: number, totalPos: number): number {
+  if (totalPos <= 0 || level <= 0) return 0.015;
+  if (totalPos === 1) return 1;
+  const clamped = Math.max(1, Math.min(totalPos, level));
+  // Pos 1 starts just before the lower wooden bridge (t = 0.09); Pos N reaches Summit monument (t = 1.0)
+  return 0.09 + ((clamped - 1) / (totalPos - 1)) * 0.91;
+}
+
+/**
+ * Smoothly animates a hiker's trail progress `t` along the winding dirt road
+ * whenever their level changes, returning live `(t, isWalking)` state.
+ */
+function useAnimatedTrailProgress(
+  targetT: number,
+  reducedMotion: boolean,
+): {currentT: number; isWalking: boolean} {
+  const [currentT, setCurrentT] = useState(targetT);
+  const [isWalking, setIsWalking] = useState(false);
+  const currentTRef = useRef(targetT);
+
+  useEffect(() => {
+    if (reducedMotion || Math.abs(targetT - currentTRef.current) < 0.002) {
+      currentTRef.current = targetT;
+      setCurrentT(targetT);
+      setIsWalking(false);
+      return;
+    }
+
+    const startT = currentTRef.current;
+    const deltaT = targetT - startT;
+    const durationMs = Math.max(650, Math.min(1350, Math.abs(deltaT) * 2800 + 550));
+    const startTime = performance.now();
+    let rafId = 0;
+    setIsWalking(true);
+
+    const step = (now: number) => {
+      const elapsed = now - startTime;
+      const ratio = Math.min(1, elapsed / durationMs);
+      // Smooth ease-in-out stride along the mountain path
+      const eased =
+        ratio < 0.5
+          ? 2 * ratio * ratio
+          : 1 - Math.pow(-2 * ratio + 2, 2) / 2;
+      const nextT = startT + deltaT * eased;
+      currentTRef.current = nextT;
+      setCurrentT(nextT);
+      if (ratio < 1) {
+        rafId = window.requestAnimationFrame(step);
+      } else {
+        setIsWalking(false);
+      }
+    };
+
+    rafId = window.requestAnimationFrame(step);
+    return () => {
+      window.cancelAnimationFrame(rafId);
+    };
+  }, [targetT, reducedMotion]);
+
+  return {currentT, isWalking};
+}
+
+interface ExpeditionHikerProps {
+  teamId: TeamId;
+  badgeLetter: string;
+  x: number;
+  y: number;
+  facing: 1 | -1;
+  isActive: boolean;
+  isWalking: boolean;
+  reducedMotion: boolean;
+  scale?: number;
+}
+
+/**
+ * Illustrated SVG mini-climber character with backpack, explorer cap, trekking pole,
+ * ground shadow, and real striding walk animation along the mountain trail.
+ */
+const ExpeditionHiker: React.FC<ExpeditionHikerProps> = ({
+  teamId,
+  badgeLetter,
+  x,
+  y,
+  facing,
+  isActive,
+  isWalking,
+  reducedMotion,
+  scale = 1,
+}) => {
+  const isRed = teamId === 'red';
+  const jacketMain = isRed ? '#DC2626' : '#2563EB';
+  const jacketDark = isRed ? '#991B1B' : '#1E40AF';
+  const packColor = isRed ? '#7F1D1D' : '#1E3A8A';
+  const accentGold = '#FDE047';
+  const haloColor = isRed ? '#FCA5A5' : '#93C5FD';
+  const walkActive = !reducedMotion && isWalking;
+  const marchIdle = !reducedMotion && !isWalking && isActive;
+
+  return (
+    <g
+      data-testid={`mp-marker-${teamId}`}
+      data-walking={isWalking || isActive ? 'true' : 'false'}
+      transform={`translate(${x.toFixed(1)}, ${y.toFixed(1)}) scale(${scale.toFixed(2)})`}
+    >
+      {/* Active ground beacon ring under boots */}
+      {isActive && (
+        <ellipse
+          cx="0"
+          cy="1"
+          rx="16"
+          ry="6"
+          fill="none"
+          stroke={haloColor}
+          strokeWidth="2.4"
+          className={!reducedMotion ? 'mp-hiker-ring' : undefined}
+        />
+      )}
+
+      {/* Realistic ground contact shadow on the dirt path */}
+      <ellipse cx="0" cy="1.5" rx="11.5" ry="4.2" fill="#0F172A" opacity="0.46" />
+
+      {/* Walking dust puffs behind boots while striding */}
+      {walkActive && (
+        <g opacity="0.7">
+          <circle
+            cx={facing === 1 ? -11 : 11}
+            cy="-1"
+            r="3"
+            fill="#FDE68A"
+            className="mp-dust-puff"
+          />
+          <circle
+            cx={facing === 1 ? -16 : 16}
+            cy="-3"
+            r="2"
+            fill="#FEF3C7"
+            className="mp-dust-puff-2"
+          />
+        </g>
+      )}
+
+      {/* Character body group (flips horizontally to face trail travel direction) */}
+      <g transform={`scale(${facing}, 1)`}>
+        <g
+          className={
+            walkActive
+              ? 'mp-hiker-bob'
+              : marchIdle
+                ? 'mp-hiker-march-bob'
+                : undefined
+          }
+        >
+          {/* Back Leg */}
+          <g
+            className={
+              walkActive
+                ? 'mp-leg-back'
+                : marchIdle
+                  ? 'mp-leg-back-gentle'
+                  : undefined
+            }
+          >
+            <line
+              x1="-1"
+              y1="-11"
+              x2="-4.5"
+              y2="-1.5"
+              stroke="#334155"
+              strokeWidth="4.2"
+              strokeLinecap="round"
+            />
+            <ellipse cx="-3.5" cy="-0.8" rx="3.4" ry="2" fill="#78350F" />
+          </g>
+
+          {/* Back Arm */}
+          <line
+            x1="1"
+            y1="-20"
+            x2="-4.5"
+            y2="-12.5"
+            stroke={jacketDark}
+            strokeWidth="3.2"
+            strokeLinecap="round"
+          />
+
+          {/* Expedition Backpack + Sleeping Roll */}
+          <rect
+            x="-12.5"
+            y="-24"
+            width="8.5"
+            height="13"
+            rx="3.2"
+            fill={packColor}
+            stroke="#FFFFFF"
+            strokeWidth="1.2"
+          />
+          <rect
+            x="-12"
+            y="-26.8"
+            width="7.5"
+            height="3.4"
+            rx="1.6"
+            fill={accentGold}
+            stroke="#78350F"
+            strokeWidth="0.8"
+          />
+
+          {/* Front Leg */}
+          <g
+            className={
+              walkActive
+                ? 'mp-leg-front'
+                : marchIdle
+                  ? 'mp-leg-front-gentle'
+                  : undefined
+            }
+          >
+            <line
+              x1="1.5"
+              y1="-11"
+              x2="4.5"
+              y2="-1.5"
+              stroke="#1E293B"
+              strokeWidth="4.4"
+              strokeLinecap="round"
+            />
+            <ellipse cx="5.8" cy="-0.8" rx="3.6" ry="2" fill="#92400E" />
+          </g>
+
+          {/* Torso Jacket with White Outline for Crisp Pop Against Any Terrain */}
+          <rect
+            x="-5.5"
+            y="-24.5"
+            width="11.5"
+            height="14.5"
+            rx="4.5"
+            fill={jacketMain}
+            stroke="#FFFFFF"
+            strokeWidth="1.5"
+          />
+          {/* High-Vis Expedition Chest Stripe */}
+          <line
+            x1="-4"
+            y1="-17.5"
+            x2="4.8"
+            y2="-17.5"
+            stroke={accentGold}
+            strokeWidth="2.2"
+            strokeLinecap="round"
+          />
+
+          {/* Front Arm + Trekking Pole */}
+          <g
+            className={
+              walkActive
+                ? 'mp-arm-pole'
+                : marchIdle
+                  ? 'mp-arm-pole-gentle'
+                  : undefined
+            }
+          >
+            <line
+              x1="2.5"
+              y1="-20.5"
+              x2="8.2"
+              y2="-14"
+              stroke={jacketMain}
+              strokeWidth="3.5"
+              strokeLinecap="round"
+            />
+            {/* Hand */}
+            <circle cx="8.5" cy="-13.6" r="2.1" fill="#FDBA74" />
+            {/* Trekking Pole */}
+            <line
+              x1="8.2"
+              y1="-17"
+              x2="12.5"
+              y2="0.5"
+              stroke="#F8FAFC"
+              strokeWidth="1.8"
+              strokeLinecap="round"
+            />
+            <line
+              x1="10.4"
+              y1="-2.2"
+              x2="13.6"
+              y2="-2.8"
+              stroke="#334155"
+              strokeWidth="1.5"
+              strokeLinecap="round"
+            />
+          </g>
+
+          {/* Head + Explorer Cap */}
+          <circle
+            cx="0.8"
+            cy="-30.5"
+            r="6.2"
+            fill="#FED7AA"
+            stroke="#FFFFFF"
+            strokeWidth="1.4"
+          />
+          {/* Cap Crown & Forward Visor */}
+          <path
+            d="M -5.4 -31.5 C -5.4 -37.2, 6.8 -37.2, 6.8 -31.5 Z"
+            fill={jacketMain}
+            stroke="#FFFFFF"
+            strokeWidth="1.1"
+          />
+          <path
+            d="M 1.5 -32 L 10.2 -30.8 L 6.2 -29.6 Z"
+            fill={jacketDark}
+          />
+          {/* Friendly Eye */}
+          <circle cx="3.6" cy="-30.2" r="1.1" fill="#0F172A" />
+        </g>
+      </g>
+
+      {/* High-Contrast Team Pin Above Head (Always Readable Upright) */}
+      <g transform="translate(0, -45)">
+        <circle
+          r="7.8"
+          fill={jacketMain}
+          stroke="#FFFFFF"
+          strokeWidth="1.8"
+        />
+        <text
+          y="3.1"
+          textAnchor="middle"
+          fill="#FFFFFF"
+          fontSize="9"
+          fontWeight="900"
+          fontFamily="sans-serif"
+        >
+          {badgeLetter}
+        </text>
+      </g>
+    </g>
+  );
+};
 
 /**
  * Dynamic Mahameru 3.676 MDPL Expedition Track (`1..N`).
- * Never hardcodes rung counts or Safe Haven indices — strictly renders from `buildMountainLadder(N)`.
+ * Renders the real scenic mountain trail map with roadside-edge Pos signposts
+ * and animated walking hiker characters following the winding dirt trail.
  */
 export const MountainProgressTrack: React.FC<MountainProgressTrackProps> = ({
   ladder,
   playMode,
+  isFastRace = false,
   redLevel,
   blueLevel,
   redName,
@@ -91,7 +503,23 @@ export const MountainProgressTrack: React.FC<MountainProgressTrackProps> = ({
   variant = 'full',
   onOpenFullTrack,
 }) => {
+  const [bgLoadError, setBgLoadError] = useState(false);
   const totalPos = ladder.length;
+
+  const redTargetT = getLevelTrailProgress(redLevel, totalPos);
+  const blueTargetT = getLevelTrailProgress(blueLevel, totalPos);
+  const redAnim = useAnimatedTrailProgress(redTargetT, reducedMotion);
+  const blueAnim = useAnimatedTrailProgress(blueTargetT, reducedMotion);
+
+  const posNodes = useMemo(() => {
+    const denseMode = totalPos >= 12;
+    const edgeOffset = denseMode ? 15 : 19;
+    return ladder.map((node) => {
+      const t = getLevelTrailProgress(node.level, totalPos);
+      const sample = sampleScenicTrail(t, edgeOffset);
+      return {node, t, sample};
+    });
+  }, [ladder, totalPos]);
 
   if (variant === 'compact') {
     return (
@@ -114,7 +542,7 @@ export const MountainProgressTrack: React.FC<MountainProgressTrackProps> = ({
               onClick={onOpenFullTrack}
               className="min-h-[36px] shrink-0 rounded-lg border border-amber-300 bg-amber-50 px-2.5 text-xs font-extrabold text-amber-900 hover:bg-amber-100 whitespace-nowrap"
             >
-              Lihat Tangga
+              Lihat Peta
             </button>
           )}
         </div>
@@ -176,129 +604,219 @@ export const MountainProgressTrack: React.FC<MountainProgressTrackProps> = ({
     );
   }
 
-  const coords = computeTrailCoordinates(totalPos);
-  const trailPath = buildSmoothTrailPath(coords);
   const denseMode = totalPos >= 12;
-  const nodeRadius = denseMode ? 9 : totalPos >= 8 ? 11 : 13;
+  const nodeRadius = denseMode ? 9 : totalPos >= 8 ? 10.5 : 12;
 
-  const getMarkerCoord = (level: number, side: TeamId): {x: number; y: number} => {
-    if (level <= 0 || coords.length === 0) {
-      return {
-        x: side === 'red' ? 116 : 204,
-        y: 544,
-      };
-    }
-    const idx = Math.min(coords.length - 1, Math.max(0, level - 1));
-    const base = coords[idx];
-    const samePos = playMode === 'local_teams' && redLevel === blueLevel;
-    const offsetX = samePos ? (side === 'red' ? -22 : 22) : side === 'red' ? -18 : 18;
-    return {x: base.x + offsetX, y: base.y};
-  };
+  // Separate both hikers cleanly when occupying the same Pos (never overlapping)
+  const samePos = playMode === 'local_teams' && redLevel === blueLevel;
+  const atBasecamp = samePos && redLevel === 0 && !redAnim.isWalking && !blueAnim.isWalking;
+  const redSampleT =
+    samePos && !atBasecamp ? Math.max(0.01, redAnim.currentT - 0.022) : redAnim.currentT;
+  const blueSampleT =
+    samePos && !atBasecamp ? Math.min(0.992, blueAnim.currentT + 0.022) : blueAnim.currentT;
 
-  const redCoord = getMarkerCoord(redLevel, 'red');
-  const blueCoord = getMarkerCoord(blueLevel, 'blue');
+  const redPoint = sampleScenicTrail(redSampleT, 0);
+  const bluePoint = sampleScenicTrail(blueSampleT, 0);
+
+  // At Basecamp, stand side-by-side cleanly on the wide foreground dirt road
+  const redX = atBasecamp ? 662 : redPoint.x;
+  const redY = atBasecamp ? 531 : redPoint.y;
+  const blueX = atBasecamp ? 726 : bluePoint.x;
+  const blueY = atBasecamp ? 536 : bluePoint.y;
+
+  // Perspective scale: hikers appear slightly larger in the foreground, smaller near the summit
+  const redScale = 0.96 - redSampleT * 0.24;
+  const blueScale = 0.96 - blueSampleT * 0.24;
+
+  const redFacing: 1 | -1 = atBasecamp ? -1 : redPoint.tx >= 0 ? 1 : -1;
+  const blueFacing: 1 | -1 = atBasecamp ? -1 : bluePoint.tx >= 0 ? 1 : -1;
 
   const safeHavenSummary = ladder
     .filter((n) => n.isSafeHaven)
     .map((n) => `Pos ${n.level}`)
     .join(', ');
 
+  // Depth sort hikers so the one lower (closer to camera) renders in front
+  const hikersInOrder: Array<{
+    teamId: TeamId;
+    badgeLetter: string;
+    x: number;
+    y: number;
+    facing: 1 | -1;
+    isActive: boolean;
+    isWalking: boolean;
+    scale: number;
+  }> = [
+    {
+      teamId: 'red',
+      badgeLetter: playMode === 'solo' ? 'P' : 'M',
+      x: redX,
+      y: redY,
+      facing: redFacing,
+      isActive: isFastRace || activeTeam === 'red',
+      isWalking: redAnim.isWalking,
+      scale: redScale,
+    },
+  ];
+  if (playMode === 'local_teams') {
+    hikersInOrder.push({
+      teamId: 'blue',
+      badgeLetter: 'B',
+      x: blueX,
+      y: blueY,
+      facing: blueFacing,
+      isActive: isFastRace || activeTeam === 'blue',
+      isWalking: blueAnim.isWalking,
+      scale: blueScale,
+    });
+  }
+  hikersInOrder.sort((a, b) => a.y - b.y);
+
   return (
     <section
       aria-label="Tangga Ekspedisi Gunung Mahameru 3.676 MDPL"
       data-testid="mp-track-full"
-      className="flex h-full min-h-0 flex-col overflow-hidden rounded-3xl border-2 border-amber-300/80 bg-gradient-to-b from-sky-950/88 via-slate-900/84 to-emerald-950/90 p-3 text-white shadow-xl backdrop-blur-md"
+      className="flex h-full min-h-0 flex-col overflow-hidden rounded-3xl border-2 border-amber-300/85 bg-slate-950/90 p-2.5 text-white shadow-xl backdrop-blur-md"
     >
+      {/* Inline SVG Keyframe Styles for Realistic Walking Hiker Stride */}
+      <style>{`
+        @keyframes mpHikerBob {
+          0%, 100% { transform: translateY(0px); }
+          50% { transform: translateY(-2.6px); }
+        }
+        @keyframes mpHikerMarchBob {
+          0%, 100% { transform: translateY(0px); }
+          50% { transform: translateY(-1.5px); }
+        }
+        @keyframes mpLegFront {
+          0%, 100% { transform: rotate(-24deg); }
+          50% { transform: rotate(24deg); }
+        }
+        @keyframes mpLegBack {
+          0%, 100% { transform: rotate(24deg); }
+          50% { transform: rotate(-24deg); }
+        }
+        @keyframes mpLegFrontGentle {
+          0%, 100% { transform: rotate(-11deg); }
+          50% { transform: rotate(12deg); }
+        }
+        @keyframes mpLegBackGentle {
+          0%, 100% { transform: rotate(12deg); }
+          50% { transform: rotate(-11deg); }
+        }
+        @keyframes mpArmPole {
+          0%, 100% { transform: rotate(16deg); }
+          50% { transform: rotate(-16deg); }
+        }
+        @keyframes mpArmPoleGentle {
+          0%, 100% { transform: rotate(8deg); }
+          50% { transform: rotate(-8deg); }
+        }
+        @keyframes mpRingPulse {
+          0%, 100% { opacity: 0.9; transform: scale(1); }
+          50% { opacity: 0.35; transform: scale(1.12); }
+        }
+        @keyframes mpDustPuff {
+          0% { opacity: 0.85; transform: translate(0px, 0px) scale(0.7); }
+          100% { opacity: 0; transform: translate(-7px, -4px) scale(1.35); }
+        }
+        .mp-hiker-bob { animation: mpHikerBob 0.34s ease-in-out infinite; }
+        .mp-hiker-march-bob { animation: mpHikerMarchBob 0.72s ease-in-out infinite; }
+        .mp-leg-front { transform-origin: 1.5px -11px; animation: mpLegFront 0.34s ease-in-out infinite; }
+        .mp-leg-back { transform-origin: -1px -11px; animation: mpLegBack 0.34s ease-in-out infinite; }
+        .mp-leg-front-gentle { transform-origin: 1.5px -11px; animation: mpLegFrontGentle 0.72s ease-in-out infinite; }
+        .mp-leg-back-gentle { transform-origin: -1px -11px; animation: mpLegBackGentle 0.72s ease-in-out infinite; }
+        .mp-arm-pole { transform-origin: 2.5px -20.5px; animation: mpArmPole 0.34s ease-in-out infinite; }
+        .mp-arm-pole-gentle { transform-origin: 2.5px -20.5px; animation: mpArmPoleGentle 0.72s ease-in-out infinite; }
+        .mp-hiker-ring { transform-origin: 0px 1px; animation: mpRingPulse 1.5s ease-in-out infinite; }
+        .mp-dust-puff { animation: mpDustPuff 0.45s ease-out infinite; }
+        .mp-dust-puff-2 { animation: mpDustPuff 0.45s ease-out 0.2s infinite; }
+      `}</style>
+
       {/* Track Header */}
       <div className="shrink-0 text-center">
         <p className="font-display text-sm font-extrabold tracking-tight text-amber-200 lg:text-base">
           Progres Ekspedisi Mahameru
         </p>
-        <p className="mt-0.5 font-mono text-xs font-bold text-sky-100 tabular-nums">
+        <p className="mt-0.5 font-mono text-[11px] font-bold text-sky-100 tabular-nums">
           {formatAltitudeMdpl(SUMMIT_ALTITUDE_MDPL)} · {totalPos} Pos
           {safeHavenSummary ? ` · Aman: ${safeHavenSummary}` : ''}
         </p>
       </div>
 
-      {/* Scalable 2.5D Mahameru Mountain & Winding Trail SVG */}
-      <div className="relative mt-2 flex min-h-0 flex-1 items-center justify-center">
+      {/* Scenic Mountain Trail Map with Roadside Edge Pos Markers & Animated Walking Hikers */}
+      <div className="relative mt-2 flex min-h-0 flex-1 items-center justify-center overflow-hidden rounded-2xl border border-amber-200/40 bg-[#4A8BC7]">
         <svg
-          viewBox="0 0 320 572"
-          className="h-full max-h-[560px] w-full max-w-[330px] select-none"
+          viewBox="376 0 436 562.5"
+          preserveAspectRatio="xMidYMid slice"
+          className="h-full w-full select-none"
           role="img"
           aria-label={`Peta jalur pendakian ${totalPos} pos menuju Puncak Mahameru 3.676 MDPL`}
         >
           <defs>
-            <linearGradient id="mpMountainBody" x1="0" y1="0" x2="1" y2="1">
-              <stop offset="0%" stopColor="#9A6E4E" />
-              <stop offset="52%" stopColor="#7A5236" />
-              <stop offset="100%" stopColor="#4A3222" />
+            <linearGradient id="mpScenicSkyFallback" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#3B82C4" />
+              <stop offset="48%" stopColor="#8CC4E8" />
+              <stop offset="72%" stopColor="#6B8E23" />
+              <stop offset="100%" stopColor="#2F4F18" />
             </linearGradient>
-            <linearGradient id="mpMountainShade" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="#B88762" stopOpacity="0.65" />
-              <stop offset="100%" stopColor="#2B1C12" stopOpacity="0.55" />
-            </linearGradient>
-            <linearGradient id="mpSnowCap" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="#FFFFFF" />
-              <stop offset="100%" stopColor="#E2E8F0" />
-            </linearGradient>
-            <linearGradient id="mpTrailRoad" x1="0" y1="1" x2="0" y2="0">
-              <stop offset="0%" stopColor="#D6A972" />
-              <stop offset="100%" stopColor="#FDE68A" />
-            </linearGradient>
+            <filter id="mpNodeShadow" x="-30%" y="-30%" width="160%" height="160%">
+              <feDropShadow dx="0" dy="2" stdDeviation="2" floodColor="#0F172A" floodOpacity="0.65" />
+            </filter>
           </defs>
 
-          {/* Subtle Clouds Behind Peak */}
-          <ellipse cx="64" cy="146" rx="34" ry="12" fill="#FFFFFF" opacity="0.22" />
-          <ellipse cx="256" cy="188" rx="38" ry="13" fill="#FFFFFF" opacity="0.18" />
-
-          {/* Main Mahameru Peak Silhouette */}
-          <path
-            d="M 16 558 L 96 244 L 146 96 Q 160 76 174 96 L 228 240 L 304 558 Z"
-            fill="url(#mpMountainBody)"
-            stroke="#573923"
-            strokeWidth="2.5"
-          />
-          {/* Right Slope Relief Shading */}
-          <path
-            d="M 160 88 L 174 96 L 228 240 L 304 558 L 164 558 Z"
-            fill="url(#mpMountainShade)"
-            opacity="0.48"
+          {/* Seamless Sky & Meadow Bleed Beyond Image Top/Bottom on Tall Screens */}
+          <rect
+            x="-200"
+            y="-240"
+            width="1400"
+            height="1040"
+            fill="url(#mpScenicSkyFallback)"
           />
 
-          {/* Summit Snow / Volcanic Crater Rim */}
-          <path
-            d="M 134 134 L 148 94 Q 160 78 172 94 L 188 136 L 174 126 L 160 140 L 147 125 Z"
-            fill="url(#mpSnowCap)"
-          />
+          {/* User-Uploaded Real Scenic Mahameru Trail Artwork */}
+          {!bgLoadError && (
+            <image
+              href={SCENIC_TRAIL_BG_SRC}
+              x="0"
+              y="0"
+              width={IMG_WIDTH}
+              height={IMG_HEIGHT}
+              preserveAspectRatio="none"
+              onError={() => setBgLoadError(true)}
+            />
+          )}
 
-          {/* Base Foothill Meadow */}
-          <path
-            d="M 0 532 Q 80 510 160 526 T 320 522 L 320 572 L 0 572 Z"
-            fill="#166534"
-            opacity="0.92"
-          />
-
-          {/* Summit Flag & Crown at Top */}
-          <g transform="translate(160, 42)">
-            <line x1="0" y1="0" x2="0" y2="48" stroke="#F8FAFC" strokeWidth="3.2" strokeLinecap="round" />
-            <rect x="2" y="2" width="32" height="11" rx="1.5" fill="#DC2626" />
-            <rect x="2" y="13" width="32" height="11" rx="1.5" fill="#FFFFFF" />
+          {/* Subtle Summit Altitude Callout Pill Next to Flag */}
+          <g transform="translate(740, 102)" filter="url(#mpNodeShadow)">
+            <rect
+              x="-24"
+              y="-11"
+              width="72"
+              height="22"
+              rx="7"
+              fill="#0F172A"
+              fillOpacity="0.82"
+              stroke="#FCD34D"
+              strokeWidth="1.3"
+            />
             <text
-              x="44"
-              y="14"
+              x="12"
+              y="-1"
+              textAnchor="middle"
               fill="#FDE68A"
-              fontSize="11"
-              fontWeight="800"
+              fontSize="8"
+              fontWeight="900"
               fontFamily="sans-serif"
             >
               PUNCAK
             </text>
             <text
-              x="44"
-              y="28"
+              x="12"
+              y="7.8"
+              textAnchor="middle"
               fill="#E0F2FE"
-              fontSize="10"
+              fontSize="7"
               fontWeight="700"
               fontFamily="monospace"
             >
@@ -306,35 +824,8 @@ export const MountainProgressTrack: React.FC<MountainProgressTrackProps> = ({
             </text>
           </g>
 
-          {/* Winding Trail Path */}
-          {trailPath && (
-            <>
-              <path
-                d={trailPath}
-                fill="none"
-                stroke="#451A03"
-                strokeWidth={denseMode ? 12 : 16}
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                opacity="0.5"
-              />
-              <path
-                d={trailPath}
-                fill="none"
-                stroke="url(#mpTrailRoad)"
-                strokeWidth={denseMode ? 7 : 10}
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                strokeDasharray="6 6"
-              />
-            </>
-          )}
-
-          {/* Dynamic Pos Nodes (1..N) */}
-          {ladder.map((node, index) => {
-            const coord = coords[index];
-            if (!coord) return null;
-
+          {/* Dynamic Roadside-Edge Pos Markers (1..N) Aligned Strictly Along Trail Shoulders */}
+          {posNodes.map(({node, sample}) => {
             const redReached = redLevel >= node.level;
             const blueReached = playMode === 'local_teams' && blueLevel >= node.level;
             const isOccupied =
@@ -346,163 +837,202 @@ export const MountainProgressTrack: React.FC<MountainProgressTrackProps> = ({
               : node.isSafeHaven
                 ? '#10B981'
                 : redReached || blueReached
-                  ? '#38BDF8'
-                  : '#FEF3C7';
+                  ? '#0EA5E9'
+                  : '#FFFBEB';
 
             const strokeColor = node.isSummit
-              ? '#FFFBEB'
+              ? '#FEF3C7'
               : node.isSafeHaven
                 ? '#D1FAE5'
                 : isOccupied
                   ? '#FFFFFF'
                   : '#92400E';
 
-            const labelX =
-              coord.labelSide === 'left'
-                ? Math.max(12, coord.x - nodeRadius - 10)
-                : Math.min(308, coord.x + nodeRadius + 10);
-            const anchor = coord.labelSide === 'left' ? 'end' : 'start';
+            const badgeText = node.isSummit
+              ? `P${node.level} PUNCAK`
+              : node.isSafeHaven
+                ? `AMAN P${node.level}`
+                : `POS ${node.level}`;
+
+            const showTextTag =
+              node.isSummit ||
+              node.isSafeHaven ||
+              !denseMode ||
+              isOccupied ||
+              node.level === 1;
+
+            const tagW = node.isSummit ? 58 : node.isSafeHaven ? 50 : 34;
+            const preferredSide: 'left' | 'right' = node.isSummit
+              ? 'left'
+              : sample.labelSide;
+            const tagX =
+              preferredSide === 'right'
+                ? Math.min(782 - tagW, sample.edgeX + nodeRadius + 4)
+                : Math.max(396, sample.edgeX - nodeRadius - 4 - tagW);
 
             return (
               <g key={node.id} data-testid={`mp-ladder-node-${node.id}`}>
-                {/* Safe Haven Outer Ring */}
+                {/* Subtle roadside tether tick from trail edge to signpost */}
+                <line
+                  x1={sample.x.toFixed(1)}
+                  y1={sample.y.toFixed(1)}
+                  x2={sample.edgeX.toFixed(1)}
+                  y2={sample.edgeY.toFixed(1)}
+                  stroke="#FFFFFF"
+                  strokeWidth="1.5"
+                  strokeDasharray="2 2"
+                  opacity="0.72"
+                />
+                <circle
+                  cx={sample.x.toFixed(1)}
+                  cy={sample.y.toFixed(1)}
+                  r="2.4"
+                  fill={node.isSummit ? '#FDE047' : node.isSafeHaven ? '#34D399' : '#FFFFFF'}
+                  opacity="0.85"
+                />
+
+                {/* Safe Haven outer dashed emerald halo */}
                 {node.isSafeHaven && (
                   <circle
-                    cx={coord.x}
-                    cy={coord.y}
-                    r={nodeRadius + 4.5}
+                    cx={sample.edgeX.toFixed(1)}
+                    cy={sample.edgeY.toFixed(1)}
+                    r={nodeRadius + 4}
                     fill="none"
                     stroke="#34D399"
-                    strokeWidth="2.5"
+                    strokeWidth="2.2"
                     strokeDasharray="3 2"
                   />
                 )}
 
-                <circle
-                  cx={coord.x}
-                  cy={coord.y}
-                  r={nodeRadius}
-                  fill={fillColor}
-                  stroke={strokeColor}
-                  strokeWidth="2.5"
-                />
+                {/* Roadside Signpost Stake & Number Disc */}
+                <g filter="url(#mpNodeShadow)">
+                  <line
+                    x1={sample.edgeX.toFixed(1)}
+                    y1={(sample.edgeY + nodeRadius - 1).toFixed(1)}
+                    x2={sample.edgeX.toFixed(1)}
+                    y2={(sample.edgeY + nodeRadius + 6).toFixed(1)}
+                    stroke="#78350F"
+                    strokeWidth="2.8"
+                    strokeLinecap="round"
+                  />
+                  <circle
+                    cx={sample.edgeX.toFixed(1)}
+                    cy={sample.edgeY.toFixed(1)}
+                    r={nodeRadius}
+                    fill={fillColor}
+                    stroke={strokeColor}
+                    strokeWidth="2.2"
+                  />
+                  <text
+                    x={sample.edgeX.toFixed(1)}
+                    y={(sample.edgeY + 3.4).toFixed(1)}
+                    textAnchor="middle"
+                    fill={
+                      node.isSafeHaven || node.isSummit
+                        ? '#052E16'
+                        : redReached || blueReached
+                          ? '#FFFFFF'
+                          : '#451A03'
+                    }
+                    fontSize={denseMode ? '8.5' : '9.5'}
+                    fontWeight="900"
+                    fontFamily="monospace"
+                  >
+                    {node.level}
+                  </text>
+                </g>
 
-                <text
-                  x={coord.x}
-                  y={coord.y + 3.5}
-                  textAnchor="middle"
-                  fill={node.isSafeHaven || node.isSummit ? '#052E16' : '#451A03'}
-                  fontSize={denseMode ? '9' : '10'}
-                  fontWeight="800"
-                  fontFamily="monospace"
-                >
-                  {node.level}
-                </text>
-
-                {/* Crisp Text Label (Always Rendered via SVG Text, Never Static Image Overlay) */}
-                <text
-                  x={labelX}
-                  y={coord.y + 3}
-                  textAnchor={anchor}
-                  fill={
-                    node.isSummit
-                      ? '#FDE68A'
-                      : node.isSafeHaven
-                        ? '#6EE7B7'
-                        : '#F8FAFC'
-                  }
-                  fontSize={denseMode ? '9.5' : '10.5'}
-                  fontWeight={node.isSafeHaven || node.isSummit ? '800' : '700'}
-                  fontFamily="sans-serif"
-                >
-                  {node.isSummit
-                    ? `POS ${node.level} · PUNCAK`
-                    : node.isSafeHaven
-                      ? `TITIK AMAN (POS ${node.level})`
-                      : `POS ${node.level}`}
-                </text>
+                {/* Crisp Roadside Label Pill */}
+                {showTextTag && (
+                  <g>
+                    <rect
+                      x={tagX.toFixed(1)}
+                      y={(sample.edgeY - 7.5).toFixed(1)}
+                      width={tagW}
+                      height="15"
+                      rx="5"
+                      fill={
+                        node.isSummit
+                          ? '#78350F'
+                          : node.isSafeHaven
+                            ? '#064E3B'
+                            : '#0F172A'
+                      }
+                      fillOpacity="0.84"
+                      stroke={
+                        node.isSummit
+                          ? '#FCD34D'
+                          : node.isSafeHaven
+                            ? '#6EE7B7'
+                            : '#FFFFFF'
+                      }
+                      strokeOpacity="0.45"
+                      strokeWidth="0.9"
+                    />
+                    <text
+                      x={(tagX + tagW / 2).toFixed(1)}
+                      y={(sample.edgeY + 2.8).toFixed(1)}
+                      textAnchor="middle"
+                      fill={
+                        node.isSummit
+                          ? '#FEF08A'
+                          : node.isSafeHaven
+                            ? '#A7F3D0'
+                            : '#F8FAFC'
+                      }
+                      fontSize="7.6"
+                      fontWeight="800"
+                      fontFamily="sans-serif"
+                    >
+                      {badgeText}
+                    </text>
+                  </g>
+                )}
               </g>
             );
           })}
 
-          {/* Basecamp Start Label */}
-          <text
-            x="160"
-            y="564"
-            textAnchor="middle"
-            fill="#BBF7D0"
-            fontSize="10"
-            fontWeight="700"
-            fontFamily="sans-serif"
-          >
-            POS AWAL · BASECAMP
-          </text>
-
-          {/* Tim Merah Live Climber Marker */}
-          <g
-            data-testid="mp-marker-red"
-            transform={`translate(${redCoord.x.toFixed(1)}, ${redCoord.y.toFixed(1)})`}
-            style={
-              reducedMotion
-                ? undefined
-                : {transition: 'transform 320ms cubic-bezier(0.16, 1, 0.3, 1)'}
-            }
-          >
-            {activeTeam === 'red' && (
-              <circle
-                r="17"
-                fill="none"
-                stroke="#FCA5A5"
-                strokeWidth="2.5"
-                opacity="0.9"
-              />
-            )}
-            <circle r="13" fill="#DC2626" stroke="#FFFFFF" strokeWidth="2.5" />
+          {/* Basecamp Start Pill */}
+          <g transform="translate(694, 551)">
+            <rect
+              x="-44"
+              y="-9"
+              width="88"
+              height="16"
+              rx="6"
+              fill="#0F172A"
+              fillOpacity="0.82"
+              stroke="#86EFAC"
+              strokeOpacity="0.65"
+              strokeWidth="1"
+            />
             <text
-              y="4"
+              y="2.2"
               textAnchor="middle"
-              fill="#FFFFFF"
-              fontSize="10"
-              fontWeight="900"
+              fill="#BBF7D0"
+              fontSize="8"
+              fontWeight="800"
               fontFamily="sans-serif"
             >
-              {playMode === 'solo' ? 'P' : 'M'}
+              BASECAMP · POS 0
             </text>
           </g>
 
-          {/* Tim Biru Live Climber Marker (local_teams only) */}
-          {playMode === 'local_teams' && (
-            <g
-              data-testid="mp-marker-blue"
-              transform={`translate(${blueCoord.x.toFixed(1)}, ${blueCoord.y.toFixed(1)})`}
-              style={
-                reducedMotion
-                  ? undefined
-                  : {transition: 'transform 320ms cubic-bezier(0.16, 1, 0.3, 1)'}
-              }
-            >
-              {activeTeam === 'blue' && (
-                <circle
-                  r="17"
-                  fill="none"
-                  stroke="#93C5FD"
-                  strokeWidth="2.5"
-                  opacity="0.9"
-                />
-              )}
-              <circle r="13" fill="#2563EB" stroke="#FFFFFF" strokeWidth="2.5" />
-              <text
-                y="4"
-                textAnchor="middle"
-                fill="#FFFFFF"
-                fontSize="10"
-                fontWeight="900"
-                fontFamily="sans-serif"
-              >
-                B
-              </text>
-            </g>
-          )}
+          {/* Animated Walking Expedition Hikers (Depth-Sorted on the Dirt Trail) */}
+          {hikersInOrder.map((hiker) => (
+            <ExpeditionHiker
+              key={hiker.teamId}
+              teamId={hiker.teamId}
+              badgeLetter={hiker.badgeLetter}
+              x={hiker.x}
+              y={hiker.y}
+              facing={hiker.facing}
+              isActive={hiker.isActive}
+              isWalking={hiker.isWalking}
+              reducedMotion={reducedMotion}
+              scale={hiker.scale}
+            />
+          ))}
         </svg>
       </div>
 

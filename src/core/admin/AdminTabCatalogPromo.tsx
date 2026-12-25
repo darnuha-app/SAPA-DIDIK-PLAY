@@ -2,6 +2,7 @@ import React, {useCallback, useEffect, useMemo, useState} from 'react';
 import {
   ChevronRight,
   Gamepad2,
+  LayoutGrid,
   Link2,
   Megaphone,
   RotateCcw,
@@ -63,6 +64,12 @@ export const AdminTabCatalogPromo: React.FC<AdminTabCatalogPromoProps> = ({
   );
   const [annTone, setAnnTone] = useState<AnnouncementTone>(
     remoteConfig.announcementTone,
+  );
+  const [showcaseStatsStripEnabled, setShowcaseStatsStripEnabled] = useState(
+    remoteConfig.showcaseStatsStripEnabled,
+  );
+  const [showcaseFiltersEnabled, setShowcaseFiltersEnabled] = useState(
+    remoteConfig.showcaseFiltersEnabled,
   );
 
   const [waUrl, setWaUrl] = useState(remoteConfig.whatsappCsUrl);
@@ -142,6 +149,8 @@ export const AdminTabCatalogPromo: React.FC<AdminTabCatalogPromoProps> = ({
       announcementTitle: annTitle.trim(),
       announcementMessage: annMessage.trim(),
       announcementTone: annTone,
+      showcaseStatsStripEnabled,
+      showcaseFiltersEnabled,
       whatsappCsUrl: waUrl.trim(),
       communityGroupUrl: communityUrl.trim(),
       checkoutUrl: checkoutUrl.trim(),
@@ -736,6 +745,62 @@ export const AdminTabCatalogPromo: React.FC<AdminTabCatalogPromoProps> = ({
           </div>
         </section>
       </div>
+
+      {/* 3. Visibilitas Elemen Etalase Publik (Default Tersembunyi agar ringkas) */}
+      <section className="rounded-2xl border border-[#DFDCD4] bg-white p-4 sm:p-5">
+        <div className="flex items-center gap-2 border-b border-[#EFECE6] pb-3">
+          <LayoutGrid className="h-4 w-4 text-[#1B4FD8]" aria-hidden="true" />
+          <div>
+            <h2 className="font-display text-sm font-extrabold text-[#151B26]">
+              Visibilitas Strip &amp; Filter Etalase
+            </h2>
+            <p className="text-[11px] text-[#5F6A7B]">
+              Default dinonaktifkan agar etalase ringkas; aktifkan saat jumlah
+              game semakin banyak.
+            </p>
+          </div>
+        </div>
+
+        <div className="mt-3.5 grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-[#DFDCD4] bg-[#F9F8F5] p-3 hover:border-[#1B4FD8]/40">
+            <input
+              type="checkbox"
+              data-testid="admin-showcase-stats-toggle"
+              checked={showcaseStatsStripEnabled}
+              onChange={(e) => setShowcaseStatsStripEnabled(e.target.checked)}
+              className="mt-0.5 h-4 w-4 shrink-0 accent-[#1B4FD8]"
+            />
+            <div>
+              <span className="block text-xs font-extrabold text-[#151B26]">
+                Tampilkan Strip Statistik Etalase (4 Kotak)
+              </span>
+              <span className="mt-0.5 block text-[11px] leading-relaxed text-[#5F6A7B]">
+                Menampilkan ringkasan jumlah game, bank soal lokal, mode kelas,
+                dan status PWA di bawah Hero.
+              </span>
+            </div>
+          </label>
+
+          <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-[#DFDCD4] bg-[#F9F8F5] p-3 hover:border-[#1B4FD8]/40">
+            <input
+              type="checkbox"
+              data-testid="admin-showcase-filters-toggle"
+              checked={showcaseFiltersEnabled}
+              onChange={(e) => setShowcaseFiltersEnabled(e.target.checked)}
+              className="mt-0.5 h-4 w-4 shrink-0 accent-[#1B4FD8]"
+            />
+            <div>
+              <span className="block text-xs font-extrabold text-[#151B26]">
+                Tampilkan Filter Kategori &amp; Jenjang (PAUD–SMA)
+              </span>
+              <span className="mt-0.5 block text-[11px] leading-relaxed text-[#5F6A7B]">
+                Menampilkan baris tab status/tier dan tombol jenjang di atas
+                daftar Siap Dimainkan.
+              </span>
+            </div>
+          </label>
+        </div>
+      </section>
 
       <div className="flex justify-end">
         <button

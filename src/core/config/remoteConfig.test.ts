@@ -10,6 +10,7 @@ import {
   DEFAULT_REMOTE_CONFIG,
   mergeRemoteConfigWithDefaults,
   sanitizeSafeUrl,
+  serializeRemoteConfigForRpc,
   validateBrandingLogoFile,
   validateSecurityGuardrails,
 } from './remoteConfig';
@@ -81,6 +82,20 @@ describe('Stage 1D Remote Config, Security Guardrails & Prompt Blok B Override',
     assert.equal(merged.appName, DEFAULT_REMOTE_CONFIG.appName);
     assert.equal(merged.offlineGraceDays, 14);
     assert.equal(merged.ifpIdleTimeoutMinutes, 120);
+    assert.equal(merged.showcaseStatsStripEnabled, false);
+    assert.equal(merged.showcaseFiltersEnabled, false);
+    assert.deepEqual(merged.gameOverrides, {});
+  });
+
+  it('persists Root Admin showcase visibility flags cleanly without polluting gameOverrides', () => {
+    const serialized = serializeRemoteConfigForRpc({
+      ...DEFAULT_REMOTE_CONFIG,
+      showcaseStatsStripEnabled: true,
+      showcaseFiltersEnabled: true,
+    });
+    const merged = mergeRemoteConfigWithDefaults(serialized);
+    assert.equal(merged.showcaseStatsStripEnabled, true);
+    assert.equal(merged.showcaseFiltersEnabled, true);
     assert.deepEqual(merged.gameOverrides, {});
   });
 

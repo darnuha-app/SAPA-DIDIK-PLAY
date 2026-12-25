@@ -169,21 +169,29 @@ export const ModeGatewayScreen: React.FC<ModeGatewayScreenProps> = ({
     });
   }, [allRegisteredPlugins, remoteConfig.gameOverrides, userTier, isRootAdmin]);
 
+  const showStatsStrip = Boolean(remoteConfig.showcaseStatsStripEnabled);
+  const showFiltersToolbar = Boolean(remoteConfig.showcaseFiltersEnabled);
+  const effectiveTabFilter: ShowcaseFilterTab = showFiltersToolbar
+    ? tabFilter
+    : 'all';
+  const effectiveEducationLevelFilter: EducationLevel | 'all' =
+    showFiltersToolbar ? educationLevelFilter : 'all';
+
   const catalogResult = useMemo(
     () =>
       filterShowcaseCatalog({
         activeCatalogItems: resolvedCatalogItems,
         registeredPluginIds,
-        tabFilter,
-        educationLevel: educationLevelFilter,
+        tabFilter: effectiveTabFilter,
+        educationLevel: effectiveEducationLevelFilter,
         playStats,
         searchQuery,
       }),
     [
       resolvedCatalogItems,
       registeredPluginIds,
-      tabFilter,
-      educationLevelFilter,
+      effectiveTabFilter,
+      effectiveEducationLevelFilter,
       playStats,
       searchQuery,
     ],
@@ -431,7 +439,7 @@ export const ModeGatewayScreen: React.FC<ModeGatewayScreenProps> = ({
             </div>
           )}
 
-        {/* Featured Hero Spotlight + Authentic Value Strip */}
+        {/* Featured Hero Spotlight + Optional Value Strip */}
         <GatewayHeroSpotlight
           featuredItem={baselineCatalogSummary.featured}
           readyGameCount={baselineCatalogSummary.readyCount}
@@ -439,114 +447,109 @@ export const ModeGatewayScreen: React.FC<ModeGatewayScreenProps> = ({
           packCount={packCount}
           totalQuestionCount={totalQuestionCount}
           isOnline={isOnline}
+          showValueStrip={showStatsStrip}
           onPlayFeatured={handleCardPlayClick}
         />
 
         {/* Section Header + Combined Filter Toolbar */}
         <section aria-label="Etalase Permainan Edukasi" className="pb-8">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-              <h2 className="font-display text-xl font-extrabold tracking-tight text-[#151B26] [text-wrap:balance] sm:text-2xl">
-                Etalase Permainan Edukasi
-              </h2>
-              <p
-                data-testid="home-games-count"
-                className="text-xs font-semibold text-[#5F6A7B] tabular-nums sm:text-sm"
-              >
-                {headerCountText}
-              </p>
-            </div>
-
-            <button
-              type="button"
-              data-testid="toolbar-enter-ifp-btn"
-              onClick={onEnterIFPGate}
-              className="sdp-pressable hidden min-h-[40px] items-center gap-2 rounded-xl border border-[#C7D7FE] bg-[#EEF3FF] px-3.5 text-xs font-extrabold text-[#1B4FD8] hover:bg-[#E0E9FF] whitespace-nowrap shrink-0 md:inline-flex"
-            >
-              <QrCode className="h-4 w-4 shrink-0" aria-hidden="true" />
-              <span>Papan Sekolah (QR)</span>
-            </button>
-          </div>
-
-          {/* Filter Toolbar: Status/Category/License Tabs + PAUD-SMA Education Level Control */}
-          <div className="mt-4 flex flex-col gap-2.5 lg:flex-row lg:items-center lg:justify-between">
-            {/* Row 1: Showcase Status, Category & License Tabs */}
-            <div
-              role="tablist"
-              aria-label="Filter status, kategori, dan lisensi game"
-              data-testid="home-sort-filter-bar"
-              className="-mx-4 flex items-center gap-1 overflow-x-auto px-4 pb-0.5 sm:mx-0 sm:px-0 sm:pb-0"
-            >
-              <div className="inline-flex items-center gap-1 rounded-xl bg-[#EFECE6] p-1">
-                {SHOWCASE_FILTER_TABS.map((key) => {
-                  const active = tabFilter === key;
-                  return (
-                    <button
-                      key={key}
-                      type="button"
-                      role="tab"
-                      aria-selected={active}
-                      data-testid={`home-filter-${key}`}
-                      onClick={() => setTabFilter(key)}
-                      className={`min-h-[36px] rounded-lg px-3 text-xs font-bold whitespace-nowrap shrink-0 ${
-                        active
-                          ? 'bg-white text-[#151B26] shadow-xs'
-                          : 'bg-transparent text-[#5F6A7B] hover:text-[#151B26]'
-                      }`}
-                    >
-                      {SHOWCASE_FILTER_LABELS[key]}
-                    </button>
-                  );
-                })}
+          {showFiltersToolbar && (
+            <>
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                  <h2 className="font-display text-xl font-extrabold tracking-tight text-[#151B26] [text-wrap:balance] sm:text-2xl">
+                    Etalase Permainan Edukasi
+                  </h2>
+                  <p
+                    data-testid="home-games-count"
+                    className="text-xs font-semibold text-[#5F6A7B] tabular-nums sm:text-sm"
+                  >
+                    {headerCountText}
+                  </p>
+                </div>
               </div>
-            </div>
 
-            {/* Row 2: Education Level Filter (Semua, PAUD, SD, SMP, SMA) */}
-            <div
-              role="group"
-              aria-label="Filter jenjang pendidikan"
-              data-testid="home-level-filter-bar"
-              className="flex items-center gap-2"
-            >
-              <span className="shrink-0 text-xs font-semibold text-[#5F6A7B]">
-                Jenjang
-              </span>
-              <div className="inline-flex items-center gap-1 overflow-x-auto rounded-xl bg-[#EFECE6] p-1">
-                <button
-                  type="button"
-                  aria-pressed={educationLevelFilter === 'all'}
-                  data-testid="home-level-all"
-                  onClick={() => setEducationLevelFilter('all')}
-                  className={`min-h-[36px] rounded-lg px-2.5 text-xs font-bold whitespace-nowrap shrink-0 ${
-                    educationLevelFilter === 'all'
-                      ? 'bg-white text-[#151B26] shadow-xs'
-                      : 'bg-transparent text-[#5F6A7B] hover:text-[#151B26]'
-                  }`}
+              {/* Filter Toolbar: Status/Category/License Tabs + PAUD-SMA Education Level Control */}
+              <div className="mt-4 flex flex-col gap-2.5 lg:flex-row lg:items-center lg:justify-between">
+                {/* Row 1: Showcase Status, Category & License Tabs */}
+                <div
+                  role="tablist"
+                  aria-label="Filter status, kategori, dan lisensi game"
+                  data-testid="home-sort-filter-bar"
+                  className="-mx-4 flex items-center gap-1 overflow-x-auto px-4 pb-0.5 sm:mx-0 sm:px-0 sm:pb-0"
                 >
-                  Semua
-                </button>
-                {EDUCATION_LEVELS.map((level) => {
-                  const active = educationLevelFilter === level;
-                  return (
+                  <div className="inline-flex items-center gap-1 rounded-xl bg-[#EFECE6] p-1">
+                    {SHOWCASE_FILTER_TABS.map((key) => {
+                      const active = tabFilter === key;
+                      return (
+                        <button
+                          key={key}
+                          type="button"
+                          role="tab"
+                          aria-selected={active}
+                          data-testid={`home-filter-${key}`}
+                          onClick={() => setTabFilter(key)}
+                          className={`min-h-[36px] rounded-lg px-3 text-xs font-bold whitespace-nowrap shrink-0 ${
+                            active
+                              ? 'bg-white text-[#151B26] shadow-xs'
+                              : 'bg-transparent text-[#5F6A7B] hover:text-[#151B26]'
+                          }`}
+                        >
+                          {SHOWCASE_FILTER_LABELS[key]}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Row 2: Education Level Filter (Semua, PAUD, SD, SMP, SMA) */}
+                <div
+                  role="group"
+                  aria-label="Filter jenjang pendidikan"
+                  data-testid="home-level-filter-bar"
+                  className="flex items-center gap-2"
+                >
+                  <span className="shrink-0 text-xs font-semibold text-[#5F6A7B]">
+                    Jenjang
+                  </span>
+                  <div className="inline-flex items-center gap-1 overflow-x-auto rounded-xl bg-[#EFECE6] p-1">
                     <button
-                      key={level}
                       type="button"
-                      aria-pressed={active}
-                      data-testid={`home-level-${level}`}
-                      onClick={() => setEducationLevelFilter(level)}
+                      aria-pressed={educationLevelFilter === 'all'}
+                      data-testid="home-level-all"
+                      onClick={() => setEducationLevelFilter('all')}
                       className={`min-h-[36px] rounded-lg px-2.5 text-xs font-bold whitespace-nowrap shrink-0 ${
-                        active
+                        educationLevelFilter === 'all'
                           ? 'bg-white text-[#151B26] shadow-xs'
                           : 'bg-transparent text-[#5F6A7B] hover:text-[#151B26]'
                       }`}
                     >
-                      {EDUCATION_LEVEL_LABELS[level]}
+                      Semua
                     </button>
-                  );
-                })}
+                    {EDUCATION_LEVELS.map((level) => {
+                      const active = educationLevelFilter === level;
+                      return (
+                        <button
+                          key={level}
+                          type="button"
+                          aria-pressed={active}
+                          data-testid={`home-level-${level}`}
+                          onClick={() => setEducationLevelFilter(level)}
+                          className={`min-h-[36px] rounded-lg px-2.5 text-xs font-bold whitespace-nowrap shrink-0 ${
+                            active
+                              ? 'bg-white text-[#151B26] shadow-xs'
+                              : 'bg-transparent text-[#5F6A7B] hover:text-[#151B26]'
+                          }`}
+                        >
+                          {EDUCATION_LEVEL_LABELS[level]}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
               </div>
-            </div>
-          </div>
+            </>
+          )}
 
           {/* Empty State if both sections return 0 cards */}
           {catalogResult.totalVisibleCount === 0 ? (
@@ -580,20 +583,44 @@ export const ModeGatewayScreen: React.FC<ModeGatewayScreenProps> = ({
               </button>
             </div>
           ) : (
-            <div className="mt-6 space-y-10">
+            <div
+              className={`${showFiltersToolbar ? 'mt-6' : 'mt-1'} space-y-10`}
+            >
               {/* SECTION 1 (TOP): SIAP DIMAINKAN — HP 1-col list | Tablet 2-col horizontal | Laptop/IFP 3-4 col vertical */}
               {catalogResult.activeGames.length > 0 && (
                 <section
                   aria-label="Siap Dimainkan"
                   data-testid="showcase-ready-section"
                 >
-                  <div className="flex flex-wrap items-baseline justify-between gap-2">
-                    <div className="flex items-baseline gap-2.5">
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
                       <h2 className="font-display text-lg font-extrabold tracking-tight text-[#151B26] sm:text-xl">
                         Siap Dimainkan
                       </h2>
                       <span className="text-xs font-bold text-[#0F766E] tabular-nums sm:text-sm">
                         {catalogResult.activeGames.length} Game
+                      </span>
+                    </div>
+
+                    <div className="relative shrink-0">
+                      <button
+                        type="button"
+                        data-testid="toolbar-enter-ifp-btn"
+                        onClick={onEnterIFPGate}
+                        title="Papan Sekolah (QR)"
+                        aria-label="Papan Sekolah (QR)"
+                        className="peer sdp-pressable inline-flex h-11 w-11 items-center justify-center rounded-xl border border-[#C7D7FE] bg-[#EEF3FF] text-[#1B4FD8] hover:bg-[#E0E9FF] sm:h-auto sm:min-h-[40px] sm:w-auto sm:gap-2 sm:px-3.5 sm:text-xs sm:font-extrabold whitespace-nowrap"
+                      >
+                        <QrCode className="h-4 w-4 shrink-0" aria-hidden="true" />
+                        <span className="hidden sm:inline">
+                          Papan Sekolah (QR)
+                        </span>
+                      </button>
+                      <span
+                        role="tooltip"
+                        className="pointer-events-none absolute right-0 bottom-full mb-1.5 whitespace-nowrap rounded-lg bg-[#151B26] px-2.5 py-1 text-[11px] font-bold text-white opacity-0 shadow-sm transition-opacity peer-hover:opacity-100 peer-focus-visible:opacity-100 sm:hidden"
+                      >
+                        Papan Sekolah (QR)
                       </span>
                     </div>
                   </div>

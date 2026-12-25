@@ -49,15 +49,15 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
       reducedMotion = val;
     });
 
-    let logicalWidth = Math.max(320, container.clientWidth || 800);
-    let logicalHeight = Math.max(220, container.clientHeight || 380);
+    let logicalWidth = Math.max(260, container.clientWidth || 800);
+    let logicalHeight = Math.max(110, container.clientHeight || 280);
     let dpr = Math.min(window.devicePixelRatio || 1, 1.75);
     let needsStaticRedraw = true;
 
     const resizeCanvas = () => {
       const rect = container.getBoundingClientRect();
-      logicalWidth = Math.max(280, Math.round(rect.width || 800));
-      logicalHeight = Math.max(190, Math.round(rect.height || 360));
+      logicalWidth = Math.max(240, Math.round(rect.width || 800));
+      logicalHeight = Math.max(110, Math.round(rect.height || 260));
       dpr = Math.min(window.devicePixelRatio || 1, 1.75);
       canvas.width = Math.round(logicalWidth * dpr);
       canvas.height = Math.round(logicalHeight * dpr);

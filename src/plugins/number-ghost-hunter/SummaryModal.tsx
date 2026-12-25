@@ -24,11 +24,12 @@ export const SummaryModal: React.FC<SummaryModalProps> = ({
   return (
     <div
       data-testid="ghost-hunter-summary"
-      className="relative w-full overflow-hidden rounded-2xl border border-amber-400/35 bg-[#061326] p-5 text-slate-100 shadow-2xl sm:p-6"
+      className="relative flex h-full min-h-0 w-full flex-1 flex-col overflow-hidden rounded-2xl border border-amber-400/35 bg-[#061326] text-slate-100 shadow-2xl"
     >
       {summary.victory ? <GameConfettiCanvas active={true} /> : null}
 
-      <div className="relative z-10 mx-auto flex max-w-5xl flex-col gap-5">
+      <div className="relative z-10 min-h-0 flex-1 overflow-y-auto overscroll-contain p-4 sm:p-6">
+        <div className="mx-auto flex max-w-5xl flex-col gap-5">
         {/* Outcome Banner */}
         <header className="flex flex-wrap items-center justify-between gap-4 border-b border-amber-300/20 pb-4">
           <div>
@@ -157,14 +158,17 @@ export const SummaryModal: React.FC<SummaryModalProps> = ({
             {summary.recommendationReason}
           </p>
         </div>
+        </div>
+      </div>
 
-        {/* Action Buttons */}
-        <div className="flex flex-wrap items-center justify-end gap-2.5 pt-1">
+      {/* Fixed Bottom Action Buttons */}
+      <div className="relative z-20 shrink-0 border-t border-amber-300/20 bg-[#081930]/95 px-4 py-3 backdrop-blur-sm sm:px-6">
+        <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-end gap-2">
           {onExitToHub ? (
             <button
               type="button"
               onClick={onExitToHub}
-              className="rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-bold text-slate-200 whitespace-nowrap ring-1 ring-slate-600/80 transition-colors hover:bg-slate-800"
+              className="min-h-[42px] rounded-xl bg-slate-900 px-4 py-2 text-xs font-bold text-slate-200 whitespace-nowrap ring-1 ring-slate-600/80 transition-colors hover:bg-slate-800 sm:text-sm"
             >
               Ke Etalase
             </button>
@@ -172,7 +176,7 @@ export const SummaryModal: React.FC<SummaryModalProps> = ({
           <button
             type="button"
             onClick={onBackToLobby}
-            className="rounded-xl bg-[#0E2440] px-4 py-2.5 text-sm font-bold text-amber-100 whitespace-nowrap ring-1 ring-amber-300/40 transition-colors hover:bg-[#143054]"
+            className="min-h-[42px] rounded-xl bg-[#0E2440] px-4 py-2 text-xs font-bold text-amber-100 whitespace-nowrap ring-1 ring-amber-300/40 transition-colors hover:bg-[#143054] sm:text-sm"
           >
             Ubah Pengaturan
           </button>
@@ -180,7 +184,7 @@ export const SummaryModal: React.FC<SummaryModalProps> = ({
             type="button"
             data-start="true"
             onClick={onPlayAgain}
-            className="rounded-xl bg-amber-400 px-5 py-2.5 text-sm font-black text-slate-950 whitespace-nowrap shadow-lg transition-colors hover:bg-amber-300"
+            className="min-h-[44px] rounded-xl bg-amber-400 px-5 py-2 text-xs font-black text-slate-950 whitespace-nowrap shadow-lg transition-colors hover:bg-amber-300 sm:text-sm"
           >
             Main Lagi
           </button>

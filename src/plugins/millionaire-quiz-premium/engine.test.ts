@@ -482,3 +482,87 @@ test('TAHAP 4 QA: Root Admin default gate (minTier: free, proGateEnabled: false)
   assert.equal(detectDeviceClass(1920), 'ifp');
 });
 
+test('FAST RACE (Adu Cepat): both teams can claim simultaneously, wrong first tap triggers opponent REBUT, and keyboard maps left/right sides cleanly', () => {
+  const questions = makeSyntheticQuestions(5);
+  let state = createInitialMillionaireProState(
+    {
+      playMode: 'local_teams',
+      teamCompetitionMode: 'fast_race',
+      confirmationMode: 'confirm',
+      timerSeconds: 30,
+      teamNames: ['Tim Merah', 'Tim Biru'],
+    },
+    questions,
+    1000,
+  );
+
+  // Both teams start simultaneously ready in ADU CEPAT
+  assert.equal(getTeamTurnStatus(state, 'red'), 'ADU CEPAT');
+  assert.equal(getTeamTurnStatus(state, 'blue'), 'ADU CEPAT');
+
+  // Dual-team keyboard shortcuts map left (1-4 / Q-R) to Red and right (7-0 / U-P) to Blue
+  assert.deepEqual(
+    resolveMillionaireProKeyboardAction({
+      key: '8',
+      state,
+      walkAwayDialogOpen: false,
+      ladderDrawerOpen: false,
+      isInteractiveTarget: false,
+    }),
+    {type: 'select_option', optionIndex: 1, teamId: 'blue'},
+  );
+  assert.deepEqual(
+    resolveMillionaireProKeyboardAction({
+      key: 'q',
+      state,
+      walkAwayDialogOpen: false,
+      ladderDrawerOpen: false,
+      isInteractiveTarget: false,
+    }),
+    {type: 'select_option', optionIndex: 0, teamId: 'red'},
+  );
+
+  // Tim Biru taps first and answers RIGHT immediately (instant 1-tap lock even with confirmationMode='confirm')
+  const claimBlue = selectOption(state, 1, 'blue');
+  assert.equal(claimBlue.action, 'locked');
+  assert.equal(claimBlue.nextState.activeTeam, 'blue');
+  assert.equal(claimBlue.nextState.phase, 'revealing');
+  const revBlue = resolveAnswerReveal(claimBlue.nextState, 2000);
+  assert.equal(revBlue.outcome, 'correct');
+  assert.equal(revBlue.nextState.teams.blue.reachedLevel, 1);
+  assert.equal(revBlue.nextState.teams.red.reachedLevel, 0);
+
+  // Next question opens again to BOTH teams
+  state = advanceToNextTurn(revBlue.nextState);
+  assert.equal(getTeamTurnStatus(state, 'red'), 'ADU CEPAT');
+  assert.equal(getTeamTurnStatus(state, 'blue'), 'ADU CEPAT');
+
+  // Tim Merah taps first but answers WRONG -> locked out (TERKUNCI), wrong option eliminated, Tim Biru gets REBUT!
+  const claimRedWrong = selectOption(state, 0, 'red');
+  assert.equal(claimRedWrong.action, 'locked');
+  const revRedWrong = resolveAnswerReveal(claimRedWrong.nextState, 3000);
+  assert.equal(revRedWrong.outcome, 'wrong');
+  state = revRedWrong.nextState;
+  assert.equal(state.phase, 'playing');
+  assert.equal(getTeamTurnStatus(state, 'red'), 'TERKUNCI');
+  assert.equal(getTeamTurnStatus(state, 'blue'), 'REBUT');
+  assert.equal(state.eliminatedOptionIndices.includes(0), true);
+  // Locked-out Red cannot tap again on this question
+  assert.equal(selectOption(state, 1, 'red').action, 'ignored');
+
+  // Tim Biru steals with correct answer -> climbs to Pos 2 (Safe Haven!)
+  const stealBlue = selectOption(state, 1, 'blue');
+  assert.equal(stealBlue.action, 'locked');
+  const revSteal = resolveAnswerReveal(stealBlue.nextState, 4000);
+  assert.equal(revSteal.outcome, 'correct');
+  assert.equal(revSteal.nextState.teams.blue.reachedLevel, 2);
+
+  // Next question: if nobody answers before timer expires, neither team is unfairly dropped
+  state = advanceToNextTurn(revSteal.nextState);
+  const neutralTimeout = tickQuestionTimer(state, 30000, 35000);
+  assert.equal(neutralTimeout.timedOut, true);
+  assert.equal(neutralTimeout.nextState.phase, 'round_feedback');
+  assert.equal(neutralTimeout.nextState.teams.blue.reachedLevel, 2);
+});
+
+

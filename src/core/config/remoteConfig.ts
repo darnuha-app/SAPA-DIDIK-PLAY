@@ -30,6 +30,10 @@ export interface AppRemoteConfig {
   announcementTitle: string;
   announcementMessage: string;
   announcementTone: AnnouncementTone;
+  /** Default false: hide 4-card showcase summary strip until enabled by Root Admin. */
+  showcaseStatsStripEnabled: boolean;
+  /** Default false: hide category & PAUD-SMA filter toolbar until enabled by Root Admin. */
+  showcaseFiltersEnabled: boolean;
   whatsappCsUrl: string;
   communityGroupUrl: string;
   checkoutUrl: string;
@@ -52,6 +56,8 @@ export const DEFAULT_REMOTE_CONFIG: AppRemoteConfig = {
   announcementTitle: '',
   announcementMessage: '',
   announcementTone: 'info',
+  showcaseStatsStripEnabled: false,
+  showcaseFiltersEnabled: false,
   whatsappCsUrl: '',
   communityGroupUrl: '',
   checkoutUrl: '',
@@ -128,6 +134,8 @@ export function sanitizeSafeUrl(raw: unknown): string {
   }
 }
 
+export const GATEWAY_UI_OVERRIDES_KEY = '__gateway_ui__' as const;
+
 function sanitizeGameOverrides(
   raw: unknown,
 ): Record<string, GameCatalogOverride> {
@@ -141,7 +149,14 @@ function sanitizeGameOverrides(
   for (const [gameId, value] of Object.entries(
     raw as Record<string, unknown>,
   )) {
-    if (!gameId.trim() || !value || typeof value !== 'object') continue;
+    if (
+      !gameId.trim() ||
+      gameId === GATEWAY_UI_OVERRIDES_KEY ||
+      !value ||
+      typeof value !== 'object'
+    ) {
+      continue;
+    }
     const obj = value as Record<string, unknown>;
     const status =
       obj.status === 'active' ||
@@ -252,6 +267,34 @@ export function mergeRemoteConfigWithDefaults(
       ? toneRaw
       : 'info';
 
+  const rawGameOverridesObj =
+    raw.gameOverrides && typeof raw.gameOverrides === 'object'
+      ? (raw.gameOverrides as Record<string, unknown>)
+      : raw.game_overrides && typeof raw.game_overrides === 'object'
+        ? (raw.game_overrides as Record<string, unknown>)
+        : {};
+  const rawGatewayUi =
+    rawGameOverridesObj[GATEWAY_UI_OVERRIDES_KEY] &&
+    typeof rawGameOverridesObj[GATEWAY_UI_OVERRIDES_KEY] === 'object'
+      ? (rawGameOverridesObj[GATEWAY_UI_OVERRIDES_KEY] as Record<
+          string,
+          unknown
+        >)
+      : {};
+
+  const showcaseStatsStripEnabled = Boolean(
+    raw.showcaseStatsStripEnabled ??
+      raw.showcase_stats_strip_enabled ??
+      rawGatewayUi.showcaseStatsStripEnabled ??
+      false,
+  );
+  const showcaseFiltersEnabled = Boolean(
+    raw.showcaseFiltersEnabled ??
+      raw.showcase_filters_enabled ??
+      rawGatewayUi.showcaseFiltersEnabled ??
+      false,
+  );
+
   return {
     appName:
       String(raw.appName ?? raw.app_name ?? '').trim() ||
@@ -273,6 +316,8 @@ export function mergeRemoteConfigWithDefaults(
       raw.announcementMessage ?? raw.announcement_message ?? '',
     ).trim(),
     announcementTone,
+    showcaseStatsStripEnabled,
+    showcaseFiltersEnabled,
     whatsappCsUrl: sanitizeSafeUrl(
       raw.whatsappCsUrl ?? raw.whatsapp_cs_url ?? '',
     ),
@@ -304,6 +349,20 @@ export function mergeRemoteConfigWithDefaults(
 export function serializeRemoteConfigForRpc(
   config: AppRemoteConfig,
 ): Record<string, unknown> {
+  const showStrip = Boolean(config.showcaseStatsStripEnabled);
+  const showFilters = Boolean(config.showcaseFiltersEnabled);
+  const serializedOverrides: Record<string, unknown> = {
+    ...config.gameOverrides,
+  };
+  if (showStrip || showFilters) {
+    serializedOverrides[GATEWAY_UI_OVERRIDES_KEY] = {
+      showcaseStatsStripEnabled: showStrip,
+      showcaseFiltersEnabled: showFilters,
+    };
+  } else {
+    delete serializedOverrides[GATEWAY_UI_OVERRIDES_KEY];
+  }
+
   return {
     app_name: config.appName.trim() || DEFAULT_REMOTE_CONFIG.appName,
     tagline: config.tagline.trim(),
@@ -317,13 +376,15 @@ export function serializeRemoteConfigForRpc(
     announcement_title: config.announcementTitle.trim(),
     announcement_message: config.announcementMessage.trim(),
     announcement_tone: config.announcementTone,
+    showcase_stats_strip_enabled: showStrip,
+    showcase_filters_enabled: showFilters,
     whatsapp_cs_url: sanitizeSafeUrl(config.whatsappCsUrl),
     community_group_url: sanitizeSafeUrl(config.communityGroupUrl),
     checkout_url: sanitizeSafeUrl(config.checkoutUrl),
     prompt_block_b_override: config.promptBlockBOverride,
     offline_grace_days: Math.round(config.offlineGraceDays),
     ifp_idle_timeout_minutes: Math.round(config.ifpIdleTimeoutMinutes),
-    game_overrides: config.gameOverrides,
+    game_overrides: serializedOverrides,
   };
 }
 
