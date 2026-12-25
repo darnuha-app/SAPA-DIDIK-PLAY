@@ -8,9 +8,19 @@ import {
   type TeamId,
 } from './engine';
 
-const SCENIC_TRAIL_BG_SRC = '/assets/aistudio/Gemini_Generated_Image__22__2da4feb5.webp';
-const IMG_WIDTH = 1000;
-const IMG_HEIGHT = 562.5;
+const SCENIC_TRAIL_BG_SRC =
+  '/assets/aistudio/Gemini_Generated_Image__22__2da4feb5.webp';
+const IMG_W = 1000;
+const IMG_H = 562.5;
+
+/**
+ * Framed scenic viewBox covering the complete Mahameru ascent from foreground Basecamp
+ * & wooden bridge up through the green tent camp, fence switchbacks, and Summit Flag.
+ */
+const MAP_VB_X = 376;
+const MAP_VB_Y = 0;
+const MAP_VB_W = 436;
+const MAP_VB_H = 562.5;
 
 export interface MountainProgressTrackProps {
   ladder: readonly MountainLadderNode[];
@@ -29,45 +39,34 @@ export interface MountainProgressTrackProps {
 interface TrailWaypoint {
   readonly x: number;
   readonly y: number;
-  /** Preferred roadside edge side for Pos markers (-1 = left of travel, +1 = right of travel) */
+  /** Preferred roadside shoulder side (-1 = left of uphill travel, +1 = right of uphill travel) */
   readonly edgeSide: -1 | 1;
 }
 
 /**
- * Calibrated centerline waypoints tracing the exact winding dirt road in
- * `/assets/aistudio/Gemini_Generated_Image__22__2da4feb5.webp` (1344x756 -> 1000x562.5).
- * Order: Basecamp foreground -> lower wooden bridge -> lower-left bend -> wildflower climb
- * -> green tent camp -> mid hairpin -> fenced ridge -> upper plank bridge -> volcanic cone -> Summit monument.
+ * Pixel-calibrated centerline waypoints tracing the winding dirt trail in
+ * `/assets/aistudio/Gemini_Generated_Image__22__2da4feb5.webp` (16:9 -> 1000x562.5).
+ * Order: Foreground dirt clearing (Pos 0 / Basecamp) -> wooden bridge -> grassy bend
+ * -> green tent camp -> wooden fence switchbacks -> upper ridge -> Mahameru summit crater.
  */
 const SCENIC_TRAIL_WAYPOINTS: readonly TrailWaypoint[] = [
-  {x: 718, y: 538, edgeSide: 1}, // Basecamp dirt road foreground
-  {x: 636, y: 515, edgeSide: 1},
-  {x: 552, y: 499, edgeSide: -1},
-  {x: 522, y: 492, edgeSide: -1}, // Lower wooden bridge right approach
-  {x: 478, y: 478, edgeSide: -1}, // Lower wooden bridge center
-  {x: 432, y: 463, edgeSide: -1}, // Lower wooden bridge left exit
-  {x: 398, y: 448, edgeSide: -1}, // Lower-left meadow bend
-  {x: 428, y: 434, edgeSide: -1},
-  {x: 496, y: 418, edgeSide: -1}, // Wildflower slope ascending right
-  {x: 568, y: 403, edgeSide: 1},
-  {x: 626, y: 382, edgeSide: 1},
-  {x: 632, y: 369, edgeSide: 1}, // Green tent camp entrance
-  {x: 584, y: 353, edgeSide: -1}, // Looping left past green tent
-  {x: 551, y: 333, edgeSide: -1}, // Mid-left cliff hairpin
-  {x: 598, y: 315, edgeSide: -1}, // Fenced ridge ascending right
-  {x: 666, y: 293, edgeSide: -1},
-  {x: 722, y: 273, edgeSide: 1},
-  {x: 740, y: 259, edgeSide: 1}, // Right ridge hairpin
-  {x: 708, y: 244, edgeSide: 1}, // Upper wooden plank bridge right approach
-  {x: 676, y: 230, edgeSide: 1}, // Upper wooden plank bridge center
-  {x: 642, y: 215, edgeSide: -1}, // Upper plank bridge left exit
-  {x: 635, y: 205, edgeSide: -1}, // Upper-left pine ridge turn
-  {x: 676, y: 192, edgeSide: -1}, // Volcanic cone trail ascending right
-  {x: 722, y: 178, edgeSide: 1},
-  {x: 734, y: 169, edgeSide: 1}, // Upper cone right switchback
-  {x: 704, y: 155, edgeSide: -1},
-  {x: 696, y: 145, edgeSide: -1}, // Final summit curve
-  {x: 726, y: 131, edgeSide: -1}, // Summit monument & Red-White flag base
+  {x: 615, y: 515, edgeSide: -1}, // Basecamp foreground clearing (Pos 0 / START)
+  {x: 556, y: 508, edgeSide: -1}, // Approaching wooden bridge
+  {x: 486, y: 492, edgeSide: -1}, // Crossing wooden bridge
+  {x: 424, y: 462, edgeSide: 1}, // Lower-left bend past bridge
+  {x: 464, y: 434, edgeSide: -1}, // Grassy slope climb
+  {x: 534, y: 410, edgeSide: 1}, // Mid-lower ridge path
+  {x: 602, y: 386, edgeSide: -1}, // Approaching green tent camp
+  {x: 628, y: 360, edgeSide: 1}, // Beside green tent camp
+  {x: 574, y: 332, edgeSide: -1}, // Left bend above camp
+  {x: 618, y: 308, edgeSide: 1}, // Wooden fence lower climb
+  {x: 678, y: 285, edgeSide: -1}, // Wooden fence straightaway
+  {x: 734, y: 260, edgeSide: -1}, // Right rocky hairpin
+  {x: 692, y: 232, edgeSide: 1}, // Upper wooden rail bridge
+  {x: 642, y: 204, edgeSide: -1}, // Volcano cone shoulder
+  {x: 698, y: 184, edgeSide: 1}, // Upper volcanic slope
+  {x: 728, y: 168, edgeSide: -1}, // Final switchback
+  {x: 702, y: 148, edgeSide: -1}, // Summit volcanic crater rim (PUNCAK 3.676 MDPL)
 ];
 
 interface SampledTrailPoint {
@@ -76,6 +75,9 @@ interface SampledTrailPoint {
   /** Unit tangent along uphill direction */
   readonly tx: number;
   readonly ty: number;
+  /** Unit left-of-travel normal */
+  readonly nx: number;
+  readonly ny: number;
   /** Outward roadside edge anchor */
   readonly edgeX: number;
   readonly edgeY: number;
@@ -101,7 +103,11 @@ function buildTrailLookup(): TrailSplineLookup {
 
 const TRAIL_LOOKUP = buildTrailLookup();
 
-function sampleScenicTrail(rawT: number, edgeDistance: number = 18): SampledTrailPoint {
+function sampleScenicTrail(
+  rawT: number,
+  edgeDistance: number = 22,
+  overrideSide?: -1 | 1,
+): SampledTrailPoint {
   const t = Math.max(0, Math.min(1, rawT));
   const targetDist = t * TRAIL_LOOKUP.totalLength;
   const pts = SCENIC_TRAIL_WAYPOINTS;
@@ -128,28 +134,45 @@ function sampleScenicTrail(rawT: number, edgeDistance: number = 18): SampledTrai
   const tx = dx / len;
   const ty = dy / len;
 
-  // Left-of-travel normal is (-ty, tx); right-of-travel normal is (ty, -tx)
-  const side = localT < 0.5 ? a.edgeSide : b.edgeSide;
-  const nx = side === -1 ? -ty : ty;
-  const ny = side === -1 ? tx : -tx;
+  const rawLeftNx = -ty;
+  const rawLeftNy = tx;
 
-  // Keep edge marker cleanly on roadside shoulder and inside safe horizontal slice bounds
-  const rawEdgeX = x + nx * edgeDistance;
-  const rawEdgeY = y + ny * edgeDistance;
-  const edgeX = Math.max(404, Math.min(776, rawEdgeX));
-  const edgeY = Math.max(112, Math.min(542, rawEdgeY));
-  const labelSide: 'left' | 'right' =
-    edgeX > 700 ? 'left' : edgeX < 465 ? 'right' : edgeX >= x ? 'right' : 'left';
+  const side = overrideSide ?? (localT < 0.5 ? a.edgeSide : b.edgeSide);
+  let edgeNx = side === -1 ? rawLeftNx : -rawLeftNx;
+  let edgeNy = side === -1 ? rawLeftNy : -rawLeftNy;
+  if (Math.abs(edgeNx) < 0.45) {
+    edgeNx = side * 0.85;
+    edgeNy = edgeNy * 0.45;
+  }
+  const nLen = Math.max(0.0001, Math.hypot(edgeNx, edgeNy));
+  edgeNx /= nLen;
+  edgeNy /= nLen;
 
-  return {x, y, tx, ty, edgeX, edgeY, labelSide};
+  const rawEdgeX = x + edgeNx * edgeDistance;
+  const rawEdgeY = y + edgeNy * edgeDistance;
+  const edgeX = Math.max(MAP_VB_X + 26, Math.min(MAP_VB_X + MAP_VB_W - 26, rawEdgeX));
+  const edgeY = Math.max(MAP_VB_Y + 42, Math.min(IMG_H - 36, rawEdgeY));
+  const labelSide: 'left' | 'right' = edgeX >= x ? 'right' : 'left';
+
+  return {
+    x,
+    y,
+    tx,
+    ty,
+    nx: rawLeftNx,
+    ny: rawLeftNy,
+    edgeX,
+    edgeY,
+    labelSide,
+  };
 }
 
 function getLevelTrailProgress(level: number, totalPos: number): number {
-  if (totalPos <= 0 || level <= 0) return 0.015;
+  if (totalPos <= 0 || level <= 0) return 0;
   if (totalPos === 1) return 1;
   const clamped = Math.max(1, Math.min(totalPos, level));
-  // Pos 1 starts just before the lower wooden bridge (t = 0.09); Pos N reaches Summit monument (t = 1.0)
-  return 0.09 + ((clamped - 1) / (totalPos - 1)) * 0.91;
+  // Pos 1 starts past the bridge (t = 0.18); Pos N reaches Summit crater (t = 1.0)
+  return 0.18 + ((clamped - 1) / (totalPos - 1)) * 0.82;
 }
 
 /**
@@ -182,7 +205,6 @@ function useAnimatedTrailProgress(
     const step = (now: number) => {
       const elapsed = now - startTime;
       const ratio = Math.min(1, elapsed / durationMs);
-      // Smooth ease-in-out stride along the mountain path
       const eased =
         ratio < 0.5
           ? 2 * ratio * ratio
@@ -253,39 +275,39 @@ const ExpeditionHiker: React.FC<ExpeditionHikerProps> = ({
         <ellipse
           cx="0"
           cy="1"
-          rx="16"
-          ry="6"
+          rx="17"
+          ry="6.5"
           fill="none"
           stroke={haloColor}
-          strokeWidth="2.4"
+          strokeWidth="2.5"
           className={!reducedMotion ? 'mp-hiker-ring' : undefined}
         />
       )}
 
-      {/* Realistic ground contact shadow on the dirt path */}
-      <ellipse cx="0" cy="1.5" rx="11.5" ry="4.2" fill="#0F172A" opacity="0.46" />
+      {/* Ground contact shadow right on the dirt path */}
+      <ellipse cx="0" cy="1.8" rx="12.5" ry="4.6" fill="#0F172A" opacity="0.52" />
 
       {/* Walking dust puffs behind boots while striding */}
       {walkActive && (
-        <g opacity="0.7">
+        <g opacity="0.75">
           <circle
             cx={facing === 1 ? -11 : 11}
             cy="-1"
-            r="3"
+            r="3.2"
             fill="#FDE68A"
             className="mp-dust-puff"
           />
           <circle
             cx={facing === 1 ? -16 : 16}
             cy="-3"
-            r="2"
+            r="2.2"
             fill="#FEF3C7"
             className="mp-dust-puff-2"
           />
         </g>
       )}
 
-      {/* Character body group (flips horizontally to face trail travel direction) */}
+      {/* Character body group */}
       <g transform={`scale(${facing}, 1)`}>
         <g
           className={
@@ -312,10 +334,10 @@ const ExpeditionHiker: React.FC<ExpeditionHikerProps> = ({
               x2="-4.5"
               y2="-1.5"
               stroke="#334155"
-              strokeWidth="4.2"
+              strokeWidth="4.4"
               strokeLinecap="round"
             />
-            <ellipse cx="-3.5" cy="-0.8" rx="3.4" ry="2" fill="#78350F" />
+            <ellipse cx="-3.5" cy="-0.8" rx="3.5" ry="2.1" fill="#78350F" />
           </g>
 
           {/* Back Arm */}
@@ -325,7 +347,7 @@ const ExpeditionHiker: React.FC<ExpeditionHikerProps> = ({
             x2="-4.5"
             y2="-12.5"
             stroke={jacketDark}
-            strokeWidth="3.2"
+            strokeWidth="3.3"
             strokeLinecap="round"
           />
 
@@ -367,13 +389,13 @@ const ExpeditionHiker: React.FC<ExpeditionHikerProps> = ({
               x2="4.5"
               y2="-1.5"
               stroke="#1E293B"
-              strokeWidth="4.4"
+              strokeWidth="4.6"
               strokeLinecap="round"
             />
-            <ellipse cx="5.8" cy="-0.8" rx="3.6" ry="2" fill="#92400E" />
+            <ellipse cx="5.8" cy="-0.8" rx="3.7" ry="2.1" fill="#92400E" />
           </g>
 
-          {/* Torso Jacket with White Outline for Crisp Pop Against Any Terrain */}
+          {/* Torso Jacket */}
           <rect
             x="-5.5"
             y="-24.5"
@@ -382,16 +404,15 @@ const ExpeditionHiker: React.FC<ExpeditionHikerProps> = ({
             rx="4.5"
             fill={jacketMain}
             stroke="#FFFFFF"
-            strokeWidth="1.5"
+            strokeWidth="1.6"
           />
-          {/* High-Vis Expedition Chest Stripe */}
           <line
             x1="-4"
             y1="-17.5"
             x2="4.8"
             y2="-17.5"
             stroke={accentGold}
-            strokeWidth="2.2"
+            strokeWidth="2.3"
             strokeLinecap="round"
           />
 
@@ -411,19 +432,17 @@ const ExpeditionHiker: React.FC<ExpeditionHikerProps> = ({
               x2="8.2"
               y2="-14"
               stroke={jacketMain}
-              strokeWidth="3.5"
+              strokeWidth="3.6"
               strokeLinecap="round"
             />
-            {/* Hand */}
-            <circle cx="8.5" cy="-13.6" r="2.1" fill="#FDBA74" />
-            {/* Trekking Pole */}
+            <circle cx="8.5" cy="-13.6" r="2.2" fill="#FDBA74" />
             <line
               x1="8.2"
               y1="-17"
               x2="12.5"
               y2="0.5"
               stroke="#F8FAFC"
-              strokeWidth="1.8"
+              strokeWidth="1.9"
               strokeLinecap="round"
             />
             <line
@@ -432,7 +451,7 @@ const ExpeditionHiker: React.FC<ExpeditionHikerProps> = ({
               x2="13.6"
               y2="-2.8"
               stroke="#334155"
-              strokeWidth="1.5"
+              strokeWidth="1.6"
               strokeLinecap="round"
             />
           </g>
@@ -446,35 +465,30 @@ const ExpeditionHiker: React.FC<ExpeditionHikerProps> = ({
             stroke="#FFFFFF"
             strokeWidth="1.4"
           />
-          {/* Cap Crown & Forward Visor */}
           <path
             d="M -5.4 -31.5 C -5.4 -37.2, 6.8 -37.2, 6.8 -31.5 Z"
             fill={jacketMain}
             stroke="#FFFFFF"
             strokeWidth="1.1"
           />
-          <path
-            d="M 1.5 -32 L 10.2 -30.8 L 6.2 -29.6 Z"
-            fill={jacketDark}
-          />
-          {/* Friendly Eye */}
+          <path d="M 1.5 -32 L 10.2 -30.8 L 6.2 -29.6 Z" fill={jacketDark} />
           <circle cx="3.6" cy="-30.2" r="1.1" fill="#0F172A" />
         </g>
       </g>
 
-      {/* High-Contrast Team Pin Above Head (Always Readable Upright) */}
+      {/* High-Contrast Team Pin Above Head */}
       <g transform="translate(0, -45)">
         <circle
-          r="7.8"
+          r="8.2"
           fill={jacketMain}
           stroke="#FFFFFF"
-          strokeWidth="1.8"
+          strokeWidth="1.9"
         />
         <text
-          y="3.1"
+          y="3.3"
           textAnchor="middle"
           fill="#FFFFFF"
-          fontSize="9"
+          fontSize="9.5"
           fontWeight="900"
           fontFamily="sans-serif"
         >
@@ -487,8 +501,9 @@ const ExpeditionHiker: React.FC<ExpeditionHikerProps> = ({
 
 /**
  * Dynamic Mahameru 3.676 MDPL Expedition Track (`1..N`).
- * Renders the real scenic mountain trail map with roadside-edge Pos signposts
- * and animated walking hiker characters following the winding dirt trail.
+ * Renders the vertical-ascent mountain trail artwork with guaranteed 100% Start-to-Summit
+ * framing across Mobile, Tablet, Laptop, and IFP, roadside-edge Pos signposts,
+ * and animated walking hikers traveling down the center of the dirt trail.
  */
 export const MountainProgressTrack: React.FC<MountainProgressTrackProps> = ({
   ladder,
@@ -513,15 +528,27 @@ export const MountainProgressTrack: React.FC<MountainProgressTrackProps> = ({
 
   const posNodes = useMemo(() => {
     const denseMode = totalPos >= 12;
-    const edgeOffset = denseMode ? 15 : 19;
-    return ladder.map((node) => {
+    const baseEdgeOffset = denseMode ? 18 : 22;
+    return ladder.map((node, idx) => {
       const t = getLevelTrailProgress(node.level, totalPos);
-      const sample = sampleScenicTrail(t, edgeOffset);
+      const taper = 1 - t * 0.18;
+      const overrideSide: -1 | 1 | undefined =
+        node.isSummit
+          ? -1
+          : t > 0.72
+            ? idx % 2 === 0
+              ? -1
+              : 1
+            : undefined;
+      const sample = sampleScenicTrail(t, baseEdgeOffset * taper, overrideSide);
       return {node, t, sample};
     });
   }, [ladder, totalPos]);
 
   if (variant === 'compact') {
+    const hasRedAtStart = redLevel === 0;
+    const hasBlueAtStart = playMode === 'local_teams' && blueLevel === 0;
+
     return (
       <div
         data-testid="mp-track-compact"
@@ -547,8 +574,33 @@ export const MountainProgressTrack: React.FC<MountainProgressTrackProps> = ({
           )}
         </div>
 
-        {/* Dynamic Horizontal Pos Strip (1..N) */}
-        <div className="mt-2 flex items-center gap-1 overflow-x-auto pb-0.5">
+        {/* Dynamic Horizontal Pos Strip (START + 1..N) */}
+        <div className="mt-2 flex items-center gap-1 overflow-x-auto pb-0.5 pt-1">
+          {/* START / Basecamp Node */}
+          <div
+            data-testid="mp-compact-node-start"
+            title="Start · Basecamp (Pos 0)"
+            className="relative flex h-8 min-w-[34px] shrink-0 items-center justify-center rounded-lg border border-emerald-400 bg-emerald-100 px-1 text-[10px] font-black text-emerald-950"
+          >
+            <span>START</span>
+            {hasRedAtStart && (
+              <span
+                aria-label={`${redName} di Basecamp`}
+                className="absolute -top-1.5 -left-1 flex h-4 w-4 items-center justify-center rounded-full border border-white bg-red-600 text-[9px] font-black text-white shadow"
+              >
+                {playMode === 'solo' ? 'P' : 'M'}
+              </span>
+            )}
+            {hasBlueAtStart && (
+              <span
+                aria-label={`${blueName} di Basecamp`}
+                className="absolute -top-1.5 -right-1 flex h-4 w-4 items-center justify-center rounded-full border border-white bg-blue-600 text-[9px] font-black text-white shadow"
+              >
+                B
+              </span>
+            )}
+          </div>
+
           {ladder.map((node) => {
             const hasRed = redLevel === node.level;
             const hasBlue = playMode === 'local_teams' && blueLevel === node.level;
@@ -585,7 +637,7 @@ export const MountainProgressTrack: React.FC<MountainProgressTrackProps> = ({
                     aria-label={`${redName} di Pos ${node.level}`}
                     className="absolute -top-1.5 -left-1 flex h-4 w-4 items-center justify-center rounded-full border border-white bg-red-600 text-[9px] font-black text-white shadow"
                   >
-                    M
+                    {playMode === 'solo' ? 'P' : 'M'}
                   </span>
                 )}
                 {hasBlue && (
@@ -605,30 +657,43 @@ export const MountainProgressTrack: React.FC<MountainProgressTrackProps> = ({
   }
 
   const denseMode = totalPos >= 12;
-  const nodeRadius = denseMode ? 9 : totalPos >= 8 ? 10.5 : 12;
+  const nodeRadius = denseMode ? 9 : totalPos >= 8 ? 10 : 11.5;
 
-  // Separate both hikers cleanly when occupying the same Pos (never overlapping)
   const samePos = playMode === 'local_teams' && redLevel === blueLevel;
-  const atBasecamp = samePos && redLevel === 0 && !redAnim.isWalking && !blueAnim.isWalking;
-  const redSampleT =
-    samePos && !atBasecamp ? Math.max(0.01, redAnim.currentT - 0.022) : redAnim.currentT;
-  const blueSampleT =
-    samePos && !atBasecamp ? Math.min(0.992, blueAnim.currentT + 0.022) : blueAnim.currentT;
+  const atBasecamp =
+    samePos && redLevel === 0 && !redAnim.isWalking && !blueAnim.isWalking;
 
-  const redPoint = sampleScenicTrail(redSampleT, 0);
-  const bluePoint = sampleScenicTrail(blueSampleT, 0);
+  const redPoint = sampleScenicTrail(redAnim.currentT, 0);
+  const bluePoint = sampleScenicTrail(blueAnim.currentT, 0);
 
-  // At Basecamp, stand side-by-side cleanly on the wide foreground dirt road
-  const redX = atBasecamp ? 662 : redPoint.x;
-  const redY = atBasecamp ? 531 : redPoint.y;
-  const blueX = atBasecamp ? 726 : bluePoint.x;
-  const blueY = atBasecamp ? 536 : bluePoint.y;
+  // Perspective scale tuned for 436x562.5 scenic viewBox
+  const redScale = 0.94 - redAnim.currentT * 0.24;
+  const blueScale = 0.94 - blueAnim.currentT * 0.24;
 
-  // Perspective scale: hikers appear slightly larger in the foreground, smaller near the summit
-  const redScale = 0.96 - redSampleT * 0.24;
-  const blueScale = 0.96 - blueSampleT * 0.24;
+  const samePosLaneSpread = Math.max(7, 13 - redAnim.currentT * 5);
+  const redX = atBasecamp
+    ? 592
+    : samePos && !redAnim.isWalking && !blueAnim.isWalking
+      ? redPoint.x - samePosLaneSpread
+      : redPoint.x;
+  const redY = atBasecamp
+    ? 512
+    : samePos && !redAnim.isWalking && !blueAnim.isWalking
+      ? redPoint.y + 2
+      : redPoint.y;
 
-  const redFacing: 1 | -1 = atBasecamp ? -1 : redPoint.tx >= 0 ? 1 : -1;
+  const blueX = atBasecamp
+    ? 644
+    : samePos && !redAnim.isWalking && !blueAnim.isWalking
+      ? bluePoint.x + samePosLaneSpread
+      : bluePoint.x;
+  const blueY = atBasecamp
+    ? 514
+    : samePos && !redAnim.isWalking && !blueAnim.isWalking
+      ? bluePoint.y - 2
+      : bluePoint.y;
+
+  const redFacing: 1 | -1 = atBasecamp ? 1 : redPoint.tx >= 0 ? 1 : -1;
   const blueFacing: 1 | -1 = atBasecamp ? -1 : bluePoint.tx >= 0 ? 1 : -1;
 
   const safeHavenSummary = ladder
@@ -636,7 +701,7 @@ export const MountainProgressTrack: React.FC<MountainProgressTrackProps> = ({
     .map((n) => `Pos ${n.level}`)
     .join(', ');
 
-  // Depth sort hikers so the one lower (closer to camera) renders in front
+  // Depth sort hikers so the one lower on screen (closer to camera) renders in front
   const hikersInOrder: Array<{
     teamId: TeamId;
     badgeLetter: string;
@@ -676,7 +741,7 @@ export const MountainProgressTrack: React.FC<MountainProgressTrackProps> = ({
     <section
       aria-label="Tangga Ekspedisi Gunung Mahameru 3.676 MDPL"
       data-testid="mp-track-full"
-      className="flex h-full min-h-0 flex-col overflow-hidden rounded-3xl border-2 border-amber-300/85 bg-slate-950/90 p-2.5 text-white shadow-xl backdrop-blur-md"
+      className="flex h-full min-h-0 flex-col overflow-hidden rounded-3xl border-2 border-amber-300/85 bg-[#0D2136]/95 p-2 text-white shadow-xl backdrop-blur-md"
     >
       {/* Inline SVG Keyframe Styles for Realistic Walking Hiker Stride */}
       <style>{`
@@ -720,6 +785,10 @@ export const MountainProgressTrack: React.FC<MountainProgressTrackProps> = ({
           0% { opacity: 0.85; transform: translate(0px, 0px) scale(0.7); }
           100% { opacity: 0; transform: translate(-7px, -4px) scale(1.35); }
         }
+        @keyframes mpFlagWave {
+          0%, 100% { transform: skewY(0deg); }
+          50% { transform: skewY(-4deg); }
+        }
         .mp-hiker-bob { animation: mpHikerBob 0.34s ease-in-out infinite; }
         .mp-hiker-march-bob { animation: mpHikerMarchBob 0.72s ease-in-out infinite; }
         .mp-leg-front { transform-origin: 1.5px -11px; animation: mpLegFront 0.34s ease-in-out infinite; }
@@ -731,100 +800,97 @@ export const MountainProgressTrack: React.FC<MountainProgressTrackProps> = ({
         .mp-hiker-ring { transform-origin: 0px 1px; animation: mpRingPulse 1.5s ease-in-out infinite; }
         .mp-dust-puff { animation: mpDustPuff 0.45s ease-out infinite; }
         .mp-dust-puff-2 { animation: mpDustPuff 0.45s ease-out 0.2s infinite; }
+        .mp-flag-wave { transform-origin: 500px 238px; animation: mpFlagWave 2.2s ease-in-out infinite; }
       `}</style>
 
-      {/* Track Header */}
+      {/* Compact Track Header */}
       <div className="shrink-0 text-center">
         <p className="font-display text-sm font-extrabold tracking-tight text-amber-200 lg:text-base">
           Progres Ekspedisi Mahameru
         </p>
-        <p className="mt-0.5 font-mono text-[11px] font-bold text-sky-100 tabular-nums">
+        <p className="font-mono text-[11px] font-bold text-sky-100 tabular-nums">
           {formatAltitudeMdpl(SUMMIT_ALTITUDE_MDPL)} · {totalPos} Pos
           {safeHavenSummary ? ` · Aman: ${safeHavenSummary}` : ''}
         </p>
       </div>
 
-      {/* Scenic Mountain Trail Map with Roadside Edge Pos Markers & Animated Walking Hikers */}
-      <div className="relative mt-2 flex min-h-0 flex-1 items-center justify-center overflow-hidden rounded-2xl border border-amber-200/40 bg-[#4A8BC7]">
+      {/* Full-bleed Scenic Mahameru Trail Map */}
+      <div className="relative mt-1.5 flex min-h-0 flex-1 items-center justify-center overflow-hidden rounded-2xl border border-amber-200/45 bg-gradient-to-b from-sky-900 via-sky-700 to-emerald-950">
         <svg
-          viewBox="376 0 436 562.5"
+          data-testid="mp-track-svg"
+          viewBox={`${MAP_VB_X} ${MAP_VB_Y} ${MAP_VB_W} ${MAP_VB_H}`}
           preserveAspectRatio="xMidYMid slice"
           className="h-full w-full select-none"
           role="img"
-          aria-label={`Peta jalur pendakian ${totalPos} pos menuju Puncak Mahameru 3.676 MDPL`}
+          aria-label={`Peta jalur pendakian ${totalPos} pos dari Basecamp menuju Puncak Mahameru 3.676 MDPL`}
         >
           <defs>
-            <linearGradient id="mpScenicSkyFallback" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="#3B82C4" />
-              <stop offset="48%" stopColor="#8CC4E8" />
-              <stop offset="72%" stopColor="#6B8E23" />
-              <stop offset="100%" stopColor="#2F4F18" />
-            </linearGradient>
             <filter id="mpNodeShadow" x="-30%" y="-30%" width="160%" height="160%">
-              <feDropShadow dx="0" dy="2" stdDeviation="2" floodColor="#0F172A" floodOpacity="0.65" />
+              <feDropShadow
+                dx="0"
+                dy="2"
+                stdDeviation="2.2"
+                floodColor="#0F172A"
+                floodOpacity="0.68"
+              />
             </filter>
           </defs>
 
-          {/* Seamless Sky & Meadow Bleed Beyond Image Top/Bottom on Tall Screens */}
-          <rect
-            x="-200"
-            y="-240"
-            width="1400"
-            height="1040"
-            fill="url(#mpScenicSkyFallback)"
-          />
-
-          {/* User-Uploaded Real Scenic Mahameru Trail Artwork */}
+          {/* Scenic Mountain Trail Artwork */}
           {!bgLoadError && (
             <image
               href={SCENIC_TRAIL_BG_SRC}
               x="0"
               y="0"
-              width={IMG_WIDTH}
-              height={IMG_HEIGHT}
+              width={IMG_W}
+              height={IMG_H}
               preserveAspectRatio="none"
               onError={() => setBgLoadError(true)}
             />
           )}
 
-          {/* Subtle Summit Altitude Callout Pill Next to Flag */}
-          <g transform="translate(740, 102)" filter="url(#mpNodeShadow)">
+          {/* Summit Altitude Callout Pill Beside the Artwork's Red-White Summit Flag */}
+          <g
+            data-testid="mp-summit-flag"
+            transform="translate(746, 102)"
+            filter="url(#mpNodeShadow)"
+          >
             <rect
-              x="-24"
-              y="-11"
-              width="72"
-              height="22"
+              x="-38"
+              y="-12"
+              width="76"
+              height="24"
               rx="7"
               fill="#0F172A"
-              fillOpacity="0.82"
+              fillOpacity="0.86"
               stroke="#FCD34D"
-              strokeWidth="1.3"
+              strokeWidth="1.4"
             />
             <text
-              x="12"
-              y="-1"
+              x="0"
+              y="-1.2"
               textAnchor="middle"
               fill="#FDE68A"
-              fontSize="8"
+              fontSize="7.6"
               fontWeight="900"
               fontFamily="sans-serif"
             >
               PUNCAK
             </text>
             <text
-              x="12"
-              y="7.8"
+              x="0"
+              y="8.4"
               textAnchor="middle"
               fill="#E0F2FE"
               fontSize="7"
-              fontWeight="700"
+              fontWeight="800"
               fontFamily="monospace"
             >
               3.676 MDPL
             </text>
           </g>
 
-          {/* Dynamic Roadside-Edge Pos Markers (1..N) Aligned Strictly Along Trail Shoulders */}
+          {/* Dynamic Roadside-Edge Pos Markers (1..N) Hugging the Trail Shoulders */}
           {posNodes.map(({node, sample}) => {
             const redReached = redLevel >= node.level;
             const blueReached = playMode === 'local_teams' && blueLevel >= node.level;
@@ -861,34 +927,45 @@ export const MountainProgressTrack: React.FC<MountainProgressTrackProps> = ({
               isOccupied ||
               node.level === 1;
 
-            const tagW = node.isSummit ? 58 : node.isSafeHaven ? 50 : 34;
+            const tagW = node.isSummit ? 58 : node.isSafeHaven ? 52 : 38;
+            const tagH = 15;
             const preferredSide: 'left' | 'right' = node.isSummit
               ? 'left'
-              : sample.labelSide;
+              : sample.edgeX > MAP_VB_X + MAP_VB_W - 88
+                ? 'left'
+                : sample.edgeX < MAP_VB_X + 88
+                  ? 'right'
+                  : sample.labelSide;
             const tagX =
               preferredSide === 'right'
-                ? Math.min(782 - tagW, sample.edgeX + nodeRadius + 4)
-                : Math.max(396, sample.edgeX - nodeRadius - 4 - tagW);
+                ? Math.min(MAP_VB_X + MAP_VB_W - 10 - tagW, sample.edgeX + nodeRadius + 4)
+                : Math.max(MAP_VB_X + 10, sample.edgeX - nodeRadius - 4 - tagW);
 
             return (
               <g key={node.id} data-testid={`mp-ladder-node-${node.id}`}>
-                {/* Subtle roadside tether tick from trail edge to signpost */}
+                {/* Roadside tether from dirt-path centerline point to shoulder signpost */}
                 <line
                   x1={sample.x.toFixed(1)}
                   y1={sample.y.toFixed(1)}
                   x2={sample.edgeX.toFixed(1)}
                   y2={sample.edgeY.toFixed(1)}
                   stroke="#FFFFFF"
-                  strokeWidth="1.5"
-                  strokeDasharray="2 2"
-                  opacity="0.72"
+                  strokeWidth="1.6"
+                  strokeDasharray="2.5 2.5"
+                  opacity="0.78"
                 />
                 <circle
                   cx={sample.x.toFixed(1)}
                   cy={sample.y.toFixed(1)}
-                  r="2.4"
-                  fill={node.isSummit ? '#FDE047' : node.isSafeHaven ? '#34D399' : '#FFFFFF'}
-                  opacity="0.85"
+                  r="2.6"
+                  fill={
+                    node.isSummit
+                      ? '#FDE047'
+                      : node.isSafeHaven
+                        ? '#34D399'
+                        : '#FFFFFF'
+                  }
+                  opacity="0.92"
                 />
 
                 {/* Safe Haven outer dashed emerald halo */}
@@ -896,19 +973,19 @@ export const MountainProgressTrack: React.FC<MountainProgressTrackProps> = ({
                   <circle
                     cx={sample.edgeX.toFixed(1)}
                     cy={sample.edgeY.toFixed(1)}
-                    r={nodeRadius + 4}
+                    r={nodeRadius + 3.8}
                     fill="none"
                     stroke="#34D399"
-                    strokeWidth="2.2"
-                    strokeDasharray="3 2"
+                    strokeWidth="2.1"
+                    strokeDasharray="3.2 2.2"
                   />
                 )}
 
-                {/* Roadside Signpost Stake & Number Disc */}
+                {/* Wooden Roadside Signpost Stake & Pos Disc */}
                 <g filter="url(#mpNodeShadow)">
                   <line
                     x1={sample.edgeX.toFixed(1)}
-                    y1={(sample.edgeY + nodeRadius - 1).toFixed(1)}
+                    y1={(sample.edgeY + nodeRadius - 0.5).toFixed(1)}
                     x2={sample.edgeX.toFixed(1)}
                     y2={(sample.edgeY + nodeRadius + 6).toFixed(1)}
                     stroke="#78350F"
@@ -925,7 +1002,7 @@ export const MountainProgressTrack: React.FC<MountainProgressTrackProps> = ({
                   />
                   <text
                     x={sample.edgeX.toFixed(1)}
-                    y={(sample.edgeY + 3.4).toFixed(1)}
+                    y={(sample.edgeY + 3.5).toFixed(1)}
                     textAnchor="middle"
                     fill={
                       node.isSafeHaven || node.isSummit
@@ -934,7 +1011,7 @@ export const MountainProgressTrack: React.FC<MountainProgressTrackProps> = ({
                           ? '#FFFFFF'
                           : '#451A03'
                     }
-                    fontSize={denseMode ? '8.5' : '9.5'}
+                    fontSize={denseMode ? '8.5' : '10'}
                     fontWeight="900"
                     fontFamily="monospace"
                   >
@@ -947,9 +1024,9 @@ export const MountainProgressTrack: React.FC<MountainProgressTrackProps> = ({
                   <g>
                     <rect
                       x={tagX.toFixed(1)}
-                      y={(sample.edgeY - 7.5).toFixed(1)}
+                      y={(sample.edgeY - tagH / 2).toFixed(1)}
                       width={tagW}
-                      height="15"
+                      height={tagH}
                       rx="5"
                       fill={
                         node.isSummit
@@ -958,7 +1035,7 @@ export const MountainProgressTrack: React.FC<MountainProgressTrackProps> = ({
                             ? '#064E3B'
                             : '#0F172A'
                       }
-                      fillOpacity="0.84"
+                      fillOpacity="0.88"
                       stroke={
                         node.isSummit
                           ? '#FCD34D'
@@ -966,8 +1043,8 @@ export const MountainProgressTrack: React.FC<MountainProgressTrackProps> = ({
                             ? '#6EE7B7'
                             : '#FFFFFF'
                       }
-                      strokeOpacity="0.45"
-                      strokeWidth="0.9"
+                      strokeOpacity="0.6"
+                      strokeWidth="1"
                     />
                     <text
                       x={(tagX + tagW / 2).toFixed(1)}
@@ -992,33 +1069,36 @@ export const MountainProgressTrack: React.FC<MountainProgressTrackProps> = ({
             );
           })}
 
-          {/* Basecamp Start Pill */}
-          <g transform="translate(694, 551)">
+          {/* Basecamp START Pill */}
+          <g
+            data-testid="mp-basecamp-start"
+            transform="translate(618, 538)"
+            filter="url(#mpNodeShadow)"
+          >
             <rect
-              x="-44"
-              y="-9"
-              width="88"
-              height="16"
+              x="-58"
+              y="-9.5"
+              width="116"
+              height="18"
               rx="6"
-              fill="#0F172A"
-              fillOpacity="0.82"
+              fill="#064E3B"
+              fillOpacity="0.9"
               stroke="#86EFAC"
-              strokeOpacity="0.65"
-              strokeWidth="1"
+              strokeWidth="1.2"
             />
             <text
-              y="2.2"
+              y="2.6"
               textAnchor="middle"
-              fill="#BBF7D0"
+              fill="#ECFDF5"
               fontSize="8"
-              fontWeight="800"
+              fontWeight="900"
               fontFamily="sans-serif"
             >
-              BASECAMP · POS 0
+              START · BASECAMP (POS 0)
             </text>
           </g>
 
-          {/* Animated Walking Expedition Hikers (Depth-Sorted on the Dirt Trail) */}
+          {/* Animated Walking Expedition Hikers (Centered on the Dirt Path, Depth-Sorted) */}
           {hikersInOrder.map((hiker) => (
             <ExpeditionHiker
               key={hiker.teamId}
@@ -1037,7 +1117,7 @@ export const MountainProgressTrack: React.FC<MountainProgressTrackProps> = ({
       </div>
 
       {/* Bottom Legend (Unboxed Clean Typographic Metadata) */}
-      <div className="mt-2 flex shrink-0 flex-wrap items-center justify-center gap-x-3 gap-y-1 border-t border-white/15 pt-2 text-[11px] font-bold text-slate-200">
+      <div className="mt-1.5 flex shrink-0 flex-wrap items-center justify-center gap-x-3 gap-y-1 border-t border-white/15 pt-1.5 text-[11px] font-bold text-slate-200">
         <span className="inline-flex items-center gap-1.5">
           <span className="inline-block h-2.5 w-2.5 rounded-full bg-red-500 ring-1 ring-white" />
           <span className="truncate max-w-[90px]">{redName}</span>
