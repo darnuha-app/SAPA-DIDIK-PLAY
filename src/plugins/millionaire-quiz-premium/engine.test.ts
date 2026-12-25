@@ -3,6 +3,7 @@ import test from 'node:test';
 import type {QuestionItemRecord} from '../../sdk';
 import {
   DEFAULT_MILLIONAIRE_PRO_CONFIG,
+  DEFAULT_WRONG_PENALTY_SECONDS,
   MILLIONAIRE_PRO_GAME_ID,
   SUMMIT_ALTITUDE_MDPL,
   adjustAskClassVote,
@@ -21,15 +22,21 @@ import {
   getHintOrSwapAvailability,
   getSecuredSafeHavenAltitude,
   getSharedPromptSnapshot,
+  getTeamCurrentQuestion,
+  getTeamEliminatedOptions,
+  getTeamPenaltyRemainingMs,
   getTeamTurnStatus,
   inspectAndExtractPlayableMountainQuestions,
+  isIndependentRaceMode,
   lockSelectedAnswer,
+  normalizeWrongPenaltySeconds,
   openAskClass,
   resolveAnswerReveal,
   resolveMillionaireProKeyboardAction,
   selectOption,
   setAtmospherePreference,
   simulateAskClassPoll,
+  tickIndependentRacePenalties,
   tickQuestionTimer,
   togglePauseMillionairePro,
   walkAwaySafe,
@@ -564,5 +571,90 @@ test('FAST RACE (Adu Cepat): both teams can claim simultaneously, wrong first ta
   assert.equal(neutralTimeout.nextState.phase, 'round_feedback');
   assert.equal(neutralTimeout.nextState.teams.blue.reachedLevel, 2);
 });
+
+test('INDEPENDENT RACE (Balap Puncak - Model 2 Cara A): separate decks, non-blocking wrong penalty cooldown, per-team 50:50, and first-to-summit victory', () => {
+  assert.equal(DEFAULT_WRONG_PENALTY_SECONDS, 3);
+  assert.equal(normalizeWrongPenaltySeconds(undefined), 3);
+  assert.equal(normalizeWrongPenaltySeconds(0), 1);
+  assert.equal(normalizeWrongPenaltySeconds(25), 15);
+  assert.equal(normalizeWrongPenaltySeconds(5), 5);
+
+  const questions = makeSyntheticQuestions(3);
+  let state = createInitialMillionaireProState(
+    {
+      playMode: 'local_teams',
+      teamCompetitionMode: 'independent_race',
+      wrongPenaltySeconds: 5,
+      confirmationMode: 'confirm',
+      timerSeconds: 30,
+      teamNames: ['Tim Merah', 'Tim Biru'],
+    },
+    questions,
+    12345,
+  );
+
+  assert.equal(isIndependentRaceMode(state), true);
+  assert.equal(state.remainingTimerMs, null);
+  assert.equal(getTeamTurnStatus(state, 'red'), 'BALAP');
+  assert.equal(getTeamTurnStatus(state, 'blue'), 'BALAP');
+
+  // Red & Blue start on different questions when N >= 2
+  const redQ0 = getTeamCurrentQuestion(state, 'red');
+  const blueQ0 = getTeamCurrentQuestion(state, 'blue');
+  assert.ok(redQ0 && blueQ0);
+  assert.notEqual(redQ0.id, blueQ0.id);
+
+  // Per-team 50:50 eliminates options ONLY on Red's lane, leaving Blue untouched
+  const ffRed = applyFiftyFifty(state, () => 0.25, 'red');
+  assert.equal(ffRed.applied, true);
+  state = ffRed.nextState;
+  assert.equal(getTeamEliminatedOptions(state, 'red').length, 2);
+  assert.equal(getTeamEliminatedOptions(state, 'blue').length, 0);
+
+  // Red answers WRONG (index 0 when correct is index 1) -> ONLY Red enters 5s PENALTI
+  const redWrong = selectOption(state, 0, 'red', 20000);
+  assert.equal(redWrong.action, 'locked');
+  state = redWrong.nextState;
+  assert.equal(getTeamTurnStatus(state, 'red'), 'PENALTI');
+  assert.equal(getTeamPenaltyRemainingMs(state, 'red'), 5000);
+  assert.equal(state.teams.red.reachedLevel, 0);
+  assert.equal(getTeamTurnStatus(state, 'blue'), 'BALAP');
+  assert.equal(getTeamPenaltyRemainingMs(state, 'blue'), 0);
+
+  // While Red is locked in PENALTI, Red taps are ignored
+  assert.equal(selectOption(state, 1, 'red', 20500).action, 'ignored');
+
+  // Meanwhile Blue answers RIGHT immediately and climbs to Pos 1 without blocking Red!
+  const blueRight1 = selectOption(state, 1, 'blue', 21000);
+  assert.equal(blueRight1.action, 'locked');
+  state = blueRight1.nextState;
+  assert.equal(state.teams.blue.reachedLevel, 1);
+  assert.equal(getTeamTurnStatus(state, 'red'), 'PENALTI');
+  assert.notEqual(getTeamCurrentQuestion(state, 'blue')?.id, blueQ0.id);
+
+  // Tick 2000ms -> Red still has 3000ms remaining
+  state = tickIndependentRacePenalties(state, 2000);
+  assert.equal(getTeamPenaltyRemainingMs(state, 'red'), 3000);
+  assert.equal(getTeamTurnStatus(state, 'red'), 'PENALTI');
+
+  // Tick remaining 3000ms -> Red unlocks on a fresh question!
+  state = tickIndependentRacePenalties(state, 3000);
+  assert.equal(getTeamPenaltyRemainingMs(state, 'red'), 0);
+  assert.equal(getTeamTurnStatus(state, 'red'), 'BALAP');
+  assert.notEqual(getTeamCurrentQuestion(state, 'red')?.id, redQ0.id);
+
+  // Blue races to Pos 2 and Pos 3 (Summit!) -> instant WINNER for right side
+  state = selectOption(state, 1, 'blue', 26000).nextState;
+  assert.equal(state.teams.blue.reachedLevel, 2);
+  assert.equal(state.phase, 'playing');
+
+  state = selectOption(state, 1, 'blue', 27000).nextState;
+  assert.equal(state.teams.blue.reachedLevel, 3);
+  assert.equal(state.teams.blue.currentAltitude, SUMMIT_ALTITUDE_MDPL);
+  assert.equal(state.phase, 'finished');
+  assert.equal(state.endStatus, 'WINNER');
+  assert.equal(state.winnerSide, 'right');
+});
+
 
 

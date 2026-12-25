@@ -6,6 +6,7 @@ import {
   Compass,
   Crown,
   Flag,
+  Flame,
   HelpCircle,
   Lightbulb,
   Lock,
@@ -63,9 +64,14 @@ import {
   getFiftyFiftyAvailability,
   getHintOrSwapAvailability,
   getSharedPromptSnapshot,
+  getTeamActiveHint,
+  getTeamCurrentQuestion,
+  getTeamEliminatedOptions,
   getTeamTurnStatus,
   inspectAndExtractPlayableMountainQuestions,
+  isIndependentRaceMode,
   lockSelectedAnswer,
+  normalizeWrongPenaltySeconds,
   openAskClass,
   resolveAnswerReveal,
   resolveMillionaireProKeyboardAction,
@@ -73,6 +79,7 @@ import {
   selectOption,
   setAtmospherePreference,
   simulateAskClassPoll,
+  tickIndependentRacePenalties,
   tickQuestionTimer,
   togglePauseMillionairePro,
   walkAwaySafe,
@@ -147,31 +154,51 @@ const TeamArenaPanel: React.FC<TeamArenaPanelProps> = ({
 }) => {
   const isRed = team.id === 'red';
   const isFastRace = sharedPrompt.isFastRace;
+  const isIndependentRace = sharedPrompt.isIndependentRace;
+  const lane = isIndependentRace ? (gameState.teamRace?.[team.id] ?? null) : null;
+  const penaltyRemainingMs = lane?.penaltyRemainingMs ?? 0;
+  const penaltyDurationMs = lane?.penaltyDurationMs ?? 3000;
+  const isInPenalty = isIndependentRace && penaltyRemainingMs > 0;
   const turnStatus = getTeamTurnStatus(gameState, team.id);
   const isMyTurn =
     isSolo ||
     turnStatus === 'GILIRAN' ||
     turnStatus === 'ADU CEPAT' ||
-    turnStatus === 'REBUT';
+    turnStatus === 'REBUT' ||
+    turnStatus === 'BALAP';
   const isClaimedByMe = isSolo || gameState.activeTeam === team.id;
   const isPlaying = gameState.phase === 'playing';
   const isRevealing = gameState.phase === 'revealing';
   const isFeedback = gameState.phase === 'round_feedback';
   const canInteract = isMyTurn && isPlaying && !gameState.askClassOpen;
 
-  const question = sharedPrompt.question;
+  const question = isIndependentRace
+    ? getTeamCurrentQuestion(gameState, team.id)
+    : sharedPrompt.question;
+  const eliminatedOptions = isIndependentRace
+    ? getTeamEliminatedOptions(gameState, team.id)
+    : sharedPrompt.eliminatedOptionIndices;
+  const activeHintText = isIndependentRace
+    ? getTeamActiveHint(gameState, team.id)
+    : sharedPrompt.activeHintText;
+  const swappedQuestionNotice = isIndependentRace
+    ? Boolean(lane?.swappedQuestionNotice)
+    : sharedPrompt.swappedQuestionNotice;
+
   const fiftyAvail = getFiftyFiftyAvailability(gameState, team.id);
   const askAvail = getAskClassAvailability(gameState, team.id);
   const hintAvail = getHintOrSwapAvailability(gameState, team.id);
 
   const crestKey: MillionaireProAssetKey = isRed ? 'crestRed' : 'crestBlue';
-  const accentBorder = isRed
-    ? isMyTurn
-      ? 'border-red-500 ring-2 ring-red-400/70'
-      : 'border-red-300/60'
-    : isMyTurn
-      ? 'border-blue-500 ring-2 ring-blue-400/70'
-      : 'border-blue-300/60';
+  const accentBorder = isInPenalty
+    ? 'border-rose-500 ring-2 ring-rose-400/70'
+    : isRed
+      ? isMyTurn
+        ? 'border-red-500 ring-2 ring-red-400/70'
+        : 'border-red-300/60'
+      : isMyTurn
+        ? 'border-blue-500 ring-2 ring-blue-400/70'
+        : 'border-blue-300/60';
 
   const headerGradient = isRed
     ? 'from-red-700 via-red-600 to-rose-700'
@@ -182,6 +209,7 @@ const TeamArenaPanel: React.FC<TeamArenaPanelProps> = ({
     : 'border-blue-300 bg-gradient-to-b from-blue-500 to-blue-600 text-white hover:from-blue-400 hover:to-blue-500';
 
   const showLastOutcomeHere =
+    !isIndependentRace &&
     isFeedback &&
     (gameState.lastOutcome?.teamId === team.id ||
       (isFastRace &&
@@ -224,26 +252,40 @@ const TeamArenaPanel: React.FC<TeamArenaPanelProps> = ({
           </div>
         </div>
 
-        {/* Explicit Turn Guard / Fast-Race Badge */}
+        {/* Explicit Turn Guard / Fast-Race / Balap Puncak Badge */}
         <div className="flex shrink-0 flex-col items-end gap-1">
           <span
             data-testid={`mp-turn-badge-${team.id}`}
-            className={`inline-flex min-h-[28px] items-center justify-center gap-1 rounded-lg px-2.5 text-[11px] font-black tracking-wide whitespace-nowrap ${
-              turnStatus === 'GILIRAN' || turnStatus === 'ADU CEPAT'
-                ? 'bg-amber-300 text-slate-950 shadow-sm'
-                : turnStatus === 'REBUT'
-                  ? 'bg-emerald-300 text-emerald-950 shadow-sm'
-                  : turnStatus === 'TERKUNCI'
-                    ? 'bg-rose-950/60 text-rose-200'
-                    : turnStatus === 'AMAN'
-                      ? 'bg-emerald-200 text-emerald-950'
-                      : 'bg-slate-950/45 text-white/90'
+            className={`inline-flex min-h-[28px] items-center justify-center gap-1 rounded-lg px-2.5 text-[11px] font-black tracking-wide whitespace-nowrap tabular-nums ${
+              turnStatus === 'BALAP'
+                ? 'bg-orange-400 text-slate-950 shadow-sm'
+                : turnStatus === 'PENALTI'
+                  ? 'bg-rose-600 text-white shadow-sm'
+                  : turnStatus === 'GILIRAN' || turnStatus === 'ADU CEPAT'
+                    ? 'bg-amber-300 text-slate-950 shadow-sm'
+                    : turnStatus === 'REBUT'
+                      ? 'bg-emerald-300 text-emerald-950 shadow-sm'
+                      : turnStatus === 'TERKUNCI'
+                        ? 'bg-rose-950/60 text-rose-200'
+                        : turnStatus === 'AMAN'
+                          ? 'bg-emerald-200 text-emerald-950'
+                          : 'bg-slate-950/45 text-white/90'
             }`}
           >
             {turnStatus === 'ADU CEPAT' && (
               <Zap className="h-3 w-3 shrink-0 fill-current" aria-hidden="true" />
             )}
-            <span>{turnStatus}</span>
+            {turnStatus === 'BALAP' && (
+              <Flame className="h-3 w-3 shrink-0 fill-current" aria-hidden="true" />
+            )}
+            {turnStatus === 'PENALTI' && (
+              <Clock className="h-3 w-3 shrink-0" aria-hidden="true" />
+            )}
+            <span>
+              {turnStatus === 'PENALTI'
+                ? `PENALTI ${(penaltyRemainingMs / 1000).toFixed(1)}d`
+                : turnStatus}
+            </span>
           </span>
           {team.streak >= 2 && (
             <span className="font-mono text-[11px] font-extrabold text-amber-200 tabular-nums">
@@ -253,7 +295,7 @@ const TeamArenaPanel: React.FC<TeamArenaPanelProps> = ({
         </div>
       </header>
 
-      {/* Shared Prompt & Options Body */}
+      {/* Shared / Per-Team Prompt & Options Body */}
       <div
         className={`flex min-h-0 flex-1 flex-col justify-between overflow-y-auto p-3 sm:p-4 ${
           childTouchZone ? 'pt-4' : ''
@@ -263,7 +305,9 @@ const TeamArenaPanel: React.FC<TeamArenaPanelProps> = ({
           {/* Question Header Metadata (Unboxed Clean Text) */}
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-amber-200/90 pb-2 text-xs font-extrabold text-amber-900">
             <span>
-              SOAL {sharedPrompt.questionNumber} / {sharedPrompt.totalQuestions}
+              {isIndependentRace
+                ? `MENUJU POS ${Math.min(gameState.ladder.length, team.reachedLevel + 1)} / ${gameState.ladder.length}`
+                : `SOAL ${sharedPrompt.questionNumber} / ${sharedPrompt.totalQuestions}`}
               {question?.tipe === 'boolean' ? ' · Benar / Salah' : ''}
             </span>
             <span className="truncate max-w-[160px] text-slate-600">
@@ -310,18 +354,18 @@ const TeamArenaPanel: React.FC<TeamArenaPanelProps> = ({
               )}
 
               {/* Lifeline 3 Hint / Swap Notice */}
-              {sharedPrompt.activeHintText && isMyTurn && (
+              {activeHintText && isMyTurn && (
                 <div
                   role="status"
                   data-testid="mp-active-hint-banner"
                   className="mt-2.5 flex items-start gap-2 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-bold text-amber-950"
                 >
                   <Lightbulb className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" aria-hidden="true" />
-                  <span>{sharedPrompt.activeHintText}</span>
+                  <span>{activeHintText}</span>
                 </div>
               )}
 
-              {sharedPrompt.swappedQuestionNotice && isMyTurn && (
+              {swappedQuestionNotice && isMyTurn && (
                 <div
                   role="status"
                   className="mt-2 flex items-center gap-1.5 rounded-xl border border-sky-200 bg-sky-50 px-3 py-1.5 text-xs font-bold text-sky-900"
@@ -377,6 +421,61 @@ const TeamArenaPanel: React.FC<TeamArenaPanelProps> = ({
 
         {/* Interactive A-D Option Grid + Confirm / Next CTA + Lifelines */}
         <div className="mt-3 space-y-2.5">
+          {/* Balap Puncak: Per-team wrong-answer lockout countdown */}
+          {isInPenalty && (
+            <div
+              role="status"
+              data-testid={`mp-penalty-banner-${team.id}`}
+              className="overflow-hidden rounded-xl border-2 border-rose-400 bg-rose-50 px-3 py-2 text-xs font-extrabold text-rose-950"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="flex items-center gap-1.5">
+                  <XCircle className="h-4 w-4 shrink-0 text-rose-600" aria-hidden="true" />
+                  <span>Belum tepat! Panel terkunci sementara</span>
+                </span>
+                <span className="font-mono text-sm font-black text-rose-700 tabular-nums">
+                  {(penaltyRemainingMs / 1000).toFixed(1)}d
+                </span>
+              </div>
+              <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-rose-200">
+                <div
+                  className="h-full rounded-full bg-rose-600 transition-[width] duration-100 ease-linear"
+                  style={{
+                    width: `${Math.max(
+                      0,
+                      Math.min(100, (penaltyRemainingMs / Math.max(1, penaltyDurationMs)) * 100),
+                    )}%`,
+                  }}
+                />
+              </div>
+            </div>
+          )}
+
+          {/* Balap Puncak: Non-blocking celebratory climb micro-banner */}
+          {isIndependentRace &&
+            !isInPenalty &&
+            isPlaying &&
+            lane?.lastFeedback?.result === 'correct' && (
+              <div
+                role="status"
+                data-testid={`mp-race-flash-${team.id}`}
+                className="flex items-center justify-center gap-1.5 rounded-xl border border-emerald-300 bg-emerald-50 px-3 py-1.5 text-xs font-extrabold text-emerald-900"
+              >
+                <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-600" aria-hidden="true" />
+                <span>
+                  Benar! Naik ke Pos {lane.lastFeedback.toLevel} (+
+                  {lane.lastFeedback.pointsDelta} PTS) — lanjut!
+                </span>
+              </div>
+            )}
+
+          {isIndependentRace && !isInPenalty && isPlaying && turnStatus === 'BALAP' && (
+            <p className="text-center text-[11px] font-extrabold text-orange-800">
+              Balap Puncak! Langsung jawab secepat mungkin · Tombol{' '}
+              {isRed ? '1–4 / Q–R' : '7–0 / U–P'}
+            </p>
+          )}
+
           {isFastRace && isPlaying && turnStatus === 'REBUT' && (
             <div
               role="status"
@@ -390,11 +489,11 @@ const TeamArenaPanel: React.FC<TeamArenaPanelProps> = ({
 
           {isFastRace && isPlaying && turnStatus === 'ADU CEPAT' && (
             <p className="text-center text-[11px] font-extrabold text-amber-800">
-              Adu Cepat! Sentuh jawaban tercepat · Tombol {isRed ? '1–4 / Q–R' : '7–0 / U–P'}
+              Adu Rebutan! Sentuh jawaban tercepat · Tombol {isRed ? '1–4 / Q–R' : '7–0 / U–P'}
             </p>
           )}
 
-          {!isMyTurn && !isFeedback && (
+          {!isMyTurn && !isFeedback && !isInPenalty && (
             <p className="text-center text-xs font-extrabold text-slate-500">
               {turnStatus === 'AMAN'
                 ? 'Skor sudah diamankan — menunggu lawan selesai.'
@@ -411,19 +510,25 @@ const TeamArenaPanel: React.FC<TeamArenaPanelProps> = ({
               }`}
             >
               {question.options.map((opt, idx) => {
-                const isEliminated = sharedPrompt.eliminatedOptionIndices.includes(idx);
+                const isEliminated = eliminatedOptions.includes(idx);
                 const isSelected =
-                  isClaimedByMe && sharedPrompt.selectedOptionIndex === idx;
+                  !isIndependentRace &&
+                  isClaimedByMe &&
+                  sharedPrompt.selectedOptionIndex === idx;
                 const isLocked =
-                  isClaimedByMe && sharedPrompt.lockedOptionIndex === idx;
+                  !isIndependentRace &&
+                  isClaimedByMe &&
+                  sharedPrompt.lockedOptionIndex === idx;
                 const isCorrectRevealed =
+                  !isIndependentRace &&
                   sharedPrompt.revealedCorrectIndex === idx &&
                   (isFeedback || gameState.phase === 'finished');
                 const isWrongLocked =
-                  isLocked &&
-                  sharedPrompt.revealedCorrectIndex !== null &&
-                  sharedPrompt.revealedCorrectIndex !== idx &&
-                  isFeedback;
+                  (isInPenalty && lane?.wrongOptionIndex === idx) ||
+                  (isLocked &&
+                    sharedPrompt.revealedCorrectIndex !== null &&
+                    sharedPrompt.revealedCorrectIndex !== idx &&
+                    isFeedback);
 
                 let stateClasses = optionDefaultTone;
                 if (isEliminated) {
@@ -468,9 +573,10 @@ const TeamArenaPanel: React.FC<TeamArenaPanelProps> = ({
             </div>
           )}
 
-          {/* Confirm Lock Button (when confirm mode & option selected, non-fast-race) */}
+          {/* Confirm Lock Button (when confirm mode & option selected, non-fast-race & non-independent-race) */}
           {canInteract &&
             !isFastRace &&
+            !isIndependentRace &&
             gameState.config.confirmationMode === 'confirm' &&
             sharedPrompt.selectedOptionIndex !== null && (
               <button
@@ -601,6 +707,7 @@ export const MillionaireProGame: React.FC<GameStagePluginProps> = ({
 
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [walkAwayTeamPending, setWalkAwayTeamPending] = useState<TeamId | null>(null);
+  const [mobileRaceTeam, setMobileRaceTeam] = useState<TeamId>('red');
   const [reducedMotion, setReducedMotion] = useState<boolean>(() =>
     gameMotion.isReduced(),
   );
@@ -795,6 +902,46 @@ export const MillionaireProGame: React.FC<GameStagePluginProps> = ({
     };
   }, [shouldTickTimer, playSfx]);
 
+  // Independent Race (Balap Puncak) per-team wrong-answer lockout countdown ticker
+  const shouldTickRacePenalties =
+    gameState !== null &&
+    isIndependentRaceMode(gameState) &&
+    gameState.phase === 'playing' &&
+    !gameState.askClassOpen &&
+    !walkAwayDialogOpen &&
+    ((gameState.teamRace?.red.penaltyRemainingMs ?? 0) > 0 ||
+      (gameState.teamRace?.blue.penaltyRemainingMs ?? 0) > 0);
+
+  useEffect(() => {
+    if (!shouldTickRacePenalties) return;
+
+    let lastTick = Date.now();
+    const intervalId = window.setInterval(() => {
+      const now = Date.now();
+      const deltaMs = Math.min(Math.max(now - lastTick, 0), 500);
+      lastTick = now;
+
+      const current = gameStateRef.current;
+      if (
+        !current ||
+        !isIndependentRaceMode(current) ||
+        current.phase !== 'playing' ||
+        current.askClassOpen
+      ) {
+        return;
+      }
+      const next = tickIndependentRacePenalties(current, deltaMs);
+      if (next !== current) {
+        gameStateRef.current = next;
+        setGameState(next);
+      }
+    }, 100);
+
+    return () => {
+      window.clearInterval(intervalId);
+    };
+  }, [shouldTickRacePenalties]);
+
   // Save EXACTLY 1 SessionScoreRecord per finished session
   useEffect(() => {
     if (!gameState || gameState.phase !== 'finished' || !activePack) {
@@ -862,7 +1009,7 @@ export const MillionaireProGame: React.FC<GameStagePluginProps> = ({
     (optionIndex: number, actingTeam?: TeamId) => {
       const current = gameStateRef.current;
       if (!current) return;
-      const res = selectOption(current, optionIndex, actingTeam);
+      const res = selectOption(current, optionIndex, actingTeam, Date.now());
       if (res.nextState !== current) {
         gameStateRef.current = res.nextState;
         setGameState(res.nextState);
@@ -871,7 +1018,20 @@ export const MillionaireProGame: React.FC<GameStagePluginProps> = ({
         playSfx(() => gameSfx.playClick());
       } else if (res.action === 'locked') {
         hybridAudioPlayer.stop();
-        playSfx(() => gameSfx.playPullStep());
+        if (isIndependentRaceMode(res.nextState)) {
+          const teamKey = actingTeam ?? current.activeTeam;
+          if (res.nextState.phase === 'finished') {
+            playSfx(() => gameSfx.playPodiumFanfare());
+          } else if (
+            res.nextState.teamRace?.[teamKey]?.lastFeedback?.result === 'correct'
+          ) {
+            playSfx(() => gameSfx.playCorrect());
+          } else {
+            playSfx(() => gameSfx.playWrong());
+          }
+        } else {
+          playSfx(() => gameSfx.playPullStep());
+        }
       }
     },
     [playSfx],
@@ -1334,19 +1494,29 @@ export const MillionaireProGame: React.FC<GameStagePluginProps> = ({
                 <p className="truncate font-display text-sm font-black tracking-tight text-amber-200 sm:text-base">
                   Puncak Juara Ilmu Pro
                 </p>
+                {sharedPrompt.isIndependentRace && (
+                  <span
+                    data-testid="mp-hud-independent-race-badge"
+                    className="inline-flex shrink-0 items-center gap-0.5 rounded-md bg-orange-500 px-1.5 py-0.5 text-[10px] font-black text-white"
+                  >
+                    <Flame className="h-3 w-3 fill-current" aria-hidden="true" />
+                    <span>BALAP PUNCAK</span>
+                  </span>
+                )}
                 {sharedPrompt.isFastRace && (
                   <span
                     data-testid="mp-hud-fast-race-badge"
                     className="inline-flex shrink-0 items-center gap-0.5 rounded-md bg-amber-400 px-1.5 py-0.5 text-[10px] font-black text-slate-950"
                   >
                     <Zap className="h-3 w-3 fill-current" aria-hidden="true" />
-                    <span>ADU CEPAT</span>
+                    <span>ADU REBUTAN</span>
                   </span>
                 )}
               </div>
               <p className="text-[11px] font-semibold text-sky-100 tabular-nums">
-                Soal {sharedPrompt.questionNumber}/{sharedPrompt.totalQuestions} ·{' '}
-                {formatAltitudeMdpl(SUMMIT_ALTITUDE_MDPL)}
+                {sharedPrompt.isIndependentRace
+                  ? `Balap ${gameState.ladder.length} Pos · Penalti ${normalizeWrongPenaltySeconds(gameState.config.wrongPenaltySeconds)}d · ${formatAltitudeMdpl(SUMMIT_ALTITUDE_MDPL)}`
+                  : `Soal ${sharedPrompt.questionNumber}/${sharedPrompt.totalQuestions} · ${formatAltitudeMdpl(SUMMIT_ALTITUDE_MDPL)}`}
               </p>
             </div>
           </div>
@@ -1463,16 +1633,27 @@ export const MillionaireProGame: React.FC<GameStagePluginProps> = ({
                 const t = gameState.teams[tid];
                 const badge = getTeamTurnStatus(gameState, tid);
                 const active =
-                  badge === 'GILIRAN' || badge === 'ADU CEPAT' || badge === 'REBUT';
+                  badge === 'GILIRAN' ||
+                  badge === 'ADU CEPAT' ||
+                  badge === 'REBUT' ||
+                  badge === 'BALAP';
+                const isSelectedMobile =
+                  sharedPrompt.isIndependentRace && mobileRaceTeam === tid;
                 return (
-                  <div
+                  <button
                     key={tid}
-                    className={`flex items-center justify-between gap-1.5 rounded-xl border-2 px-2.5 py-1.5 text-white ${
+                    type="button"
+                    onClick={() => {
+                      if (sharedPrompt.isIndependentRace) {
+                        setMobileRaceTeam(tid);
+                      }
+                    }}
+                    className={`flex items-center justify-between gap-1.5 rounded-xl border-2 px-2.5 py-1.5 text-left text-white ${
                       tid === 'red'
-                        ? active
+                        ? active || isSelectedMobile
                           ? 'border-amber-300 bg-red-600'
                           : 'border-red-400/50 bg-red-900/75 opacity-80'
-                        : active
+                        : active || isSelectedMobile
                           ? 'border-amber-300 bg-blue-600'
                           : 'border-blue-400/50 bg-blue-900/75 opacity-80'
                     }`}
@@ -1485,14 +1666,16 @@ export const MillionaireProGame: React.FC<GameStagePluginProps> = ({
                     </div>
                     <span
                       className={`shrink-0 rounded-md px-1.5 py-0.5 text-[10px] font-black ${
-                        active
-                          ? 'bg-amber-300 text-slate-950'
-                          : 'bg-black/30 text-white/85'
+                        badge === 'PENALTI'
+                          ? 'bg-rose-600 text-white'
+                          : active
+                            ? 'bg-amber-300 text-slate-950'
+                            : 'bg-black/30 text-white/85'
                       }`}
                     >
                       {badge}
                     </span>
-                  </div>
+                  </button>
                 );
               })}
             </div>
@@ -1501,7 +1684,7 @@ export const MillionaireProGame: React.FC<GameStagePluginProps> = ({
           <MountainProgressTrack
             ladder={gameState.ladder}
             playMode={gameState.config.playMode}
-            isFastRace={sharedPrompt.isFastRace}
+            isFastRace={sharedPrompt.isFastRace || sharedPrompt.isIndependentRace}
             redLevel={gameState.teams.red.reachedLevel}
             blueLevel={gameState.teams.blue.reachedLevel}
             redName={gameState.teams.red.name}
@@ -1558,7 +1741,11 @@ export const MillionaireProGame: React.FC<GameStagePluginProps> = ({
             {/* Mobile Portrait (< 640px): Single Full-Width Active Team Card (>=44px tap targets) */}
             <div className="min-h-0 flex-1 sm:hidden">
               <TeamArenaPanel
-                team={activeTeamState}
+                team={
+                  sharedPrompt.isIndependentRace
+                    ? gameState.teams[mobileRaceTeam]
+                    : activeTeamState
+                }
                 gameState={gameState}
                 sharedPrompt={sharedPrompt}
                 packSubject={packSubject}
@@ -1613,7 +1800,7 @@ export const MillionaireProGame: React.FC<GameStagePluginProps> = ({
                 <MountainProgressTrack
                   ladder={gameState.ladder}
                   playMode="local_teams"
-                  isFastRace={sharedPrompt.isFastRace}
+                  isFastRace={sharedPrompt.isFastRace || sharedPrompt.isIndependentRace}
                   redLevel={gameState.teams.red.reachedLevel}
                   blueLevel={gameState.teams.blue.reachedLevel}
                   redName={gameState.teams.red.name}
@@ -1658,7 +1845,10 @@ export const MillionaireProGame: React.FC<GameStagePluginProps> = ({
           question={currentQuestion}
           teamLabel={activeTeamState.name}
           votes={gameState.askClassVotes}
-          eliminatedOptionIndices={gameState.eliminatedOptionIndices}
+          eliminatedOptionIndices={getTeamEliminatedOptions(
+            gameState,
+            gameState.activeTeam,
+          )}
           isSimulated={gameState.askClassSimulated}
           timerActive={gameState.remainingTimerMs !== null}
           reducedMotion={reducedMotion}
@@ -1784,7 +1974,7 @@ export const MillionaireProGame: React.FC<GameStagePluginProps> = ({
             <MountainProgressTrack
               ladder={gameState.ladder}
               playMode={gameState.config.playMode}
-              isFastRace={sharedPrompt.isFastRace}
+              isFastRace={sharedPrompt.isFastRace || sharedPrompt.isIndependentRace}
               redLevel={gameState.teams.red.reachedLevel}
               blueLevel={gameState.teams.blue.reachedLevel}
               redName={gameState.teams.red.name}

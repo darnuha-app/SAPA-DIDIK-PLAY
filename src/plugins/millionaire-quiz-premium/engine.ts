@@ -40,8 +40,12 @@ export const REVEAL_DELAY_REDUCED_MS = 350;
 export const TIMER_SECONDS_OPTIONS = [0, 20, 30, 45, 60] as const;
 export type MillionaireProTimerOption = (typeof TIMER_SECONDS_OPTIONS)[number];
 
+export const WRONG_PENALTY_SECONDS_OPTIONS = [2, 3, 5, 7] as const;
+export type WrongPenaltySecondsOption = (typeof WRONG_PENALTY_SECONDS_OPTIONS)[number];
+export const DEFAULT_WRONG_PENALTY_SECONDS: WrongPenaltySecondsOption = 3;
+
 export type MillionaireProPlayMode = Extract<PlayMode, 'solo' | 'local_teams'>;
-export type TeamCompetitionMode = 'turn_based' | 'fast_race';
+export type TeamCompetitionMode = 'turn_based' | 'fast_race' | 'independent_race';
 export type TeamId = 'red' | 'blue';
 export type TeamTurnBadgeStatus =
   | 'GILIRAN'
@@ -49,6 +53,8 @@ export type TeamTurnBadgeStatus =
   | 'ADU CEPAT'
   | 'REBUT'
   | 'TERKUNCI'
+  | 'BALAP'
+  | 'PENALTI'
   | 'AMAN'
   | 'SELESAI';
 export type ConfirmationMode = 'confirm' | 'direct';
@@ -128,8 +134,10 @@ export interface PackMountainExtractionReport {
 
 export interface MillionaireProConfig {
   readonly playMode: MillionaireProPlayMode;
-  /** 2-team flow: 'turn_based' (Bergantian) or 'fast_race' (Adu Cepat). Defaults to 'turn_based'. */
+  /** 2-team flow: 'turn_based' (Bergantian), 'fast_race' (Adu Rebutan), or 'independent_race' (Balap Puncak). Defaults to 'turn_based'. */
   readonly teamCompetitionMode?: TeamCompetitionMode;
+  /** Wrong-answer cooldown penalty in seconds for 'independent_race' mode (default 3s). */
+  readonly wrongPenaltySeconds?: number;
   readonly confirmationMode: ConfirmationMode;
   readonly timerSeconds: MillionaireProTimerOption;
   readonly sfxEnabled: boolean;
@@ -142,6 +150,7 @@ export interface MillionaireProConfig {
 export const DEFAULT_MILLIONAIRE_PRO_CONFIG: MillionaireProConfig = {
   playMode: 'local_teams',
   teamCompetitionMode: 'turn_based',
+  wrongPenaltySeconds: DEFAULT_WRONG_PENALTY_SECONDS,
   confirmationMode: 'confirm',
   timerSeconds: 30,
   sfxEnabled: true,
@@ -189,6 +198,27 @@ export interface LastTurnOutcome {
   readonly correctOptionIndex: number | null;
 }
 
+export interface IndependentTeamRaceState {
+  readonly questions: readonly PlayableMountainQuestion[];
+  readonly questionIndex: number;
+  readonly eliminatedOptionIndices: readonly number[];
+  readonly activeHintText: string | null;
+  readonly swappedQuestionNotice: boolean;
+  /** Active wrong-answer lockout countdown in ms (>0 blocks only this team) */
+  readonly penaltyRemainingMs: number;
+  /** Total penalty duration in ms for progress bar display */
+  readonly penaltyDurationMs: number;
+  /** Wrong option tapped while penalty countdown is active */
+  readonly wrongOptionIndex: number | null;
+  /** Last side-local feedback flash */
+  readonly lastFeedback: {
+    readonly result: 'correct' | 'wrong';
+    readonly pointsDelta: number;
+    readonly toLevel: number;
+    readonly seq: number;
+  } | null;
+}
+
 export interface MillionaireProGameState {
   readonly config: MillionaireProConfig;
   readonly phase: MillionaireProPhase;
@@ -204,6 +234,8 @@ export interface MillionaireProGameState {
   readonly teams: Readonly<Record<TeamId, TeamExpeditionState>>;
   /** Teams locked out of current question in fast_race after an incorrect attempt */
   readonly fastRaceLockedTeams: readonly TeamId[];
+  /** Per-team independent lanes used only in 'independent_race' (Balap Puncak) mode */
+  readonly teamRace: Readonly<Record<TeamId, IndependentTeamRaceState>> | null;
   /** Shared prompt interaction state bound to single source of truth */
   readonly selectedOptionIndex: number | null;
   readonly lockedOptionIndex: number | null;
@@ -232,6 +264,7 @@ export interface SharedPromptSnapshot {
   readonly totalQuestions: number;
   readonly activeTeam: TeamId;
   readonly isFastRace: boolean;
+  readonly isIndependentRace: boolean;
   readonly fastRaceLockedTeams: readonly TeamId[];
   readonly phase: MillionaireProPhase;
   readonly selectedOptionIndex: number | null;
@@ -739,15 +772,33 @@ export function createInitialMillionaireProState(
   const questions = playableQuestions.slice(0, activeCount);
   const reserveQuestions = playableQuestions.slice(activeCount);
 
-  const timerDurationMs =
-    normalizedConfig.timerSeconds > 0
+  const isIndependentRace =
+    normalizedConfig.playMode === 'local_teams' &&
+    normalizedConfig.teamCompetitionMode === 'independent_race';
+
+  const penaltySeconds = normalizeWrongPenaltySeconds(
+    normalizedConfig.wrongPenaltySeconds,
+  );
+  const penaltyDurationMs = penaltySeconds * 1000;
+
+  const timerDurationMs = isIndependentRace
+    ? null
+    : normalizedConfig.timerSeconds > 0
       ? normalizedConfig.timerSeconds * 1000
       : null;
 
   const [redName, blueName] = normalizedConfig.teamNames ?? ['Tim Merah', 'Tim Biru'];
 
+  const teamRace: Readonly<Record<TeamId, IndependentTeamRaceState>> | null =
+    isIndependentRace
+      ? buildInitialIndependentTeamRace(questions, startedAtMs, penaltyDurationMs)
+      : null;
+
   return {
-    config: normalizedConfig,
+    config: {
+      ...normalizedConfig,
+      wrongPenaltySeconds: penaltySeconds,
+    },
     phase: ladder.length > 0 ? 'playing' : 'finished',
     ladder,
     questions,
@@ -759,6 +810,7 @@ export function createInitialMillionaireProState(
       blue: createInitialTeamState('blue', blueName),
     },
     fastRaceLockedTeams: [],
+    teamRace,
     selectedOptionIndex: null,
     lockedOptionIndex: null,
     eliminatedOptionIndices: [],
@@ -783,11 +835,113 @@ export function createInitialMillionaireProState(
   };
 }
 
+export function normalizeWrongPenaltySeconds(raw: number | undefined): number {
+  if (typeof raw !== 'number' || !Number.isFinite(raw)) {
+    return DEFAULT_WRONG_PENALTY_SECONDS;
+  }
+  return Math.max(1, Math.min(15, Math.round(raw)));
+}
+
+function deterministicShuffleQuestions(
+  items: readonly PlayableMountainQuestion[],
+  seed: number,
+): PlayableMountainQuestion[] {
+  const copy = [...items];
+  let s = (seed >>> 0) || 1;
+  for (let i = copy.length - 1; i > 0; i--) {
+    s = (Math.imul(s, 1664525) + 1013904223) >>> 0;
+    const j = s % (i + 1);
+    [copy[i], copy[j]] = [copy[j], copy[i]];
+  }
+  return copy;
+}
+
+function buildInitialIndependentTeamRace(
+  questions: readonly PlayableMountainQuestion[],
+  seed: number,
+  penaltyDurationMs: number,
+): Readonly<Record<TeamId, IndependentTeamRaceState>> {
+  const redDeck = deterministicShuffleQuestions(questions, seed ^ 0x51a7f3);
+  let blueDeck = deterministicShuffleQuestions(questions, seed ^ 0x9e3779);
+  if (
+    blueDeck.length >= 2 &&
+    redDeck.length >= 2 &&
+    blueDeck[0].id === redDeck[0].id
+  ) {
+    // Rotate Blue by 1 so both sides always start on different questions
+    blueDeck = [...blueDeck.slice(1), blueDeck[0]];
+  }
+  const makeLane = (
+    deck: readonly PlayableMountainQuestion[],
+  ): IndependentTeamRaceState => ({
+    questions: deck,
+    questionIndex: 0,
+    eliminatedOptionIndices: [],
+    activeHintText: null,
+    swappedQuestionNotice: false,
+    penaltyRemainingMs: 0,
+    penaltyDurationMs,
+    wrongOptionIndex: null,
+    lastFeedback: null,
+  });
+  return {
+    red: makeLane(redDeck),
+    blue: makeLane(blueDeck),
+  };
+}
+
 export function isFastRaceMode(state: MillionaireProGameState): boolean {
   return (
     state.config.playMode === 'local_teams' &&
     state.config.teamCompetitionMode === 'fast_race'
   );
+}
+
+export function isIndependentRaceMode(state: MillionaireProGameState): boolean {
+  return (
+    state.config.playMode === 'local_teams' &&
+    state.config.teamCompetitionMode === 'independent_race' &&
+    state.teamRace !== null
+  );
+}
+
+export function getTeamCurrentQuestion(
+  state: MillionaireProGameState,
+  teamId?: TeamId,
+): PlayableMountainQuestion | null {
+  if (isIndependentRaceMode(state) && state.teamRace) {
+    const lane = state.teamRace[teamId ?? state.activeTeam];
+    return lane.questions[lane.questionIndex] ?? null;
+  }
+  return state.questions[state.currentQuestionIndex] ?? null;
+}
+
+export function getTeamEliminatedOptions(
+  state: MillionaireProGameState,
+  teamId?: TeamId,
+): readonly number[] {
+  if (isIndependentRaceMode(state) && state.teamRace) {
+    return state.teamRace[teamId ?? state.activeTeam].eliminatedOptionIndices;
+  }
+  return state.eliminatedOptionIndices;
+}
+
+export function getTeamActiveHint(
+  state: MillionaireProGameState,
+  teamId?: TeamId,
+): string | null {
+  if (isIndependentRaceMode(state) && state.teamRace) {
+    return state.teamRace[teamId ?? state.activeTeam].activeHintText;
+  }
+  return state.activeHintText;
+}
+
+export function getTeamPenaltyRemainingMs(
+  state: MillionaireProGameState,
+  teamId: TeamId,
+): number {
+  if (!isIndependentRaceMode(state) || !state.teamRace) return 0;
+  return state.teamRace[teamId].penaltyRemainingMs;
 }
 
 /**
@@ -803,6 +957,7 @@ export function getSharedPromptSnapshot(
     totalQuestions: state.questions.length,
     activeTeam: state.activeTeam,
     isFastRace: isFastRaceMode(state),
+    isIndependentRace: isIndependentRaceMode(state),
     fastRaceLockedTeams: state.fastRaceLockedTeams,
     phase: state.phase,
     selectedOptionIndex: state.selectedOptionIndex,
@@ -819,7 +974,7 @@ export function getSharedPromptSnapshot(
 export function getCurrentQuestion(
   state: MillionaireProGameState,
 ): PlayableMountainQuestion | null {
-  return state.questions[state.currentQuestionIndex] ?? null;
+  return getTeamCurrentQuestion(state, state.activeTeam);
 }
 
 export function getActiveTeamState(
@@ -833,6 +988,7 @@ export function getActiveTeamState(
  * - In `turn_based` mode: strictly ONE team has status `GILIRAN`, opponent is `SIAGA`.
  * - In `fast_race` mode: both eligible teams show `ADU CEPAT` simultaneously; if one misses,
  *   that team becomes `TERKUNCI` and the opponent gets an exclusive `REBUT` chance.
+ * - In `independent_race` mode: each team races independently (`BALAP`) or waits out a short `PENALTI`.
  */
 export function getTeamTurnStatus(
   state: MillionaireProGameState,
@@ -844,6 +1000,9 @@ export function getTeamTurnStatus(
   const team = state.teams[teamId];
   if (team.walkedAway) {
     return 'AMAN';
+  }
+  if (isIndependentRaceMode(state) && state.teamRace) {
+    return state.teamRace[teamId].penaltyRemainingMs > 0 ? 'PENALTI' : 'BALAP';
   }
   if (isFastRaceMode(state)) {
     if (state.phase === 'revealing' || state.phase === 'round_feedback') {
@@ -865,6 +1024,11 @@ function isTeamAuthorized(
   actingTeam?: TeamId,
 ): boolean {
   if (actingTeam === undefined) return true;
+  if (isIndependentRaceMode(state) && state.teamRace) {
+    if (state.teams[actingTeam].walkedAway) return false;
+    if (state.teamRace[actingTeam].penaltyRemainingMs > 0) return false;
+    return true;
+  }
   if (isFastRaceMode(state)) {
     if (state.teams[actingTeam].walkedAway) return false;
     if (state.fastRaceLockedTeams.includes(actingTeam)) return false;
@@ -952,7 +1116,7 @@ export function getFiftyFiftyAvailability(
   if (state.phase !== 'playing' || state.askClassOpen) {
     return {available: false, used: false, reason: 'Sedang terkunci'};
   }
-  const currentQ = getCurrentQuestion(state);
+  const currentQ = getTeamCurrentQuestion(state, targetTeam);
   if (!currentQ || currentQ.options.length < 4) {
     return {available: false, used: false, reason: 'Perlu 4 opsi'};
   }
@@ -968,7 +1132,11 @@ export function applyFiftyFifty(
   if (!check.available) {
     return {applied: false, nextState: state};
   }
-  const question = getCurrentQuestion(state);
+  const effectiveTeamId =
+    (isFastRaceMode(state) || isIndependentRaceMode(state)) && actingTeam
+      ? actingTeam
+      : state.activeTeam;
+  const question = getTeamCurrentQuestion(state, effectiveTeamId);
   if (!question) return {applied: false, nextState: state};
 
   const correctIdx = findCorrectOptionIndex(question);
@@ -986,15 +1154,38 @@ export function applyFiftyFifty(
   }
 
   const eliminated = shuffled.slice(0, 2).sort((a, b) => a - b);
+  const activeTeam = state.teams[effectiveTeamId];
+
+  if (isIndependentRaceMode(state) && state.teamRace) {
+    const lane = state.teamRace[effectiveTeamId];
+    return {
+      applied: true,
+      nextState: {
+        ...state,
+        teamRace: {
+          ...state.teamRace,
+          [effectiveTeamId]: {
+            ...lane,
+            eliminatedOptionIndices: eliminated,
+          },
+        },
+        teams: {
+          ...state.teams,
+          [effectiveTeamId]: {
+            ...activeTeam,
+            lifelinesUsed: [...activeTeam.lifelinesUsed, 'fifty_fifty'],
+          },
+        },
+      },
+    };
+  }
+
   const clearedSelection =
     state.selectedOptionIndex !== null &&
     eliminated.includes(state.selectedOptionIndex)
       ? null
       : state.selectedOptionIndex;
 
-  const effectiveTeamId =
-    isFastRaceMode(state) && actingTeam ? actingTeam : state.activeTeam;
-  const activeTeam = state.teams[effectiveTeamId];
   return {
     applied: true,
     nextState: {
@@ -1031,7 +1222,7 @@ export function getAskClassAvailability(
   if (state.phase !== 'playing' || state.askClassOpen) {
     return {available: false, used: false, reason: 'Sedang terkunci'};
   }
-  const currentQ = getCurrentQuestion(state);
+  const currentQ = getTeamCurrentQuestion(state, targetTeam);
   if (!currentQ || currentQ.options.length < 2) {
     return {available: false, used: false, reason: 'Tidak tersedia'};
   }
@@ -1046,11 +1237,13 @@ export function openAskClass(
   if (!check.available) {
     return {opened: false, nextState: state};
   }
-  const currentQ = getCurrentQuestion(state);
+  const effectiveTeamId =
+    (isFastRaceMode(state) || isIndependentRaceMode(state)) && actingTeam
+      ? actingTeam
+      : state.activeTeam;
+  const currentQ = getTeamCurrentQuestion(state, effectiveTeamId);
   if (!currentQ) return {opened: false, nextState: state};
 
-  const effectiveTeamId =
-    isFastRaceMode(state) && actingTeam ? actingTeam : state.activeTeam;
   const activeTeam = state.teams[effectiveTeamId];
   return {
     opened: true,
@@ -1077,12 +1270,13 @@ export function adjustAskClassVote(
   delta: number,
 ): MillionaireProGameState {
   if (!state.askClassOpen) return state;
-  const currentQ = getCurrentQuestion(state);
+  const currentQ = getTeamCurrentQuestion(state, state.activeTeam);
+  const eliminated = getTeamEliminatedOptions(state, state.activeTeam);
   if (
     !currentQ ||
     optionIndex < 0 ||
     optionIndex >= currentQ.options.length ||
-    state.eliminatedOptionIndices.includes(optionIndex)
+    eliminated.includes(optionIndex)
   ) {
     return state;
   }
@@ -1105,12 +1299,13 @@ export function simulateAskClassPoll(
   rng: () => number = Math.random,
 ): MillionaireProGameState {
   if (!state.askClassOpen) return state;
-  const currentQ = getCurrentQuestion(state);
+  const currentQ = getTeamCurrentQuestion(state, state.activeTeam);
   if (!currentQ) return state;
 
+  const eliminated = getTeamEliminatedOptions(state, state.activeTeam);
   const activeIndices = currentQ.options
     .map((_, idx) => idx)
-    .filter((idx) => !state.eliminatedOptionIndices.includes(idx));
+    .filter((idx) => !eliminated.includes(idx));
   if (activeIndices.length === 0) return state;
 
   const correctIdx = findCorrectOptionIndex(currentQ);
@@ -1211,7 +1406,7 @@ export function getHintOrSwapAvailability(
   if (state.phase !== 'playing' || state.askClassOpen) {
     return {available: false, used: false, mode: 'locked', reason: 'Sedang terkunci'};
   }
-  const currentQ = getCurrentQuestion(state);
+  const currentQ = getTeamCurrentQuestion(state, targetTeam);
   if (currentQ?.hint && currentQ.hint.trim().length > 0) {
     return {available: true, used: false, mode: 'hint', reason: null};
   }
@@ -1229,14 +1424,40 @@ export function applyHintOrSwap(
   if (!check.available) {
     return {applied: false, mode: 'none', nextState: state};
   }
-  const currentQ = getCurrentQuestion(state);
+  const effectiveTeamId =
+    (isFastRaceMode(state) || isIndependentRaceMode(state)) && actingTeam
+      ? actingTeam
+      : state.activeTeam;
+  const currentQ = getTeamCurrentQuestion(state, effectiveTeamId);
   if (!currentQ) return {applied: false, mode: 'none', nextState: state};
 
-  const effectiveTeamId =
-    isFastRaceMode(state) && actingTeam ? actingTeam : state.activeTeam;
   const activeTeam = state.teams[effectiveTeamId];
 
   if (check.mode === 'hint' && currentQ.hint) {
+    if (isIndependentRaceMode(state) && state.teamRace) {
+      const lane = state.teamRace[effectiveTeamId];
+      return {
+        applied: true,
+        mode: 'hint',
+        nextState: {
+          ...state,
+          teamRace: {
+            ...state.teamRace,
+            [effectiveTeamId]: {
+              ...lane,
+              activeHintText: currentQ.hint.trim(),
+            },
+          },
+          teams: {
+            ...state.teams,
+            [effectiveTeamId]: {
+              ...activeTeam,
+              lifelinesUsed: [...activeTeam.lifelinesUsed, 'hint_or_swap'],
+            },
+          },
+        },
+      };
+    }
     return {
       applied: true,
       mode: 'hint',
@@ -1256,6 +1477,38 @@ export function applyHintOrSwap(
 
   if (check.mode === 'swap' && state.reserveQuestions.length > 0) {
     const [replacement, ...restReserve] = state.reserveQuestions;
+
+    if (isIndependentRaceMode(state) && state.teamRace) {
+      const lane = state.teamRace[effectiveTeamId];
+      const nextLaneQuestions = [...lane.questions];
+      nextLaneQuestions[lane.questionIndex] = replacement;
+      return {
+        applied: true,
+        mode: 'swap',
+        nextState: {
+          ...state,
+          reserveQuestions: restReserve,
+          teamRace: {
+            ...state.teamRace,
+            [effectiveTeamId]: {
+              ...lane,
+              questions: nextLaneQuestions,
+              eliminatedOptionIndices: [],
+              activeHintText: null,
+              swappedQuestionNotice: true,
+            },
+          },
+          teams: {
+            ...state.teams,
+            [effectiveTeamId]: {
+              ...activeTeam,
+              lifelinesUsed: [...activeTeam.lifelinesUsed, 'hint_or_swap'],
+            },
+          },
+        },
+      };
+    }
+
     const nextQuestions = [...state.questions];
     nextQuestions[state.currentQuestionIndex] = replacement;
 
@@ -1503,12 +1756,70 @@ export function tickQuestionTimer(
 }
 
 /**
- * Option tap handler with Active Turn Guard & Shared Prompt Guard.
+ * Independent Race penalty ticker:
+ * Decrements each team's wrong-answer lockout timer independently.
+ * When a team's penalty hits 0, unlocks that side and advances it to a fresh question.
+ */
+export function tickIndependentRacePenalties(
+  state: MillionaireProGameState,
+  deltaMs: number,
+): MillionaireProGameState {
+  if (
+    !isIndependentRaceMode(state) ||
+    !state.teamRace ||
+    state.phase !== 'playing' ||
+    state.askClassOpen
+  ) {
+    return state;
+  }
+
+  const safeDelta = Math.max(0, deltaMs);
+  if (safeDelta === 0) return state;
+
+  let changed = false;
+  const nextRace: Record<TeamId, IndependentTeamRaceState> = {
+    red: state.teamRace.red,
+    blue: state.teamRace.blue,
+  };
+
+  for (const tid of ['red', 'blue'] as const) {
+    const lane = state.teamRace[tid];
+    if (lane.penaltyRemainingMs <= 0) continue;
+    changed = true;
+    const remaining = Math.max(0, lane.penaltyRemainingMs - safeDelta);
+    if (remaining > 0) {
+      nextRace[tid] = {
+        ...lane,
+        penaltyRemainingMs: remaining,
+      };
+    } else {
+      const nextIdx =
+        lane.questions.length > 0
+          ? (lane.questionIndex + 1) % lane.questions.length
+          : 0;
+      nextRace[tid] = {
+        ...lane,
+        questionIndex: nextIdx,
+        penaltyRemainingMs: 0,
+        wrongOptionIndex: null,
+        eliminatedOptionIndices: [],
+        activeHintText: null,
+        swappedQuestionNotice: false,
+      };
+    }
+  }
+
+  return changed ? {...state, teamRace: nextRace} : state;
+}
+
+/**
+ * Option tap handler with Active Turn Guard, Shared Prompt Guard, Fast Race, and Independent Race.
  */
 export function selectOption(
   state: MillionaireProGameState,
   optionIndex: number,
   actingTeam?: TeamId,
+  nowMs: number = Date.now(),
 ): {action: 'ignored' | 'selected' | 'locked'; nextState: MillionaireProGameState} {
   if (
     state.phase !== 'playing' ||
@@ -1518,14 +1829,185 @@ export function selectOption(
     return {action: 'ignored', nextState: state};
   }
 
-  const question = getCurrentQuestion(state);
+  const effectiveTeamId = actingTeam ?? state.activeTeam;
+  const question = getTeamCurrentQuestion(state, effectiveTeamId);
+  const eliminated = getTeamEliminatedOptions(state, effectiveTeamId);
   if (
     !question ||
     optionIndex < 0 ||
     optionIndex >= question.options.length ||
-    state.eliminatedOptionIndices.includes(optionIndex)
+    eliminated.includes(optionIndex)
   ) {
     return {action: 'ignored', nextState: state};
+  }
+
+  // Independent Race (Balap Puncak - Model 2 Cara A): instant per-team resolve without blocking opponent
+  if (isIndependentRaceMode(state) && state.teamRace) {
+    const lane = state.teamRace[effectiveTeamId];
+    const team = state.teams[effectiveTeamId];
+    const correctIdx = findCorrectOptionIndex(question);
+    const isCorrect = optionIndex === correctIdx;
+    const nextSeq = (lane.lastFeedback?.seq ?? 0) + 1;
+
+    if (isCorrect) {
+      const nextLevel = Math.min(state.ladder.length, team.reachedLevel + 1);
+      const targetNode = state.ladder[nextLevel - 1];
+      const nextAltitude = targetNode?.altitude ?? team.currentAltitude;
+      const safeNode = getSecuredSafeHavenNode(state.ladder, nextLevel);
+
+      const nextStreak = team.streak + 1;
+      const streakBonus = nextStreak >= 2 ? Math.min(150, (nextStreak - 1) * 50) : 0;
+      const altitudeGain = Math.max(0, nextAltitude - team.currentAltitude);
+      const pointsGain = altitudeGain + streakBonus;
+      const nextScore = Math.max(nextAltitude, team.score + pointsGain);
+
+      const updatedTeam: TeamExpeditionState = {
+        ...team,
+        reachedLevel: nextLevel,
+        currentAltitude: nextAltitude,
+        safeHavenLevel: safeNode?.level ?? team.safeHavenLevel,
+        safeHavenAltitude: safeNode?.altitude ?? team.safeHavenAltitude,
+        score: nextScore,
+        streak: nextStreak,
+        bestStreak: Math.max(team.bestStreak, nextStreak),
+        spiritEnergy: targetNode?.isSafeHaven
+          ? 100
+          : Math.min(100, team.spiritEnergy + 15),
+        correctCount: team.correctCount + 1,
+      };
+      const updatedTeams: Readonly<Record<TeamId, TeamExpeditionState>> = {
+        ...state.teams,
+        [effectiveTeamId]: updatedTeam,
+      };
+
+      const reachedSummit =
+        Boolean(targetNode?.isSummit) || nextLevel >= state.ladder.length;
+      const nextIdx =
+        lane.questions.length > 0
+          ? (lane.questionIndex + 1) % lane.questions.length
+          : 0;
+      const updatedLane: IndependentTeamRaceState = {
+        ...lane,
+        questionIndex: reachedSummit ? lane.questionIndex : nextIdx,
+        eliminatedOptionIndices: [],
+        activeHintText: null,
+        swappedQuestionNotice: false,
+        penaltyRemainingMs: 0,
+        wrongOptionIndex: null,
+        lastFeedback: {
+          result: 'correct',
+          pointsDelta: pointsGain,
+          toLevel: nextLevel,
+          seq: nextSeq,
+        },
+      };
+
+      const nextAtmosphere = resolveAtmosphereForProgress(
+        Math.max(updatedTeams.red.reachedLevel, updatedTeams.blue.reachedLevel),
+        Math.max(1, state.ladder.length),
+        state.config.atmospherePreference,
+      );
+
+      if (reachedSummit) {
+        return {
+          action: 'locked',
+          nextState: {
+            ...state,
+            phase: 'finished',
+            activeTeam: effectiveTeamId,
+            teams: updatedTeams,
+            teamRace: {
+              ...state.teamRace,
+              [effectiveTeamId]: updatedLane,
+            },
+            activeAtmosphere: nextAtmosphere,
+            lastOutcome: {
+              teamId: effectiveTeamId,
+              questionId: question.id,
+              result: 'winner',
+              pointsDelta: pointsGain,
+              fromLevel: team.reachedLevel,
+              toLevel: nextLevel,
+              fellToSafeHaven: false,
+              correctOptionIndex: correctIdx,
+            },
+            endStatus: 'WINNER',
+            winnerSide: effectiveTeamId === 'red' ? 'left' : 'right',
+            completedAtMs: nowMs,
+          },
+        };
+      }
+
+      return {
+        action: 'locked',
+        nextState: {
+          ...state,
+          activeTeam: effectiveTeamId,
+          teams: updatedTeams,
+          teamRace: {
+            ...state.teamRace,
+            [effectiveTeamId]: updatedLane,
+          },
+          activeAtmosphere: nextAtmosphere,
+          lastOutcome: {
+            teamId: effectiveTeamId,
+            questionId: question.id,
+            result: 'correct',
+            pointsDelta: pointsGain,
+            fromLevel: team.reachedLevel,
+            toLevel: nextLevel,
+            fellToSafeHaven: false,
+            correctOptionIndex: correctIdx,
+          },
+        },
+      };
+    }
+
+    // Wrong answer in independent_race -> apply configurable time lockout ONLY to acting team
+    const penaltyMs =
+      normalizeWrongPenaltySeconds(state.config.wrongPenaltySeconds) * 1000;
+    const updatedTeam: TeamExpeditionState = {
+      ...team,
+      streak: 0,
+      spiritEnergy: Math.max(35, team.spiritEnergy - 10),
+      incorrectCount: team.incorrectCount + 1,
+    };
+    const updatedLane: IndependentTeamRaceState = {
+      ...lane,
+      penaltyRemainingMs: penaltyMs,
+      penaltyDurationMs: penaltyMs,
+      wrongOptionIndex: optionIndex,
+      lastFeedback: {
+        result: 'wrong',
+        pointsDelta: 0,
+        toLevel: team.reachedLevel,
+        seq: nextSeq,
+      },
+    };
+    return {
+      action: 'locked',
+      nextState: {
+        ...state,
+        teams: {
+          ...state.teams,
+          [effectiveTeamId]: updatedTeam,
+        },
+        teamRace: {
+          ...state.teamRace,
+          [effectiveTeamId]: updatedLane,
+        },
+        lastOutcome: {
+          teamId: effectiveTeamId,
+          questionId: question.id,
+          result: 'wrong',
+          pointsDelta: 0,
+          fromLevel: team.reachedLevel,
+          toLevel: team.reachedLevel,
+          fellToSafeHaven: false,
+          correctOptionIndex: correctIdx,
+        },
+      },
+    };
   }
 
   if (isFastRaceMode(state)) {
@@ -1809,7 +2291,9 @@ export function walkAwaySafe(
   }
 
   const activeTeamId =
-    isFastRaceMode(state) && actingTeam ? actingTeam : state.activeTeam;
+    (isFastRaceMode(state) || isIndependentRaceMode(state)) && actingTeam
+      ? actingTeam
+      : state.activeTeam;
   const team = state.teams[activeTeamId];
   const updatedTeam: TeamExpeditionState = {
     ...team,
@@ -1823,7 +2307,7 @@ export function walkAwaySafe(
 
   const outcome: LastTurnOutcome = {
     teamId: activeTeamId,
-    questionId: getCurrentQuestion(state)?.id ?? '',
+    questionId: getTeamCurrentQuestion(state, activeTeamId)?.id ?? '',
     result: 'walk_away',
     pointsDelta: 0,
     fromLevel: team.reachedLevel,
@@ -1861,6 +2345,20 @@ export function walkAwaySafe(
         endStatus: 'WALK_AWAY',
         winnerSide: resolveTwoTeamWinner(updatedTeams.red, updatedTeams.blue),
         completedAtMs: nowMs,
+      },
+    };
+  }
+
+  // In independent_race, keep opponent's lane untouched!
+  if (isIndependentRaceMode(state)) {
+    return {
+      walkedAway: true,
+      nextState: {
+        ...state,
+        phase: 'playing',
+        activeTeam: opponentId,
+        teams: updatedTeams,
+        lastOutcome: outcome,
       },
     };
   }
@@ -1927,9 +2425,9 @@ export function resolveMillionaireProKeyboardAction(params: {
 
   const upper = key.toUpperCase();
 
-  // Fast-race simultaneous laptop keyboard controls:
+  // Simultaneous dual-side laptop keyboard controls (both fast_race & independent_race):
   // Tim Merah (Left): 1-4 or Q/W/E/R | Tim Biru (Right): 7-0 or U/I/O/P
-  if (isFastRaceMode(state)) {
+  if (isFastRaceMode(state) || isIndependentRaceMode(state)) {
     const redFastMap: Record<string, number> = {
       '1': 0,
       '2': 1,
@@ -1950,25 +2448,20 @@ export function resolveMillionaireProKeyboardAction(params: {
       O: 2,
       P: 3,
     };
-    const currentQ = getCurrentQuestion(state);
     if (upper in redFastMap && isTeamAuthorized(state, 'red')) {
       const idx = redFastMap[upper];
-      if (
-        currentQ &&
-        idx < currentQ.options.length &&
-        !state.eliminatedOptionIndices.includes(idx)
-      ) {
+      const redQ = getTeamCurrentQuestion(state, 'red');
+      const redElim = getTeamEliminatedOptions(state, 'red');
+      if (redQ && idx < redQ.options.length && !redElim.includes(idx)) {
         return {type: 'select_option', optionIndex: idx, teamId: 'red'};
       }
       return {type: 'none'};
     }
     if (upper in blueFastMap && isTeamAuthorized(state, 'blue')) {
       const idx = blueFastMap[upper];
-      if (
-        currentQ &&
-        idx < currentQ.options.length &&
-        !state.eliminatedOptionIndices.includes(idx)
-      ) {
+      const blueQ = getTeamCurrentQuestion(state, 'blue');
+      const blueElim = getTeamEliminatedOptions(state, 'blue');
+      if (blueQ && idx < blueQ.options.length && !blueElim.includes(idx)) {
         return {type: 'select_option', optionIndex: idx, teamId: 'blue'};
       }
       return {type: 'none'};

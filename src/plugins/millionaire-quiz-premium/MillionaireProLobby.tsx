@@ -3,7 +3,9 @@ import {
   AlertCircle,
   ArrowLeft,
   Clock,
+  Flame,
   FolderOpen,
+  Minus,
   Mountain,
   Play,
   Plus,
@@ -27,8 +29,10 @@ import {
 import {
   SUMMIT_ALTITUDE_MDPL,
   TIMER_SECONDS_OPTIONS,
+  WRONG_PENALTY_SECONDS_OPTIONS,
   buildMountainLadder,
   formatAltitudeMdpl,
+  normalizeWrongPenaltySeconds,
   type ConfirmationMode,
   type MillionaireProConfig,
   type MillionaireProPlayMode,
@@ -117,6 +121,11 @@ export const MillionaireProLobby: React.FC<MillionaireProLobbyProps> = ({
 
   const redTeamName = config.teamNames?.[0] ?? 'Tim Merah';
   const blueTeamName = config.teamNames?.[1] ?? 'Tim Biru';
+  const teamFlow: TeamCompetitionMode = config.teamCompetitionMode ?? 'turn_based';
+  const isFastRace = config.playMode === 'local_teams' && teamFlow === 'fast_race';
+  const isIndependentRace =
+    config.playMode === 'local_teams' && teamFlow === 'independent_race';
+  const wrongPenaltySec = normalizeWrongPenaltySeconds(config.wrongPenaltySeconds);
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -411,19 +420,24 @@ export const MillionaireProLobby: React.FC<MillionaireProLobbyProps> = ({
                   </div>
                 </div>
 
-                {/* Confirmation Mode / Fast-Race Speed Indicator */}
+                {/* Confirmation Mode / Race Speed Indicator */}
                 <div>
                   <span className="flex items-center gap-1.5 text-xs font-extrabold text-slate-700">
                     <ShieldCheck className="h-4 w-4 text-emerald-600" aria-hidden="true" />
                     <span>
-                      {config.playMode === 'local_teams' &&
-                      config.teamCompetitionMode === 'fast_race'
-                        ? 'Kunci Jawaban (Adu Cepat)'
-                        : 'Konfirmasi Jawaban'}
+                      {isIndependentRace
+                        ? 'Aturan Balap Puncak'
+                        : isFastRace
+                          ? 'Kunci Jawaban (Adu Rebutan)'
+                          : 'Konfirmasi Jawaban'}
                     </span>
                   </span>
-                  {config.playMode === 'local_teams' &&
-                  config.teamCompetitionMode === 'fast_race' ? (
+                  {isIndependentRace ? (
+                    <div className="mt-1.5 flex min-h-[48px] items-center gap-2 rounded-xl border-2 border-orange-300 bg-orange-50 px-3 text-xs font-extrabold text-orange-950">
+                      <Flame className="h-4 w-4 shrink-0 text-orange-600" aria-hidden="true" />
+                      <span>Soal mandiri · Tercepat sampai Puncak menang!</span>
+                    </div>
+                  ) : isFastRace ? (
                     <div className="mt-1.5 flex min-h-[48px] items-center gap-2 rounded-xl border-2 border-amber-300 bg-amber-50 px-3 text-xs font-extrabold text-amber-950">
                       <Zap className="h-4 w-4 shrink-0 text-amber-600" aria-hidden="true" />
                       <span>Kunci otomatis 1× sentuh (tercepat langsung dikunci)</span>
@@ -461,7 +475,7 @@ export const MillionaireProLobby: React.FC<MillionaireProLobbyProps> = ({
                 </div>
               </div>
 
-              {/* 2-Team Competition Format (Bergantian vs Adu Cepat) & Team Names */}
+              {/* 2-Team Competition Format (Bergantian vs Adu Rebutan vs Balap Puncak) & Team Names */}
               {config.playMode === 'local_teams' && (
                 <div className="space-y-3">
                   <div>
@@ -469,20 +483,26 @@ export const MillionaireProLobby: React.FC<MillionaireProLobbyProps> = ({
                       <Zap className="h-4 w-4 text-amber-600" aria-hidden="true" />
                       <span>Format Adu 2 Tim</span>
                     </span>
-                    <div className="mt-1.5 grid grid-cols-2 gap-2">
+                    <div className="mt-1.5 grid grid-cols-1 gap-2 sm:grid-cols-3">
                       {(
                         [
                           {
                             id: 'turn_based',
                             label: 'Bergantian',
-                            hint: 'Merah & Biru giliran satu per satu',
+                            hint: 'Giliran satu per satu',
                             icon: Repeat,
                           },
                           {
                             id: 'fast_race',
-                            label: 'Adu Cepat',
-                            hint: 'Kiri & kanan adu cepat menjawab',
+                            label: 'Adu Rebutan',
+                            hint: '1 soal rebutan + rebut',
                             icon: Zap,
+                          },
+                          {
+                            id: 'independent_race',
+                            label: 'Balap Puncak',
+                            hint: 'Balap mandiri ke puncak',
+                            icon: Flame,
                           },
                         ] as Array<{
                           id: TeamCompetitionMode;
@@ -491,9 +511,20 @@ export const MillionaireProLobby: React.FC<MillionaireProLobbyProps> = ({
                           icon: typeof Zap;
                         }>
                       ).map((item) => {
-                        const active =
-                          (config.teamCompetitionMode ?? 'turn_based') === item.id;
+                        const active = teamFlow === item.id;
                         const Icon = item.icon;
+                        const activeClass =
+                          item.id === 'independent_race'
+                            ? 'border-orange-600 bg-orange-600 text-white'
+                            : item.id === 'fast_race'
+                              ? 'border-amber-500 bg-amber-500 text-slate-950'
+                              : 'border-indigo-600 bg-indigo-600 text-white';
+                        const activeHintClass =
+                          item.id === 'fast_race'
+                            ? 'text-slate-900/80'
+                            : item.id === 'independent_race'
+                              ? 'text-orange-100'
+                              : 'text-indigo-100';
                         return (
                           <button
                             key={item.id}
@@ -508,9 +539,7 @@ export const MillionaireProLobby: React.FC<MillionaireProLobbyProps> = ({
                             }
                             className={`flex min-h-[52px] items-center gap-2 rounded-xl border-2 px-3 py-2 text-left transition-colors ${
                               active
-                                ? item.id === 'fast_race'
-                                  ? 'border-amber-500 bg-amber-500 text-slate-950'
-                                  : 'border-indigo-600 bg-indigo-600 text-white'
+                                ? activeClass
                                 : 'border-slate-200 bg-white text-slate-700 hover:border-amber-300'
                             }`}
                           >
@@ -521,11 +550,7 @@ export const MillionaireProLobby: React.FC<MillionaireProLobbyProps> = ({
                               </p>
                               <p
                                 className={`truncate text-[11px] font-semibold ${
-                                  active
-                                    ? item.id === 'fast_race'
-                                      ? 'text-slate-900/80'
-                                      : 'text-indigo-100'
-                                    : 'text-slate-500'
+                                  active ? activeHintClass : 'text-slate-500'
                                 }`}
                               >
                                 {item.hint}
@@ -591,37 +616,114 @@ export const MillionaireProLobby: React.FC<MillionaireProLobbyProps> = ({
                 </div>
               )}
 
-              {/* Row 3: Timer + Atmosphere Preset */}
+              {/* Row 3: Timer (or Wrong-Answer Penalty in Balap Puncak) + Atmosphere Preset */}
               <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
-                <div>
-                  <span className="flex items-center gap-1.5 text-xs font-extrabold text-slate-700">
-                    <Clock className="h-4 w-4 text-sky-600" aria-hidden="true" />
-                    <span>Timer Per Soal</span>
-                  </span>
-                  <div className="mt-1.5 grid grid-cols-5 gap-1.5">
-                    {TIMER_SECONDS_OPTIONS.map((sec: MillionaireProTimerOption) => {
-                      const active = config.timerSeconds === sec;
-                      return (
+                {isIndependentRace ? (
+                  <div data-testid="mp-penalty-config">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="flex items-center gap-1.5 text-xs font-extrabold text-slate-700">
+                        <Clock className="h-4 w-4 text-rose-600" aria-hidden="true" />
+                        <span>Penalti Salah (Kunci Tim)</span>
+                      </span>
+                      <span className="font-mono text-xs font-black text-rose-700 tabular-nums">
+                        {wrongPenaltySec} detik
+                      </span>
+                    </div>
+                    <div className="mt-1.5 flex items-center gap-1.5">
+                      <div className="grid flex-1 grid-cols-4 gap-1.5">
+                        {WRONG_PENALTY_SECONDS_OPTIONS.map((sec) => {
+                          const active = wrongPenaltySec === sec;
+                          return (
+                            <button
+                              key={sec}
+                              type="button"
+                              data-testid={`mp-penalty-${sec}`}
+                              aria-pressed={active}
+                              onClick={() =>
+                                onChangeConfig({
+                                  ...config,
+                                  wrongPenaltySeconds: sec,
+                                })
+                              }
+                              className={`flex min-h-[44px] items-center justify-center rounded-xl border-2 px-1 text-xs font-extrabold transition-colors ${
+                                active
+                                  ? 'border-rose-600 bg-rose-600 text-white'
+                                  : 'border-slate-200 bg-white text-slate-700 hover:border-rose-300'
+                              }`}
+                            >
+                              {sec}d
+                            </button>
+                          );
+                        })}
+                      </div>
+                      <div
+                        className="flex shrink-0 items-center overflow-hidden rounded-xl border-2 border-slate-200 bg-white"
+                        aria-label="Atur detik penalti manual"
+                      >
                         <button
-                          key={sec}
                           type="button"
-                          data-testid={`mp-timer-${sec}`}
-                          aria-pressed={active}
+                          data-testid="mp-penalty-dec"
+                          aria-label="Kurangi 1 detik penalti"
+                          disabled={wrongPenaltySec <= 1}
                           onClick={() =>
-                            onChangeConfig({...config, timerSeconds: sec})
+                            onChangeConfig({
+                              ...config,
+                              wrongPenaltySeconds: Math.max(1, wrongPenaltySec - 1),
+                            })
                           }
-                          className={`flex min-h-[44px] items-center justify-center rounded-xl border-2 px-1 text-xs font-extrabold transition-colors ${
-                            active
-                              ? 'border-sky-600 bg-sky-600 text-white'
-                              : 'border-slate-200 bg-white text-slate-700 hover:border-sky-300'
-                          }`}
+                          className="flex h-[40px] w-9 items-center justify-center text-slate-700 hover:bg-slate-100 disabled:opacity-35"
                         >
-                          {sec === 0 ? 'Off' : `${sec}d`}
+                          <Minus className="h-3.5 w-3.5" aria-hidden="true" />
                         </button>
-                      );
-                    })}
+                        <button
+                          type="button"
+                          data-testid="mp-penalty-inc"
+                          aria-label="Tambah 1 detik penalti"
+                          disabled={wrongPenaltySec >= 15}
+                          onClick={() =>
+                            onChangeConfig({
+                              ...config,
+                              wrongPenaltySeconds: Math.min(15, wrongPenaltySec + 1),
+                            })
+                          }
+                          className="flex h-[40px] w-9 items-center justify-center border-l border-slate-200 text-slate-700 hover:bg-slate-100 disabled:opacity-35"
+                        >
+                          <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                        </button>
+                      </div>
+                    </div>
                   </div>
-                </div>
+                ) : (
+                  <div>
+                    <span className="flex items-center gap-1.5 text-xs font-extrabold text-slate-700">
+                      <Clock className="h-4 w-4 text-sky-600" aria-hidden="true" />
+                      <span>Timer Per Soal</span>
+                    </span>
+                    <div className="mt-1.5 grid grid-cols-5 gap-1.5">
+                      {TIMER_SECONDS_OPTIONS.map((sec: MillionaireProTimerOption) => {
+                        const active = config.timerSeconds === sec;
+                        return (
+                          <button
+                            key={sec}
+                            type="button"
+                            data-testid={`mp-timer-${sec}`}
+                            aria-pressed={active}
+                            onClick={() =>
+                              onChangeConfig({...config, timerSeconds: sec})
+                            }
+                            className={`flex min-h-[44px] items-center justify-center rounded-xl border-2 px-1 text-xs font-extrabold transition-colors ${
+                              active
+                                ? 'border-sky-600 bg-sky-600 text-white'
+                                : 'border-slate-200 bg-white text-slate-700 hover:border-sky-300'
+                            }`}
+                          >
+                            {sec === 0 ? 'Off' : `${sec}d`}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
 
                 <div>
                   <span className="flex items-center gap-1.5 text-xs font-extrabold text-slate-700">
