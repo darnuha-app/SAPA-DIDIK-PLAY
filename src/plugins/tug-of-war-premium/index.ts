@@ -4,8 +4,9 @@ import {TugOfWarPremiumGame} from './TugOfWarPremiumGame';
 
 /**
  * Declarative Plugin Definition for Tarik Tambang Premium (`tug_of_war_premium`).
- * - Strictly isolated from free `tug_of_war`.
- * - Uses SapaDidik Play `SubscriptionTier` (`'pro'`) matching catalog & lobby entitlement checks.
+ * - Strictly isolated from the free base tug plugin.
+ * - Defaults to `minTier: 'free'` so every teacher can try it immediately;
+ *   Root Admin can override it back to Plus / Pro / Platinum anytime via Remote Config (`gameOverrides`).
  */
 export const tugOfWarPremiumPlugin: GamePluginDefinition = {
   id: TUG_PREMIUM_GAME_ID,
@@ -17,7 +18,7 @@ export const tugOfWarPremiumPlugin: GamePluginDefinition = {
   supportedPlayModes: ['local_teams'],
   defaultPlayMode: 'local_teams',
   category: 'kolaborasi',
-  minTier: 'pro',
+  minTier: 'free',
   iconEmoji: '🏆',
   displayOrder: 1,
   isSandbox: false,

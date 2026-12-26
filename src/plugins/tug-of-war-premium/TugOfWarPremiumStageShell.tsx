@@ -155,7 +155,7 @@ export const TugOfWarHudBar: React.FC<TugOfWarHudBarProps> = ({
   return (
     <section
       data-testid="tug-hud-bar"
-      className="grid grid-cols-12 items-center gap-1.5 rounded-2xl border border-[#CBD5E1] bg-white px-2 py-1.5 shadow-xs sm:gap-2.5 sm:px-4 sm:py-2 2xl:px-5 2xl:py-2.5 phone-landscape:col-span-12! phone-landscape:gap-1.5! phone-landscape:rounded-xl! phone-landscape:px-2! phone-landscape:py-1!"
+      className="grid grid-cols-12 items-center gap-1 rounded-2xl border border-[#CBD5E1] bg-white px-2 py-1 shadow-xs sm:gap-2.5 sm:px-4 sm:py-2 2xl:px-5 2xl:py-2.5 phone-landscape:col-span-12! phone-landscape:gap-1! phone-landscape:rounded-xl! phone-landscape:px-1.5! phone-landscape:py-0.5!"
     >
       {/* Left Team Scoreboard */}
       <div
@@ -233,7 +233,7 @@ export const TugOfWarHudBar: React.FC<TugOfWarHudBarProps> = ({
         </div>
 
         <div className="relative w-full max-w-md px-2 2xl:max-w-lg">
-          <div className="relative h-2.5 w-full overflow-hidden rounded-full bg-[#E2E8F0] sm:h-3 2xl:h-3.5">
+          <div className="relative h-2 w-full overflow-hidden rounded-full bg-[#E2E8F0] sm:h-3 2xl:h-3.5 phone-landscape:h-2!">
             <div className="absolute inset-y-0 left-0 w-1/2 bg-[#FEE2E2]" />
             <div className="absolute inset-y-0 right-0 w-1/2 bg-[#DBEAFE]" />
             <div className="absolute inset-y-0 left-1/2 w-0.5 -translate-x-1/2 bg-[#0F1B2D]" />
@@ -251,30 +251,34 @@ export const TugOfWarHudBar: React.FC<TugOfWarHudBarProps> = ({
                   ? 'left 110ms ease-out'
                   : 'left 580ms cubic-bezier(0.22, 1, 0.36, 1)',
             }}
-            className="pointer-events-none absolute top-[5px] -translate-x-1/2 -translate-y-1/2 sm:top-1.5 2xl:top-[7px]"
+            className="pointer-events-none absolute top-1 -translate-x-1/2 -translate-y-1/2 sm:top-1.5 2xl:top-[7px] phone-landscape:top-1!"
           >
-            <div className="flex h-5 w-5 items-center justify-center rounded-full border-2 border-white bg-[#F59E0B] text-[9px] font-extrabold text-[#0F1B2D] shadow-sm tabular-nums sm:h-6 sm:w-6 sm:text-[10px] 2xl:h-7 2xl:w-7 2xl:text-xs">
+            <div className="flex h-4 w-4 items-center justify-center rounded-full border-2 border-white bg-[#F59E0B] text-[8px] font-extrabold text-[#0F1B2D] shadow-sm tabular-nums sm:h-6 sm:w-6 sm:text-[10px] 2xl:h-7 2xl:w-7 2xl:text-xs phone-landscape:h-4! phone-landscape:w-4! phone-landscape:text-[8px]!">
               {position > 0 ? `+${position}` : position}
             </div>
           </div>
 
-          <div className="mt-1 flex items-center justify-between text-[9px] font-extrabold text-[#5F6A7B] tabular-nums sm:mt-1.5 sm:text-[10px] 2xl:text-xs phone-landscape:hidden!">
-            {ticks.map((tick) => (
-              <span
-                key={tick}
-                className={
-                  tick === -targetSteps
-                    ? 'text-[#E14B4B]'
-                    : tick === targetSteps
-                      ? 'text-[#1D6FE8]'
-                      : tick === 0
-                        ? 'text-[#0F1B2D]'
-                        : ''
-                }
-              >
-                {tick > 0 ? `+${tick}` : tick}
-              </span>
-            ))}
+          <div className="mt-0.5 flex items-center justify-between text-[9px] font-extrabold text-[#5F6A7B] tabular-nums sm:mt-1.5 sm:text-[10px] 2xl:text-xs phone-landscape:hidden!">
+            {ticks.map((tick) => {
+              const isKeyTick =
+                tick === -targetSteps || tick === 0 || tick === targetSteps;
+              return (
+                <span
+                  key={tick}
+                  className={`${isKeyTick ? 'inline' : 'hidden sm:inline'} ${
+                    tick === -targetSteps
+                      ? 'text-[#E14B4B]'
+                      : tick === targetSteps
+                        ? 'text-[#1D6FE8]'
+                        : tick === 0
+                          ? 'text-[#0F1B2D]'
+                          : ''
+                  }`}
+                >
+                  {tick > 0 ? `+${tick}` : tick}
+                </span>
+              );
+            })}
           </div>
         </div>
       </div>
@@ -384,7 +388,7 @@ export const TugOfWarHudBar: React.FC<TugOfWarHudBarProps> = ({
           aria-label={sfxMuted ? 'Aktifkan efek suara game' : 'Bisukan efek suara game'}
           title={sfxMuted ? 'Efek Suara Bisu (Ketuk untuk aktifkan)' : 'Bisukan Efek Suara'}
           onClick={onToggleSfxMute}
-          className={`sdp-pressable inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border-2 transition-colors sm:h-12 sm:w-12 2xl:h-13 2xl:w-13 phone-landscape:h-8! phone-landscape:w-8! phone-landscape:rounded-lg! ${
+          className={`sdp-pressable inline-flex h-9 w-9 shrink-0 touch-manipulation items-center justify-center rounded-xl border-2 transition-colors sm:h-12 sm:w-12 2xl:h-13 2xl:w-13 phone-landscape:h-8! phone-landscape:w-8! phone-landscape:rounded-lg! ${
             sfxMuted
               ? 'border-[#FDE68A] bg-[#FEF7E6] text-[#92400E]'
               : 'border-[#D2DAE4] bg-[#F8FAFC] text-[#0F1B2D] hover:bg-[#E8EEF5]'

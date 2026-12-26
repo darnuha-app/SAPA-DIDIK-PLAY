@@ -1,5 +1,5 @@
 import React, {useEffect, useMemo, useRef, useState} from 'react';
-import {Crown, Flag, Mountain, ShieldCheck} from 'lucide-react';
+import {Crown, Flag, Maximize2, Mountain, ShieldCheck, TrendingUp} from 'lucide-react';
 import {
   SUMMIT_ALTITUDE_MDPL,
   formatAltitudeMdpl,
@@ -8,8 +8,13 @@ import {
   type TeamId,
 } from './engine';
 
-const SCENIC_TRAIL_BG_SRC =
-  '/assets/aistudio/Gemini_Generated_Image__22__2da4feb5.webp';
+import {
+  MILLIONAIRE_PRO_ASSETS,
+  getAssetSrcWithFallback,
+} from './assets';
+
+const SCENIC_TRAIL_BG_SRC = getAssetSrcWithFallback('trailMahameru');
+const SCENIC_TRAIL_FALLBACK_SRC = MILLIONAIRE_PRO_ASSETS.trailMahameru.fallbackDataUri;
 const IMG_W = 1000;
 const IMG_H = 562.5;
 
@@ -21,6 +26,8 @@ const MAP_VB_X = 376;
 const MAP_VB_Y = 0;
 const MAP_VB_W = 436;
 const MAP_VB_H = 562.5;
+const COMPACT_VB_X = 392;
+const COMPACT_VB_W = 408;
 
 export interface MountainProgressTrackProps {
   ladder: readonly MountainLadderNode[];
@@ -33,6 +40,10 @@ export interface MountainProgressTrackProps {
   activeTeam: TeamId;
   reducedMotion?: boolean;
   variant?: 'full' | 'compact';
+  /** Sleek live mobile-landscape framing with floating altitude badge and zero vertical waste */
+  compactLandscape?: boolean;
+  /** Uses meet framing so Summit Flag & Basecamp never crop on short landscape viewports */
+  preventCrop?: boolean;
   onOpenFullTrack?: () => void;
 }
 
@@ -516,10 +527,63 @@ export const MountainProgressTrack: React.FC<MountainProgressTrackProps> = ({
   activeTeam,
   reducedMotion = false,
   variant = 'full',
+  compactLandscape = false,
+  preventCrop = false,
   onOpenFullTrack,
 }) => {
   const [bgLoadError, setBgLoadError] = useState(false);
+  const [climbCallout, setClimbCallout] = useState<{
+    teamId: TeamId;
+    label: string;
+  } | null>(null);
+  const prevLevelsRef = useRef<{red: number; blue: number}>({
+    red: redLevel,
+    blue: blueLevel,
+  });
+  const calloutTimerRef = useRef<number | null>(null);
   const totalPos = ladder.length;
+
+  useEffect(() => {
+    const prev = prevLevelsRef.current;
+    let nextCallout: {teamId: TeamId; label: string} | null = null;
+    if (redLevel > prev.red) {
+      const node = ladder[redLevel - 1];
+      const tag = playMode === 'solo' ? 'Naik' : redName;
+      nextCallout = {
+        teamId: 'red',
+        label: node
+          ? `${tag} · Pos ${node.level} (${formatAltitudeMdpl(node.altitude)})`
+          : `${tag} · Pos ${redLevel}`,
+      };
+    } else if (playMode === 'local_teams' && blueLevel > prev.blue) {
+      const node = ladder[blueLevel - 1];
+      nextCallout = {
+        teamId: 'blue',
+        label: node
+          ? `${blueName} · Pos ${node.level} (${formatAltitudeMdpl(node.altitude)})`
+          : `${blueName} · Pos ${blueLevel}`,
+      };
+    }
+    prevLevelsRef.current = {red: redLevel, blue: blueLevel};
+
+    if (!nextCallout) return;
+    setClimbCallout(nextCallout);
+    if (calloutTimerRef.current !== null) {
+      window.clearTimeout(calloutTimerRef.current);
+    }
+    calloutTimerRef.current = window.setTimeout(() => {
+      calloutTimerRef.current = null;
+      setClimbCallout(null);
+    }, reducedMotion ? 1100 : 1900);
+  }, [redLevel, blueLevel, playMode, redName, blueName, ladder, reducedMotion]);
+
+  useEffect(() => {
+    return () => {
+      if (calloutTimerRef.current !== null) {
+        window.clearTimeout(calloutTimerRef.current);
+      }
+    };
+  }, []);
 
   const redTargetT = getLevelTrailProgress(redLevel, totalPos);
   const blueTargetT = getLevelTrailProgress(blueLevel, totalPos);
@@ -737,11 +801,20 @@ export const MountainProgressTrack: React.FC<MountainProgressTrackProps> = ({
   }
   hikersInOrder.sort((a, b) => a.y - b.y);
 
+  const useMeetFraming = compactLandscape || preventCrop;
+  const activeVbX = compactLandscape ? COMPACT_VB_X : MAP_VB_X;
+  const activeVbW = compactLandscape ? COMPACT_VB_W : MAP_VB_W;
+
   return (
     <section
       aria-label="Tangga Ekspedisi Gunung Mahameru 3.676 MDPL"
       data-testid="mp-track-full"
-      className="flex h-full min-h-0 flex-col overflow-hidden rounded-3xl border-2 border-amber-300/85 bg-[#0D2136]/95 p-2 text-white shadow-xl backdrop-blur-md"
+      data-compact-landscape={compactLandscape ? 'true' : 'false'}
+      className={
+        compactLandscape
+          ? 'flex h-full min-h-0 flex-col overflow-hidden rounded-2xl border border-amber-300/80 bg-[#0D2136]/95 p-1 text-white shadow-lg backdrop-blur-md'
+          : 'flex h-full min-h-0 flex-col overflow-hidden rounded-3xl border-2 border-amber-300/85 bg-[#0D2136]/95 p-2 text-white shadow-xl backdrop-blur-md'
+      }
     >
       {/* Inline SVG Keyframe Styles for Realistic Walking Hiker Stride */}
       <style>{`
@@ -803,23 +876,68 @@ export const MountainProgressTrack: React.FC<MountainProgressTrackProps> = ({
         .mp-flag-wave { transform-origin: 500px 238px; animation: mpFlagWave 2.2s ease-in-out infinite; }
       `}</style>
 
-      {/* Compact Track Header */}
-      <div className="shrink-0 text-center">
-        <p className="font-display text-sm font-extrabold tracking-tight text-amber-200 lg:text-base">
-          Progres Ekspedisi Mahameru
-        </p>
-        <p className="font-mono text-[11px] font-bold text-sky-100 tabular-nums">
-          {formatAltitudeMdpl(SUMMIT_ALTITUDE_MDPL)} · {totalPos} Pos
-          {safeHavenSummary ? ` · Aman: ${safeHavenSummary}` : ''}
-        </p>
-      </div>
+      {/* Track Header (Desktop/Tablet full header vs Mobile Landscape floating HUD pill) */}
+      {!compactLandscape && (
+        <div className="shrink-0 text-center">
+          <p className="font-display text-sm font-extrabold tracking-tight text-amber-200 lg:text-base">
+            Progres Ekspedisi Mahameru
+          </p>
+          <p className="font-mono text-[11px] font-bold text-sky-100 tabular-nums">
+            {formatAltitudeMdpl(SUMMIT_ALTITUDE_MDPL)} · {totalPos} Pos
+            {safeHavenSummary ? ` · Aman: ${safeHavenSummary}` : ''}
+          </p>
+        </div>
+      )}
 
       {/* Full-bleed Scenic Mahameru Trail Map */}
-      <div className="relative mt-1.5 flex min-h-0 flex-1 items-center justify-center overflow-hidden rounded-2xl border border-amber-200/45 bg-gradient-to-b from-sky-900 via-sky-700 to-emerald-950">
+      <div
+        className={`relative flex min-h-0 flex-1 items-center justify-center overflow-hidden border border-amber-200/45 bg-gradient-to-b from-sky-900 via-sky-700 to-emerald-950 ${
+          compactLandscape ? 'rounded-xl' : 'mt-1.5 rounded-2xl'
+        }`}
+      >
+        {/* Mobile Landscape Compact Floating Header & Expand Button */}
+        {compactLandscape && (
+          <div className="pointer-events-none absolute top-1 right-1 left-1 z-10 flex items-center justify-between gap-1">
+            <span className="truncate rounded-lg bg-slate-950/75 px-1.5 py-0.5 font-mono text-[9px] font-extrabold text-amber-200 backdrop-blur-xs tabular-nums">
+              {formatAltitudeMdpl(SUMMIT_ALTITUDE_MDPL)} · {totalPos}P
+            </span>
+            {onOpenFullTrack && (
+              <button
+                type="button"
+                aria-label="Perbesar peta Mahameru"
+                data-testid="mp-track-expand-btn"
+                onClick={onOpenFullTrack}
+                className="pointer-events-auto inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-slate-950/75 text-amber-200 hover:bg-slate-900"
+                style={{touchAction: 'manipulation'}}
+              >
+                <Maximize2 className="h-3 w-3" aria-hidden="true" />
+              </button>
+            )}
+          </div>
+        )}
+
+        {/* Live Climb Micro-Celebration Toast */}
+        {climbCallout && (
+          <div
+            role="status"
+            data-testid="mp-climb-callout"
+            className={`pointer-events-none absolute inset-x-1.5 z-20 flex items-center justify-center gap-1 rounded-xl border px-2 py-1 text-center text-[10px] font-black shadow-lg backdrop-blur-xs ${
+              compactLandscape ? 'top-8' : 'top-2'
+            } ${
+              climbCallout.teamId === 'red'
+                ? 'border-amber-300 bg-red-600/95 text-white'
+                : 'border-amber-300 bg-blue-600/95 text-white'
+            }`}
+          >
+            <TrendingUp className="h-3 w-3 shrink-0 text-amber-200" aria-hidden="true" />
+            <span className="truncate">{climbCallout.label}</span>
+          </div>
+        )}
+
         <svg
           data-testid="mp-track-svg"
-          viewBox={`${MAP_VB_X} ${MAP_VB_Y} ${MAP_VB_W} ${MAP_VB_H}`}
-          preserveAspectRatio="xMidYMid slice"
+          viewBox={`${activeVbX} ${MAP_VB_Y} ${activeVbW} ${MAP_VB_H}`}
+          preserveAspectRatio={useMeetFraming ? 'xMidYMid meet' : 'xMidYMid slice'}
           className="h-full w-full select-none"
           role="img"
           aria-label={`Peta jalur pendakian ${totalPos} pos dari Basecamp menuju Puncak Mahameru 3.676 MDPL`}
@@ -836,18 +954,18 @@ export const MountainProgressTrack: React.FC<MountainProgressTrackProps> = ({
             </filter>
           </defs>
 
-          {/* Scenic Mountain Trail Artwork */}
-          {!bgLoadError && (
-            <image
-              href={SCENIC_TRAIL_BG_SRC}
-              x="0"
-              y="0"
-              width={IMG_W}
-              height={IMG_H}
-              preserveAspectRatio="none"
-              onError={() => setBgLoadError(true)}
-            />
-          )}
+          {/* Scenic Mountain Trail Artwork (Offline PWA cached with SVG fallback) */}
+          <image
+            href={bgLoadError ? SCENIC_TRAIL_FALLBACK_SRC : SCENIC_TRAIL_BG_SRC}
+            x="0"
+            y="0"
+            width={IMG_W}
+            height={IMG_H}
+            preserveAspectRatio="none"
+            onError={() => {
+              if (!bgLoadError) setBgLoadError(true);
+            }}
+          />
 
           {/* Summit Altitude Callout Pill Beside the Artwork's Red-White Summit Flag */}
           <g
@@ -1116,32 +1234,46 @@ export const MountainProgressTrack: React.FC<MountainProgressTrackProps> = ({
         </svg>
       </div>
 
-      {/* Bottom Legend (Unboxed Clean Typographic Metadata) */}
-      <div className="mt-1.5 flex shrink-0 flex-wrap items-center justify-center gap-x-3 gap-y-1 border-t border-white/15 pt-1.5 text-[11px] font-bold text-slate-200">
-        <span className="inline-flex items-center gap-1.5">
-          <span className="inline-block h-2.5 w-2.5 rounded-full bg-red-500 ring-1 ring-white" />
-          <span className="truncate max-w-[90px]">{redName}</span>
-          <span className="font-mono tabular-nums text-amber-200">
-            P{redLevel}
+      {/* Bottom Legend (Ultra-compact in Mobile Landscape, Full Metadata on Desktop/IFP) */}
+      <div
+        className={
+          compactLandscape
+            ? 'mt-1 flex shrink-0 items-center justify-center gap-x-2 border-t border-white/15 pt-1 text-[10px] font-bold text-slate-200'
+            : 'mt-1.5 flex shrink-0 flex-wrap items-center justify-center gap-x-3 gap-y-1 border-t border-white/15 pt-1.5 text-[11px] font-bold text-slate-200'
+        }
+      >
+        <span className="inline-flex min-w-0 items-center gap-1">
+          <span className="inline-block h-2 w-2 shrink-0 rounded-full bg-red-500 ring-1 ring-white" />
+          {!compactLandscape && (
+            <span className="max-w-[90px] truncate">{redName}</span>
+          )}
+          <span className="font-mono text-amber-200 tabular-nums">
+            {compactLandscape ? `M P${redLevel}` : `P${redLevel}`}
           </span>
         </span>
         {playMode === 'local_teams' && (
           <>
             <span className="text-white/35" aria-hidden="true">·</span>
-            <span className="inline-flex items-center gap-1.5">
-              <span className="inline-block h-2.5 w-2.5 rounded-full bg-blue-500 ring-1 ring-white" />
-              <span className="truncate max-w-[90px]">{blueName}</span>
-              <span className="font-mono tabular-nums text-sky-200">
-                P{blueLevel}
+            <span className="inline-flex min-w-0 items-center gap-1">
+              <span className="inline-block h-2 w-2 shrink-0 rounded-full bg-blue-500 ring-1 ring-white" />
+              {!compactLandscape && (
+                <span className="max-w-[90px] truncate">{blueName}</span>
+              )}
+              <span className="font-mono text-sky-200 tabular-nums">
+                {compactLandscape ? `B P${blueLevel}` : `P${blueLevel}`}
               </span>
             </span>
           </>
         )}
-        <span className="text-white/35" aria-hidden="true">·</span>
-        <span className="inline-flex items-center gap-1 text-emerald-300">
-          <Flag className="h-3 w-3 shrink-0" aria-hidden="true" />
-          <span>Titik Aman</span>
-        </span>
+        {!compactLandscape && (
+          <>
+            <span className="text-white/35" aria-hidden="true">·</span>
+            <span className="inline-flex items-center gap-1 text-emerald-300">
+              <Flag className="h-3 w-3 shrink-0" aria-hidden="true" />
+              <span>Titik Aman</span>
+            </span>
+          </>
+        )}
       </div>
     </section>
   );

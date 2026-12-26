@@ -1,0 +1,184 @@
+================================================================================
+SPESIFIKASI TEKNIS & DESAIN GAME (FINAL)
+"BENTENG PENJAGA!" (KINGDOM TOWER DEFENSE)
+================================================================================
+
+Platform        : SapaDidik Play (PWA - Vite, React, TypeScript, Tailwind CSS)
+ID Plugin       : kingdom_tower_defense
+Judul Tampil    : Benteng Penjaga!
+Versi Dokumen   : V2.2 FINAL (Hasil Audit & Penyempurnaan dari V2.1)
+Tanggal Arsip   : 25 Desember 2026
+Konfigurasi Tier: minTier: 'free', proGateEnabled: false (dikelola Root Admin)
+Target Perangkat: HP (landscape min. 640x360), Tablet, Laptop, IFP (65-86 inci)
+
+--------------------------------------------------------------------------------
+1. ATURAN MUTLAK (ZERO-DESTRUCTION, ASET & GIT)
+--------------------------------------------------------------------------------
+- ZERO-DESTRUCTION: Dilarang mengubah, menghapus, me-refactor, atau memindahkan
+  file milik game lain, komponen inti, sistem autentikasi, routing utama,
+  konfigurasi PWA (vite.config.ts), Supabase, atau Google Apps Script.
+- ISOLASI FOLDER: Seluruh kode baru berada di satu folder terisolasi mengikuti
+  struktur plugin repo (misalnya: src/games/kingdom-tower-defense/).
+- ADDITIVE REGISTRATION ONLY: Perubahan di luar folder game hanya dilakukan pada
+  Tahap 5 (menambah 1 entri registrasi ke katalog/registry game).
+- DIRECT MAIN BRANCH: Bekerja langsung pada branch utama (tanpa branch feat/).
+- ANTI-TRUNCATION: Dilarang menulis placeholder (// TODO, // ... sisa kode sama)
+  atau memotong fungsi. Pecah kode panjang ke file modular.
+- OFFLINE-FIRST & TANPA BASE64: Seluruh 19 aset .webp disimpan fisik di:
+  public/assets/games/kingdom-tower-defense/
+  Dilarang mengubah gambar menjadi Base64 atau memanggil CDN eksternal.
+  Gunakan path dinamis:
+  ${import.meta.env.BASE_URL}assets/games/kingdom-tower-defense/<nama-file>
+
+--------------------------------------------------------------------------------
+2. RINGKASAN PENYEMPURNAAN AUDIT (V2.1 -> V2.2)
+--------------------------------------------------------------------------------
+1. Menu Bangun Kontekstual: Mengganti dock bawah statis (yang berisiko menutupi
+   2 pad terbawah di HP landscape) dengan popover/radial menu saat pad diketuk.
+2. Flip Arah Hadap Musuh: Semua sprite musuh menghadap kiri, sehingga wajib
+   di-flip horizontal (ctx.scale(-1, 1)) saat bergerak ke kanan (dx > 0).
+3. Jalur Musuh Terbang: Kelelawar tetap mengikuti waypoint S-curve, namun
+   digambar melayang (y - 22px) dengan bayangan elips gelap di tanah.
+4. Render Matematika (KaTeX): Wajib memakai ulang komponen perender soal/KaTeX
+   bawaan repo SapaDidik Play agar rumus seperti $\frac{1}{2}$ tampil rapi.
+5. Pseudo-Fullscreen Aman: Menggunakan 100dvh (fixed inset-0) agar tidak
+   terpotong address bar HP, serta fallback aman untuk iOS Safari.
+6. Pointer Events: Wajib memakai onPointerDown/Move/Up dengan touch-action: none
+   untuk mencegah double-tap dan pinch-zoom tidak sengaja di layar sentuh IFP.
+7. Audio Unlock & Auto-Pause: Membuka AudioContext pada interaksi pertama dan
+   otomatis pause saat tab disembunyikan (visibilitychange).
+8. Balancing & Path Vite: Mengunci angka awal ekonomi, harga menara, cooldown
+   kuis, dan penggunaan import.meta.env.BASE_URL.
+
+--------------------------------------------------------------------------------
+3. SPESIFIKASI TEKNIS & RESPONSIVITAS
+--------------------------------------------------------------------------------
+- Orientasi Wajib : Landscape Fullscreen (16:9). Jika dibuka dalam mode
+  portrait, tampilkan overlay LandscapeGuard ramah anak.
+- Viewport        : fixed inset-0 w-[100dvw] h-[100dvh] overflow-hidden.
+- Koordinat Virtual: 1280 x 720 dengan aspect-fit (Math.min(w/1280, h/720)),
+  latar letterbox biru obsidian (#0F1B2D), dukungan devicePixelRatio, dan
+  imageSmoothingQuality = 'high'.
+- Arsitektur Render: Hybrid 2.5D (aset .webp di atas HTML5 Canvas 60fps + efek
+  partikel, proyektil, kubah perisai, floating text, dan animasi prosedural).
+- Input           : Pointer Events + touch-action: none + select-none.
+- Audio           : Synthesizer ringan berbasis Web Audio API (tanpa .mp3).
+- Auto-Pause      : Aktif saat modal kuis terbuka, LandscapeGuard aktif, atau
+  document.hidden === true.
+- Cleanup         : Wajib cancelAnimationFrame & hapus seluruh event listener
+  saat komponen unmount.
+- Debug Mode      : Akses via URL ?debugMap=1 untuk kalibrasi koordinat virtual
+  (Waypoints, 9 Pads, Castle) dengan tombol Undo, Clear, dan Copy JSON.
+  Tersembunyi total pada mode normal.
+
+--------------------------------------------------------------------------------
+4. MANIFEST ASET VISUAL (19 FILE .WEBP)
+--------------------------------------------------------------------------------
+Lokasi: public/assets/games/kingdom-tower-defense/
+Metode Upload Ideal: Langsung melalui Sidebar Files (File Explorer) AI Studio.
+
+[A. Branding & Katalog]
+01. logo-benteng-penjaga.webp  | Logo judul utama (transparan)
+02. icon-benteng-penjaga.webp  | Ikon / favicon (1:1)
+03. thumb-benteng-penjaga.webp | Thumbnail katalog (16:9)
+
+[B. Peta Arena - 16:9, target < 150 KB]
+*Geometri jalur S-Curve & 9 pad bangunan 100% IDENTIK untuk ketiga peta.
+*Jalur masuk kiri-atas -> S-curve -> pelataran kastil kanan (x~1180, y~220).
+*Dua pad terbawah posisinya rendah (y~85-88%), area bawah tengah harus bebas UI.
+04. map-emerald.webp           | Peta Lembah Zamrud
+05. map-desert.webp            | Peta Gurun Piramida
+06. map-snow.webp              | Peta Puncak Salju
+
+[C. Kastil & Menara - 1:1, transparan, anchor bottom-center]
+07. prop-castle.webp           | 512x512 (< 60 KB). Menghadap kiri, bendera
+                                 menyatu. Render kubah perisai via Canvas.
+08. tower-arrow.webp           | 256x256 (< 35 KB). Flip horizontal jika
+                                 target.x > tower.x + recoil squash-stretch.
+09. tower-ice.webp             | 256x256 (< 35 KB). Simetris, tanpa flip +
+                                 denyut cahaya & partikel es.
+10. tower-cannon.webp          | 256x256 (< 35 KB). Flip horizontal jika
+                                 target.x > tower.x + recoil & ledakan api.
+11. tower-lightning.webp       | 256x256 (< 35 KB). Simetris, tanpa flip +
+                                 denyut plasma & petir zig-zag.
+
+[D. Jurus, Lencana & HUD - 1:1, transparan]
+12. pwr-meteor.webp            | 256x256 (< 30 KB). Tombol Hujan Meteor Cahaya.
+13. badge-victory.webp         | 256x256 (< 35 KB). Lencana perisai kristal
+                                 heksagonal. KHUSUS layar Victory/Podium.
+14. hud-crystal.webp           | 128x128 (< 15 KB). Ikon Mana di HUD atas.
+15. hud-shield.webp            | 128x128 (< 15 KB). Ikon HP/Nyawa di HUD atas.
+
+[E. Musuh - 1:1, 256x256, transparan, menghadap kiri-depan]
+*Aturan Flip: ctx.scale(-1, 1) saat dx > 0; normal saat dx < 0.
+16. enemy-slime.webp           | < 25 KB. Dasar. Animasi memantul kenyal.
+17. enemy-robot.webp           | < 30 KB. Cepat/menengah. Getaran vertikal.
+18. enemy-bat.webp             | < 25 KB. Terbang. Render y - 22px + bayangan.
+19. enemy-golem.webp           | < 35 KB. Tank/Boss. Skala render ~1.35x.
+
+--------------------------------------------------------------------------------
+5. BALANCING GAMEPLAY, KUIS & ANTI-SOFT-LOCK
+--------------------------------------------------------------------------------
+- Nilai Awal      : Mana 150 | HP Benteng 20 | Charge Meteor 25% (0-100%).
+- Pilihan Durasi  : Cepat (5 Wave), Standar (8 Wave - default), Tantangan (10).
+
+- Statistik Menara (Harga Bangun / Upgrade Lv 2 / Upgrade Lv 3):
+  * Panah Angin     : 50 / 75 / 110  (Cepat, single-target)
+  * Kristal Es      : 75 / 110 / 160 (Sedang, slow 40% selama 2.5 detik)
+  * Meriam Api      : 100 / 150 / 220 (Lambat, AoE splash)
+  * Petir Cakrawala : 125 / 185 / 270 (Sedang, chain 3 musuh)
+  * Jual Menara     : Refund 70% dari total Mana yang sudah dihabiskan.
+
+- Damage Musuh ke Benteng:
+  * Slime Awan: -1 HP | Robot Roda: -2 HP | Kelelawar: -2 HP | Golem: -5 HP.
+
+- Jurus Hujan Meteor:
+  * Aktif saat charge 100%. Menjatuhkan meteor ke seluruh musuh aktif di peta
+    dengan damage besar + efek screen shake ringan.
+
+- Integrasi Kuis Edukasi:
+  * Menggunakan bank soal & komponen perender soal/KaTeX bawaan SapaDidik Play.
+  * Tombol "Isi Mana (Kuis)" bebas diklik saat jeda antar-wave; cooldown 20
+    detik saat wave aktif.
+  * Jawaban Benar : +60 Mana & +25% Charge Meteor + umpan balik positif.
+  * Jawaban Salah : Tanpa penalti HP; +10 Mana hiburan + pesan penyemangat.
+
+- Sistem Anti-Soft-Lock:
+  1. Minimal 15 soal cadangan (fallback) Bahasa Indonesia (Matematika dasar &
+     IPA/Pengetahuan Umum SD-SMP) jika bank soal repo kosong/gagal dimuat.
+  2. Regenerasi Mana pasif: +2 Mana setiap 3 detik saat wave aktif.
+  3. Anti-rapid-tap: Kunci tombol kuis, bangun, dan upgrade selama 300ms.
+  4. Transisi wave bersih: Selesai saat enemiesToSpawn === 0 &&
+     activeEnemies.length === 0.
+
+--------------------------------------------------------------------------------
+6. ARSITEKTUR UI/UX (TEMA ROYAL FANTASY: #0F1B2D & #F59E0B)
+--------------------------------------------------------------------------------
+- LandscapeGuard.tsx     : Overlay ramah anak saat orientasi portrait.
+- LobbyScreen.tsx        : Pilihan 3 peta & durasi 5/8/10 wave.
+- HudOverlay.tsx         : Bilah atas ringkas (HP, Mana, Wave, Speed 1x/2x,
+                           Pause, Mute, Exit).
+- BuildActionMenu.tsx    : Menu popover/radial kontekstual saat mengetuk pad
+                           kosong (bangun) atau menara (upgrade/jual).
+- FloatingControls.tsx   : Tombol ringkas Isi Mana, Meteor (progress ring), dan
+                           Mulai Wave di area aman pojok kanan bawah/atas kolam.
+- QuizModal.tsx          : Modal kuis dengan perender KaTeX & auto-pause.
+- VictoryDefeatModal.tsx : Layar hasil menggunakan badge-victory.webp.
+
+--------------------------------------------------------------------------------
+7. RENCANA EKSEKUSI 5 TAHAP DI AI STUDIO
+--------------------------------------------------------------------------------
+Tahap 1 : Fondasi, Tipe Data, Balancing & Asset Loader
+          (Inspeksi repo, types.ts, constants.ts, maps.ts, assetLoader.ts)
+Tahap 2 : Core Engine & Web Audio Synthesizer
+          (engine.ts, audio.ts)
+Tahap 3 : Hybrid 2.5D Canvas Renderer & Debug Mode
+          (canvasRenderer.ts, useGameLoop.ts)
+Tahap 4 : Antarmuka UI/UX & Landscape Lock
+          (Seluruh komponen React + index.tsx)
+Tahap 5 : Registrasi Plugin & Audit Akhir
+          (Tambah entri ke katalog/registry, cek tipe TS, pastikan game lama aman)
+
+================================================================================
+AKHIR DOKUMEN
+================================================================================

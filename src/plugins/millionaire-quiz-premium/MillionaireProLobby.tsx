@@ -39,6 +39,7 @@ import {
   type MillionaireProTimerOption,
   type TeamCompetitionMode,
 } from './engine';
+import {FeatureInfoTipButton} from './TouchTooltip';
 
 export interface MillionaireProLobbyProps {
   activePack: QuestionPackRecord | null;
@@ -56,6 +57,8 @@ export interface MillionaireProLobbyProps {
   onExitToHub?: () => void;
   isLicensedOffline?: boolean;
   onRequireUpgrade?: () => void;
+  compactLandscape?: boolean;
+  isCompactPhone?: boolean;
 }
 
 const FRIENDLY_PHASE: Record<EducationPhase, string> = {
@@ -97,7 +100,10 @@ export const MillionaireProLobby: React.FC<MillionaireProLobbyProps> = ({
   onExitToHub,
   isLicensedOffline = true,
   onRequireUpgrade,
+  compactLandscape = false,
+  isCompactPhone = false,
 }) => {
+  const isMobileStickyLobby = compactLandscape || isCompactPhone;
   const compatiblePacks = availablePacks.filter(
     (pack) =>
       pack.supportedTypes.includes('pilihan_ganda') ||
@@ -244,7 +250,12 @@ export const MillionaireProLobby: React.FC<MillionaireProLobbyProps> = ({
   return (
     <div
       data-testid="mp-lobby"
-      className="relative flex min-h-0 flex-1 flex-col items-center justify-start overflow-y-auto rounded-3xl px-3 py-4 sm:justify-center sm:px-6 sm:py-5"
+      data-compact-landscape={compactLandscape ? 'true' : 'false'}
+      className={`relative flex min-h-0 flex-1 flex-col items-center justify-start overflow-y-auto rounded-3xl ${
+        compactLandscape
+          ? 'px-2 py-2'
+          : 'px-3 py-4 sm:justify-center sm:px-6 sm:py-5'
+      }`}
       style={{background: atmosphereSpec.fallbackGradient}}
     >
       {/* Dynamic Atmosphere Backdrop with Offline Fallback */}
@@ -264,23 +275,63 @@ export const MillionaireProLobby: React.FC<MillionaireProLobbyProps> = ({
 
       <div className="relative z-10 w-full max-w-5xl">
         {/* Main Split Lobby Container: Brand Hero Left + Clean Setup Right */}
-        <section className="grid grid-cols-1 overflow-hidden rounded-3xl border-2 border-amber-300/90 bg-[#FFFDF7]/95 text-slate-900 shadow-2xl backdrop-blur-md lg:grid-cols-12">
-          {/* Left Visual Identity Panel (Logo + Transparent Mascot Duo) */}
-          <div className="relative flex flex-col items-center justify-between bg-gradient-to-b from-sky-900 via-slate-900 to-emerald-950 p-5 text-center text-white lg:col-span-4 lg:p-6">
-            <div className="flex flex-col items-center">
+        <section
+          className={`grid grid-cols-1 border-2 border-amber-300/90 bg-[#FFFDF7]/95 text-slate-900 shadow-2xl backdrop-blur-md lg:grid-cols-12 ${
+            compactLandscape
+              ? 'overflow-visible rounded-2xl'
+              : isCompactPhone
+                ? 'overflow-visible rounded-3xl'
+                : 'overflow-hidden rounded-3xl'
+          }`}
+        >
+          {/* Left Visual Identity Panel (Slim Horizontal Bar on Mobile Landscape, Full Crest Hero on Portrait/Desktop) */}
+          <div
+            className={`relative flex bg-gradient-to-b from-sky-900 via-slate-900 to-emerald-950 text-white lg:col-span-4 ${
+              compactLandscape
+                ? 'flex-row items-center justify-between gap-3 rounded-t-2xl px-3.5 py-2 text-left'
+                : isCompactPhone
+                  ? 'flex-row items-center justify-between gap-3 rounded-t-3xl px-4 py-3 text-left'
+                  : 'flex-col items-center justify-between p-5 text-center lg:p-6'
+            }`}
+          >
+            <div
+              className={`flex items-center ${
+                isMobileStickyLobby ? 'min-w-0 flex-row gap-2.5' : 'flex-col'
+              }`}
+            >
               <img
                 src={getAssetSrcWithFallback('logoPro', failedAssets)}
                 alt={MILLIONAIRE_PRO_ASSETS.logoPro.alt}
                 referrerPolicy="no-referrer"
                 onError={() => onAssetError('logoPro')}
-                className="h-28 w-28 object-contain drop-shadow-lg sm:h-32 sm:w-32"
+                className={
+                  compactLandscape
+                    ? 'h-11 w-11 shrink-0 object-contain drop-shadow-md'
+                    : isCompactPhone
+                      ? 'h-14 w-14 shrink-0 object-contain drop-shadow-md'
+                      : 'h-28 w-28 object-contain drop-shadow-lg sm:h-32 sm:w-32'
+                }
               />
-              <h2 className="font-display mt-2 text-xl font-extrabold tracking-tight text-amber-200 sm:text-2xl">
-                Puncak Juara Ilmu Pro
-              </h2>
-              <p className="mt-1 text-xs font-semibold text-sky-100">
-                Ekspedisi Mahameru · {formatAltitudeMdpl(SUMMIT_ALTITUDE_MDPL)}
-              </p>
+              <div className="min-w-0">
+                <h2
+                  className={`font-display font-extrabold tracking-tight text-amber-200 ${
+                    compactLandscape
+                      ? 'truncate text-base leading-tight'
+                      : isCompactPhone
+                        ? 'truncate text-lg leading-tight'
+                        : 'mt-2 text-xl sm:text-2xl'
+                  }`}
+                >
+                  Puncak Juara Ilmu Pro
+                </h2>
+                <p
+                  className={`font-semibold text-sky-100 ${
+                    isMobileStickyLobby ? 'mt-0.5 truncate text-[11px]' : 'mt-1 text-xs'
+                  }`}
+                >
+                  Ekspedisi Mahameru · {formatAltitudeMdpl(SUMMIT_ALTITUDE_MDPL)}
+                </p>
+              </div>
             </div>
 
             <img
@@ -291,20 +342,30 @@ export const MillionaireProLobby: React.FC<MillionaireProLobbyProps> = ({
               className="mt-3 hidden h-44 w-44 object-contain drop-shadow-xl lg:block"
             />
 
-            <div className="mt-3 flex flex-wrap items-center justify-center gap-x-2 gap-y-1 text-xs font-semibold text-amber-100/90">
-              <span>{previewLadder.length} Pos Dinamis</span>
+            <div
+              className={`flex flex-wrap items-center gap-x-1.5 gap-y-0.5 font-semibold text-amber-100/90 ${
+                isMobileStickyLobby
+                  ? 'shrink-0 justify-end text-right text-[11px]'
+                  : 'mt-3 justify-center gap-x-2 text-xs'
+              }`}
+            >
+              <span>{previewLadder.length} Pos</span>
               <span aria-hidden="true">·</span>
               <span>
                 {safeHavenLabels.length > 0
                   ? `Aman: ${safeHavenLabels.join(' & ')}`
-                  : 'Mode Kilat Puncak'}
+                  : 'Mode Kilat'}
               </span>
             </div>
           </div>
 
           {/* Right Configuration Controls */}
-          <div className="flex flex-col justify-between p-4 sm:p-6 lg:col-span-8">
-            <div className="space-y-4">
+          <div
+            className={`flex flex-col justify-between lg:col-span-8 ${
+              compactLandscape ? 'p-3' : 'p-4 sm:p-6'
+            }`}
+          >
+            <div className={compactLandscape ? 'space-y-3' : 'space-y-4'}>
               {/* Row 1: Pack Selector */}
               <div className="flex flex-col gap-2.5 border-b border-amber-200/80 pb-4 sm:flex-row sm:items-end">
                 <div className="min-w-0 flex-1">
@@ -422,7 +483,7 @@ export const MillionaireProLobby: React.FC<MillionaireProLobbyProps> = ({
 
                 {/* Confirmation Mode / Race Speed Indicator */}
                 <div>
-                  <span className="flex items-center gap-1.5 text-xs font-extrabold text-slate-700">
+                  <div className="flex items-center gap-1.5 text-xs font-extrabold text-slate-700">
                     <ShieldCheck className="h-4 w-4 text-emerald-600" aria-hidden="true" />
                     <span>
                       {isIndependentRace
@@ -431,7 +492,8 @@ export const MillionaireProLobby: React.FC<MillionaireProLobbyProps> = ({
                           ? 'Kunci Jawaban (Adu Rebutan)'
                           : 'Konfirmasi Jawaban'}
                     </span>
-                  </span>
+                    <FeatureInfoTipButton tipKey="confirmation" />
+                  </div>
                   {isIndependentRace ? (
                     <div className="mt-1.5 flex min-h-[48px] items-center gap-2 rounded-xl border-2 border-orange-300 bg-orange-50 px-3 text-xs font-extrabold text-orange-950">
                       <Flame className="h-4 w-4 shrink-0 text-orange-600" aria-hidden="true" />
@@ -479,10 +541,11 @@ export const MillionaireProLobby: React.FC<MillionaireProLobbyProps> = ({
               {config.playMode === 'local_teams' && (
                 <div className="space-y-3">
                   <div>
-                    <span className="flex items-center gap-1.5 text-xs font-extrabold text-slate-700">
+                    <div className="flex items-center gap-1.5 text-xs font-extrabold text-slate-700">
                       <Zap className="h-4 w-4 text-amber-600" aria-hidden="true" />
                       <span>Format Adu 2 Tim</span>
-                    </span>
+                      <FeatureInfoTipButton tipKey="teamFlow" />
+                    </div>
                     <div className="mt-1.5 grid grid-cols-1 gap-2 sm:grid-cols-3">
                       {(
                         [
@@ -621,10 +684,11 @@ export const MillionaireProLobby: React.FC<MillionaireProLobbyProps> = ({
                 {isIndependentRace ? (
                   <div data-testid="mp-penalty-config">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="flex items-center gap-1.5 text-xs font-extrabold text-slate-700">
+                      <div className="flex items-center gap-1.5 text-xs font-extrabold text-slate-700">
                         <Clock className="h-4 w-4 text-rose-600" aria-hidden="true" />
                         <span>Penalti Salah (Kunci Tim)</span>
-                      </span>
+                        <FeatureInfoTipButton tipKey="timerOrPenalty" />
+                      </div>
                       <span className="font-mono text-xs font-black text-rose-700 tabular-nums">
                         {wrongPenaltySec} detik
                       </span>
@@ -695,10 +759,11 @@ export const MillionaireProLobby: React.FC<MillionaireProLobbyProps> = ({
                   </div>
                 ) : (
                   <div>
-                    <span className="flex items-center gap-1.5 text-xs font-extrabold text-slate-700">
+                    <div className="flex items-center gap-1.5 text-xs font-extrabold text-slate-700">
                       <Clock className="h-4 w-4 text-sky-600" aria-hidden="true" />
                       <span>Timer Per Soal</span>
-                    </span>
+                      <FeatureInfoTipButton tipKey="timerOrPenalty" />
+                    </div>
                     <div className="mt-1.5 grid grid-cols-5 gap-1.5">
                       {TIMER_SECONDS_OPTIONS.map((sec: MillionaireProTimerOption) => {
                         const active = config.timerSeconds === sec;
@@ -726,10 +791,11 @@ export const MillionaireProLobby: React.FC<MillionaireProLobbyProps> = ({
                 )}
 
                 <div>
-                  <span className="flex items-center gap-1.5 text-xs font-extrabold text-slate-700">
+                  <div className="flex items-center gap-1.5 text-xs font-extrabold text-slate-700">
                     <Sun className="h-4 w-4 text-amber-600" aria-hidden="true" />
                     <span>Suasana Arena</span>
-                  </span>
+                    <FeatureInfoTipButton tipKey="atmosphere" />
+                  </div>
                   <div className="mt-1.5 grid grid-cols-4 gap-1.5">
                     {ATMOSPHERE_OPTIONS.map((opt) => {
                       const active = config.atmospherePreference === opt.id;
@@ -760,8 +826,17 @@ export const MillionaireProLobby: React.FC<MillionaireProLobbyProps> = ({
               </div>
             </div>
 
-            {/* Footer Actions */}
-            <div className="mt-5 flex flex-col gap-3 border-t border-amber-200/80 pt-4 sm:flex-row sm:items-center sm:justify-between">
+            {/* Footer Actions (Sticky Bottom Launch Bar on Mobile Phones for 1-Tap Start) */}
+            <div
+              data-testid="mp-lobby-footer-actions"
+              className={`flex border-t border-amber-200/80 ${
+                isMobileStickyLobby
+                  ? compactLandscape
+                    ? 'sticky bottom-0 z-20 -mx-3 -mb-3 mt-3 flex-row items-center justify-between gap-2 rounded-b-2xl bg-[#FFFDF7]/96 px-3 py-2 shadow-[0_-6px_16px_rgba(15,23,42,0.08)] backdrop-blur-md'
+                    : 'sticky bottom-0 z-20 -mx-4 -mb-4 mt-4 flex-col gap-2 rounded-b-3xl bg-[#FFFDF7]/96 px-4 py-3 shadow-[0_-6px_16px_rgba(15,23,42,0.08)] backdrop-blur-md sm:flex-row sm:items-center sm:justify-between'
+                  : 'mt-5 flex-col gap-3 pt-4 sm:flex-row sm:items-center sm:justify-between'
+              }`}
+            >
               <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
@@ -770,7 +845,12 @@ export const MillionaireProLobby: React.FC<MillionaireProLobbyProps> = ({
                   onClick={() =>
                     onChangeConfig({...config, sfxEnabled: !config.sfxEnabled})
                   }
-                  className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 text-xs font-extrabold text-slate-700 hover:bg-slate-50"
+                  style={{touchAction: 'manipulation'}}
+                  className={`inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white font-extrabold text-slate-700 hover:bg-slate-50 ${
+                    compactLandscape
+                      ? 'min-h-[38px] px-2.5 text-[11px]'
+                      : 'min-h-[44px] px-3 text-xs'
+                  }`}
                 >
                   {config.sfxEnabled ? (
                     <Volume2 className="h-4 w-4 text-emerald-600" aria-hidden="true" />
@@ -780,9 +860,17 @@ export const MillionaireProLobby: React.FC<MillionaireProLobbyProps> = ({
                   <span>{config.sfxEnabled ? 'Suara Aktif' : 'Suara Bisu'}</span>
                 </button>
 
-                <span className="inline-flex items-center gap-1 text-xs font-semibold text-slate-500">
-                  <Mountain className="h-3.5 w-3.5 text-amber-600" aria-hidden="true" />
-                  <span>Tangga dinamis otomatis · Offline-first</span>
+                <span
+                  className={`inline-flex items-center gap-1 font-semibold text-slate-500 ${
+                    compactLandscape ? 'text-[11px]' : 'text-xs'
+                  }`}
+                >
+                  <Mountain className="h-3.5 w-3.5 shrink-0 text-amber-600" aria-hidden="true" />
+                  <span>
+                    {isMobileStickyLobby
+                      ? `${previewLadder.length} Pos · Mode lanskap otomatis`
+                      : 'Tangga dinamis otomatis · Offline-first'}
+                  </span>
                 </span>
               </div>
 
@@ -791,7 +879,12 @@ export const MillionaireProLobby: React.FC<MillionaireProLobbyProps> = ({
                   type="button"
                   data-testid="mp-upgrade-required-btn"
                   onClick={() => onRequireUpgrade?.()}
-                  className="inline-flex min-h-[54px] w-full items-center justify-center gap-2 rounded-2xl bg-slate-900 px-7 font-display text-base font-extrabold text-amber-300 shadow-md transition-colors hover:bg-slate-800 sm:w-auto sm:min-w-[230px]"
+                  style={{touchAction: 'manipulation'}}
+                  className={`inline-flex items-center justify-center gap-2 rounded-2xl bg-slate-900 font-display font-extrabold text-amber-300 shadow-md transition-colors hover:bg-slate-800 ${
+                    compactLandscape
+                      ? 'min-h-[42px] shrink-0 px-5 text-sm'
+                      : 'min-h-[54px] w-full px-7 text-base sm:w-auto sm:min-w-[230px]'
+                  }`}
                 >
                   <span>Aktifkan Lisensi Pro</span>
                 </button>
@@ -802,9 +895,14 @@ export const MillionaireProLobby: React.FC<MillionaireProLobbyProps> = ({
                   data-start="true"
                   disabled={!canStart}
                   onClick={onStartGame}
-                  className="inline-flex min-h-[54px] w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-b from-amber-400 to-amber-500 px-7 font-display text-base font-extrabold text-slate-950 shadow-md transition-transform hover:from-amber-300 hover:to-amber-400 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto sm:min-w-[230px]"
+                  style={{touchAction: 'manipulation'}}
+                  className={`inline-flex items-center justify-center gap-2 rounded-2xl bg-gradient-to-b from-amber-400 to-amber-500 font-display font-extrabold text-slate-950 shadow-md transition-transform hover:from-amber-300 hover:to-amber-400 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-50 ${
+                    compactLandscape
+                      ? 'min-h-[42px] shrink-0 px-5 text-sm'
+                      : 'min-h-[54px] w-full px-7 text-base sm:w-auto sm:min-w-[230px]'
+                  }`}
                 >
-                  <Play className="h-5 w-5 fill-current" aria-hidden="true" />
+                  <Play className="h-4 w-4 fill-current sm:h-5 sm:w-5" aria-hidden="true" />
                   <span>Mulai Ekspedisi</span>
                 </button>
               )}

@@ -23,7 +23,8 @@ export type MillionaireProAssetKey =
   | 'crestBlue'
   | 'logoPro'
   | 'mascotDuo'
-  | 'thumbPro';
+  | 'thumbPro'
+  | 'trailMahameru';
 
 export type MillionaireProFallbackKey = MillionaireProAssetKey | 'bgSiang';
 
@@ -32,7 +33,8 @@ export type MillionaireProAssetUsage =
   | 'team-crest'
   | 'brand-logo'
   | 'lobby-mascot'
-  | 'catalog-thumbnail';
+  | 'catalog-thumbnail'
+  | 'mountain-trail';
 
 export interface MillionaireProAssetSpec {
   readonly key: MillionaireProAssetKey;
@@ -283,7 +285,24 @@ const FALLBACK_DATA_URIS: Readonly<Record<MillionaireProFallbackKey, string>> = 
   logoPro: buildLogoProFallbackSvg(),
   mascotDuo: buildMascotDuoFallbackSvg(),
   thumbPro: buildThumbFallbackSvg(),
+  trailMahameru: buildThumbFallbackSvg(),
 };
+
+export function resolveMillionaireAssetUrl(assetPath: string): string {
+  if (!assetPath.startsWith('/')) {
+    return assetPath;
+  }
+  const rawBase =
+    typeof import.meta !== 'undefined' &&
+    typeof (import.meta as {env?: {BASE_URL?: string}}).env?.BASE_URL === 'string'
+      ? (import.meta as {env?: {BASE_URL?: string}}).env?.BASE_URL ?? '/'
+      : '/';
+  const normalizedBase = rawBase.endsWith('/') ? rawBase : `${rawBase}/`;
+  if (normalizedBase === '/') {
+    return assetPath;
+  }
+  return `${normalizedBase}${assetPath.slice(1)}`;
+}
 
 export function buildFallbackSvgDataUri(key: MillionaireProFallbackKey): string {
   return FALLBACK_DATA_URIS[key];
@@ -382,6 +401,19 @@ export const MILLIONAIRE_PRO_ASSETS: Readonly<
     usage: 'catalog-thumbnail',
     alt: 'Thumbnail Puncak Juara Ilmu Pro',
     fallbackDataUri: FALLBACK_DATA_URIS.thumbPro,
+  },
+  trailMahameru: {
+    key: 'trailMahameru',
+    fileName: 'trail-mahameru-16x9.webp',
+    path: `${MILLIONAIRE_PRO_ASSET_BASE}/trail-mahameru-16x9.webp`,
+    width: 1344,
+    height: 756,
+    aspectRatio: '16:9',
+    requiresAlpha: false,
+    maxBytes: MAX_ASSET_BUDGET_BYTES,
+    usage: 'mountain-trail',
+    alt: 'Peta Jalur Pendakian Gunung Mahameru 3.676 MDPL',
+    fallbackDataUri: FALLBACK_DATA_URIS.trailMahameru,
   },
 };
 
@@ -493,14 +525,14 @@ export function getAssetSrcWithFallback(
 ): string {
   const spec = MILLIONAIRE_PRO_ASSETS[key];
   if (!failedKeys) {
-    return spec.path;
+    return resolveMillionaireAssetUrl(spec.path);
   }
 
   const hasFailed = 'has' in failedKeys
     ? failedKeys.has(key)
     : failedKeys.includes(key);
 
-  return hasFailed ? spec.fallbackDataUri : spec.path;
+  return hasFailed ? spec.fallbackDataUri : resolveMillionaireAssetUrl(spec.path);
 }
 
 const DEFAULT_PRELOAD_KEYS: readonly MillionaireProAssetKey[] = [
@@ -510,6 +542,7 @@ const DEFAULT_PRELOAD_KEYS: readonly MillionaireProAssetKey[] = [
   'crestBlue',
   'logoPro',
   'mascotDuo',
+  'trailMahameru',
 ];
 
 /**
@@ -538,7 +571,7 @@ export async function preloadMillionaireProAssets(
           img.decoding = 'async';
           img.onload = () => resolve({ key, ok: true });
           img.onerror = () => resolve({ key, ok: false });
-          img.src = MILLIONAIRE_PRO_ASSETS[key].path;
+          img.src = resolveMillionaireAssetUrl(MILLIONAIRE_PRO_ASSETS[key].path);
         }),
     ),
   );

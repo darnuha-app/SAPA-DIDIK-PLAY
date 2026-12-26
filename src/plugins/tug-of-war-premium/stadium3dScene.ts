@@ -9,6 +9,7 @@ import type {TeamSide, TeamSize, TurnMode} from './engine';
 import {
   STADIUM_ATMOSPHERE_PRESETS,
   computeCinematicCameraTarget,
+  resolveInitialMobileGpuBudget,
   type StadiumAtmosphereId,
 } from './stadium3dCamera';
 import {
@@ -185,10 +186,26 @@ export function createStadium3DController(
   onFatalError?: () => void,
 ): Stadium3DController {
   const isSoftwareGl = detectSoftwareWebGL();
+  const isCoarsePointer =
+    typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+      ? window.matchMedia('(pointer: coarse)').matches
+      : false;
+  const viewportShortSide =
+    typeof window !== 'undefined'
+      ? Math.min(window.innerWidth || 1280, window.innerHeight || 720)
+      : 720;
+  const gpuBudget = resolveInitialMobileGpuBudget({
+    viewportShortSide,
+    isCoarsePointer,
+    isSoftwareGl,
+    devicePixelRatio:
+      typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1,
+  });
+
   let renderer: THREE.WebGLRenderer;
   try {
     renderer = new THREE.WebGLRenderer({
-      antialias: !isSoftwareGl,
+      antialias: gpuBudget.antialias,
       powerPreference: 'high-performance',
       alpha: false,
     });
@@ -204,10 +221,8 @@ export function createStadium3DController(
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = initPreset.exposure;
-  renderer.setPixelRatio(
-    isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2),
-  );
-  renderer.shadowMap.enabled = !isSoftwareGl;
+  renderer.setPixelRatio(gpuBudget.pixelRatio);
+  renderer.shadowMap.enabled = gpuBudget.shadowMapEnabled;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
   const domCanvas = renderer.domElement;
@@ -254,8 +269,8 @@ export function createStadium3DController(
     initPreset.sunIntensity,
   );
   sunLight.position.set(...initPreset.sunPos);
-  sunLight.castShadow = !isSoftwareGl;
-  sunLight.shadow.mapSize.set(1024, 1024);
+  sunLight.castShadow = gpuBudget.shadowMapEnabled;
+  sunLight.shadow.mapSize.set(gpuBudget.shadowMapSize, gpuBudget.shadowMapSize);
   sunLight.shadow.camera.near = 2;
   sunLight.shadow.camera.far = 38;
   sunLight.shadow.camera.left = -11;
@@ -843,7 +858,7 @@ export function createStadium3DController(
   const scratchLampColor = new THREE.Color();
   const scratchBeamColor = new THREE.Color();
 
-  let qualityTier: QualityTier = 'high';
+  let qualityTier: QualityTier = gpuBudget.initialQualityTier;
   let frameSampleSum = 0;
   let frameSampleCount = 0;
 
@@ -979,8 +994,8 @@ export function createStadium3DController(
       if (props.arenaState === 'pulling' && !props.reducedMotion) {
         const dustCenterX =
           smoothedRopeX + (props.actingTeam === 'left' ? -2.8 : 2.8);
-        spawnBurst(dustCenterX, 0.08, 12, 'dust');
-        cameraTrauma = Math.min(1, cameraTrauma + 0.42);
+        spawnBurst(dustCenterX, 0.08, gpuBudget.pullDustCount, 'dust');
+        cameraTrauma = Math.min(1, cameraTrauma + 0.48);
       } else if (props.arenaState === 'stumble' && !props.reducedMotion) {
         const dustCenterX =
           smoothedRopeX + (props.actingTeam === 'left' ? -2.5 : 2.5);
@@ -1034,7 +1049,7 @@ export function createStadium3DController(
 
     const vibAmp =
       !isPaused && !props.reducedMotion && props.arenaState === 'pulling'
-        ? 0.035
+        ? 0.044
         : 0;
     const ropePts = computeCatenaryRopePoints({
       startX: smoothedRopeX + currentRopeStartOffset,
@@ -1051,8 +1066,8 @@ export function createStadium3DController(
     centerRibbonGroup.position.set(midPt.x, midPt.y, midPt.z);
     if (!isPaused && !props.reducedMotion) {
       centerRibbonGroup.rotation.z =
-        Math.sin(elapsedSimTime * 4.2) * 0.08 +
-        (targetRopeX - smoothedRopeX) * 0.12;
+        Math.sin(elapsedSimTime * 4.6) * 0.09 +
+        (targetRopeX - smoothedRopeX) * 0.16;
     }
 
     const nearLeft = ropeTransform.nearWinSide === 'left';
@@ -1214,7 +1229,7 @@ export function createStadium3DController(
     if (!isSoftwareGl) {
       frameSampleSum += frameCostMs;
       frameSampleCount++;
-      if (frameSampleCount >= 45) {
+      if (frameSampleCount >= gpuBudget.qualitySampleWindow) {
         const avg = frameSampleSum / frameSampleCount;
         const nextTier = evaluateQualityStep(avg, qualityTier);
         if (nextTier !== qualityTier) {

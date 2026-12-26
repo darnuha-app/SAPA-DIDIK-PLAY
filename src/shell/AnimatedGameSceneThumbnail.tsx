@@ -786,37 +786,49 @@ function renderGameSceneSvg(
         </svg>
       );
 
-    // 8. Benteng Penjaga! (kingdom_tower_defense)
-    case 'kingdom_tower_defense':
+    // 8. Benteng Penjaga! (kingdom_tower_defense) — Official 16:9 Local WebP Thumbnail
+    case 'kingdom_tower_defense': {
+      const base =
+        typeof import.meta !== 'undefined' &&
+        import.meta.env &&
+        typeof import.meta.env.BASE_URL === 'string'
+          ? import.meta.env.BASE_URL
+          : '/';
+      const ktdThumbSrc = `${base.endsWith('/') ? base : `${base}/`}assets/games/kingdom-tower-defense/thumb-benteng-penjaga.webp`;
       return (
-        <svg viewBox="0 0 360 202" className="h-full w-full" aria-hidden="true">
-          <rect x="0" y="0" width="360" height="202" fill="#DCFCE7" />
-          <rect x="0" y="126" width="360" height="44" fill="#FDE68A" opacity="0.65" />
-          <rect x="262" y="48" width="70" height="122" rx="8" fill="#334155" />
-          <rect x="256" y="38" width="18" height="18" rx="3" fill="#475569" />
-          <rect x="288" y="38" width="18" height="18" rx="3" fill="#475569" />
-          <rect x="320" y="38" width="18" height="18" rx="3" fill="#475569" />
-          <rect x="284" y="120" width="26" height="50" rx="13" fill="#1E293B" />
-          <polygon points="297,18 318,30 297,42" fill="#1B4FD8" />
-          <line x1="297" y1="18" x2="297" y2="48" stroke="#F59E0B" strokeWidth="3" />
-
-          <g transform="translate(244, 134)">
-            <g className="sdp-scene-anim sdp-anim-shoot-left">
-              <ellipse cx="0" cy="0" rx="13" ry="6" fill="#38BDF8" />
-              <circle cx="-5" cy="0" r="4" fill="#FFFFFF" />
-            </g>
-          </g>
-
-          <g className="sdp-scene-anim sdp-anim-march">
-            <rect x="44" y="124" width="34" height="34" rx="9" fill="#EF4444" />
-            <circle cx="56" cy="137" r="3" fill="#FFFFFF" />
-            <circle cx="67" cy="137" r="3" fill="#FFFFFF" />
-            <rect x="102" y="128" width="30" height="30" rx="8" fill="#F97316" />
-            <circle cx="112" cy="139" r="2.5" fill="#FFFFFF" />
-            <circle cx="122" cy="139" r="2.5" fill="#FFFFFF" />
-          </g>
-        </svg>
+        <div className="relative h-full w-full overflow-hidden bg-[#0F1B2D]">
+          <img
+            src={ktdThumbSrc}
+            alt=""
+            aria-hidden="true"
+            referrerPolicy="no-referrer"
+            className="h-full w-full object-cover"
+          />
+          <svg
+            viewBox="0 0 360 202"
+            className="pointer-events-none absolute inset-0 h-full w-full"
+            aria-hidden="true"
+          >
+            {[
+              {x: 64, y: 38, delay: '0ms'},
+              {x: 292, y: 42, delay: '500ms'},
+              {x: 184, y: 26, delay: '1000ms'},
+            ].map((sp, idx) => (
+              <g key={`ktd-sp-${idx}`} transform={`translate(${sp.x}, ${sp.y})`}>
+                <circle
+                  cx="0"
+                  cy="0"
+                  r="3.2"
+                  fill="#FDE047"
+                  className="sdp-scene-anim sdp-anim-twinkle"
+                  style={{animationDelay: sp.delay}}
+                />
+              </g>
+            ))}
+          </svg>
+        </div>
       );
+    }
 
     // 9. Penjelajah Boss! (cosmic_boss_raid)
     case 'cosmic_boss_raid':

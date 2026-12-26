@@ -2,6 +2,7 @@ import {gamePluginRegistry} from '../core/registry/pluginRegistry';
 import {calistungWonderlandPlugin} from './calistung-wonderland';
 import {ergonomicSandboxPlugin} from './ergonomic-sandbox';
 import {holeAbsorbQuizPlugin} from './hole-absorb-quiz';
+import {kingdomTowerDefensePlugin} from './kingdom-tower-defense';
 import {lccChampionStagePlugin} from './lcc-champion-stage';
 import {matchAndConnectPlugin} from './match-and-connect';
 import {millionaireQuizPlugin} from './millionaire-quiz';
@@ -39,6 +40,7 @@ export function registerAllGamePlugins(): void {
   gamePluginRegistry.register(calistungWonderlandPlugin);
   gamePluginRegistry.register(lccChampionStagePlugin);
   gamePluginRegistry.register(numberGhostHunterPlugin);
+  gamePluginRegistry.register(kingdomTowerDefensePlugin);
   gamePluginRegistry.register(ergonomicSandboxPlugin);
   initialized = true;
 }

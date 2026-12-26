@@ -67,7 +67,7 @@ function inspectWebpBuffer(buf: Buffer): WebpBinaryInfo {
   };
 }
 
-test('TAHAP 1: runtime asset directory contains exact 7 canonical kebab-case WebP files without overlays or duplicates', () => {
+test('TAHAP 1: runtime asset directory contains exact 8 canonical kebab-case WebP files without overlays or duplicates', () => {
   assert.ok(fs.existsSync(ASSET_DIR), `Direktori aset tidak ditemukan: ${ASSET_DIR}`);
   const actualFiles = fs
     .readdirSync(ASSET_DIR)
@@ -75,7 +75,7 @@ test('TAHAP 1: runtime asset directory contains exact 7 canonical kebab-case Web
     .sort();
   const expectedFiles = MILLIONAIRE_PRO_ASSET_LIST.map((spec) => spec.fileName).sort();
 
-  assert.equal(actualFiles.length, 7, 'Jumlah aset produksi harus tepat 7 file kanonis');
+  assert.equal(actualFiles.length, 8, 'Jumlah aset produksi harus tepat 8 file kanonis');
   assert.deepEqual(actualFiles, expectedFiles);
 
   for (const fileName of actualFiles) {

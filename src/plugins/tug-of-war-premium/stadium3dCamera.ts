@@ -129,17 +129,90 @@ export function computeCinematicCameraTarget(options: {
 
   const isPulling = arenaState === 'pulling';
   const isNearWin = nearWinSide !== null;
-  const zoomDeltaZ = (isPulling ? 0.42 : 0) + (isNearWin ? 0.5 : 0);
-  const zoomDeltaY = (isPulling ? 0.1 : 0) + (isNearWin ? 0.12 : 0);
-  const fovDelta = (isPulling ? 1.2 : 0) + (isNearWin ? 1.5 : 0);
+  const zoomDeltaZ = (isPulling ? 0.56 : 0) + (isNearWin ? 0.52 : 0);
+  const zoomDeltaY = (isPulling ? 0.12 : 0) + (isNearWin ? 0.12 : 0);
+  const fovDelta = (isPulling ? 1.6 : 0) + (isNearWin ? 1.5 : 0);
 
   return {
     posX: trackX,
     posY: Math.max(1.6, baseY - zoomDeltaY),
     posZ: Math.max(5.6, baseZ - zoomDeltaZ),
-    lookX: ropeWorldX * 0.38,
+    lookX: ropeWorldX * (isPulling ? 0.44 : 0.38),
     lookY: 0.78,
     lookZ: 0,
     fov: Math.max(23, baseFov - fovDelta),
+  };
+}
+
+export interface InitialGpuBudget {
+  readonly isCompactMobileGpu: boolean;
+  readonly pixelRatio: number;
+  readonly shadowMapEnabled: boolean;
+  readonly shadowMapSize: 512 | 1024;
+  readonly antialias: boolean;
+  readonly initialQualityTier: 'high' | 'medium' | 'lite';
+  readonly qualitySampleWindow: number;
+  readonly pullDustCount: number;
+}
+
+/**
+ * Selects an optimal starting WebGL budget from frame 1 so mid/low-tier phones
+ * stay smooth and cool without waiting 45 lagging frames to step down quality.
+ * Desktop / Tablet / IFP retain full crisp 1024 shadows and high DPR.
+ */
+export function resolveInitialMobileGpuBudget(params: {
+  viewportShortSide: number;
+  isCoarsePointer: boolean;
+  isSoftwareGl: boolean;
+  devicePixelRatio: number;
+}): InitialGpuBudget {
+  const {viewportShortSide, isCoarsePointer, isSoftwareGl, devicePixelRatio} =
+    params;
+  const safeDpr =
+    Number.isFinite(devicePixelRatio) && devicePixelRatio > 0
+      ? devicePixelRatio
+      : 1;
+
+  if (isSoftwareGl) {
+    return {
+      isCompactMobileGpu: false,
+      pixelRatio: 1,
+      shadowMapEnabled: false,
+      shadowMapSize: 512,
+      antialias: false,
+      initialQualityTier: 'lite',
+      qualitySampleWindow: 45,
+      pullDustCount: 8,
+    };
+  }
+
+  const isCompactMobileGpu =
+    (Number.isFinite(viewportShortSide) &&
+      viewportShortSide > 0 &&
+      viewportShortSide < 540) ||
+    (isCoarsePointer && viewportShortSide <= 600);
+
+  if (isCompactMobileGpu) {
+    return {
+      isCompactMobileGpu: true,
+      pixelRatio: Math.min(safeDpr, 1.5),
+      shadowMapEnabled: true,
+      shadowMapSize: 512,
+      antialias: true,
+      initialQualityTier: 'medium',
+      qualitySampleWindow: 30,
+      pullDustCount: 10,
+    };
+  }
+
+  return {
+    isCompactMobileGpu: false,
+    pixelRatio: Math.min(safeDpr, 2),
+    shadowMapEnabled: true,
+    shadowMapSize: 1024,
+    antialias: true,
+    initialQualityTier: 'high',
+    qualitySampleWindow: 45,
+    pullDustCount: 15,
   };
 }

@@ -6,14 +6,20 @@ import {
   Clock,
   Flag,
   Hand,
+  HelpCircle,
   Lock,
+  Maximize2,
+  Minimize2,
   Moon,
   Pause,
   Play,
   Plus,
   RefreshCw,
+  RotateCcw,
   Shuffle,
   SkipForward,
+  SlidersHorizontal,
+  Smartphone,
   Sparkles,
   Sun,
   Sunset,
@@ -84,6 +90,19 @@ import {
 } from './TugOfWarPremiumArena';
 import {TugOfWarPremiumPodium} from './TugOfWarPremiumPodium';
 import {tugStadiumSfx} from './tugStadiumSfx';
+import {
+  TugQuickGuideModal,
+  TugTouchTooltipBanner,
+  triggerTugHaptic,
+  useTugTouchTooltip,
+} from './touchTooltip';
+import {
+  exitTugFullscreenSafely,
+  isTugDocumentFullscreen,
+  shouldAutoRequestTugFullscreenOnStart,
+  tryEnterTugLandscapeFullscreen,
+  useTugViewport,
+} from './viewportOrientation';
 
 export interface TugOfWarPremiumGameProps extends GameStagePluginProps {
   /** Optional offline license status flag; defaults to true when launched past catalog gate */
@@ -151,7 +170,12 @@ export const TugOfWarPremiumGame: React.FC<TugOfWarPremiumGameProps> = ({
   const [questionAudioMuted, setQuestionAudioMuted] = useState(false);
   const [confirmEndOpen, setConfirmEndOpen] = useState(false);
   const [spotlightPopoverOpen, setSpotlightPopoverOpen] = useState(false);
+  const [mobileMoreOpen, setMobileMoreOpen] = useState(false);
+  const [quickGuideOpen, setQuickGuideOpen] = useState(false);
   const [licenseModalOpen, setLicenseModalOpen] = useState(false);
+  const {activeTooltip, dismissTooltip, bindLongPress} = useTugTouchTooltip();
+  const [portraitDismissed, setPortraitDismissed] = useState(false);
+  const [orientationNote, setOrientationNote] = useState<string | null>(null);
   const [savedLocally, setSavedLocally] = useState(false);
   const [isCompactMobile, setIsCompactMobile] = useState<boolean>(() =>
     typeof window !== 'undefined' && typeof window.matchMedia === 'function'
@@ -164,10 +188,35 @@ export const TugOfWarPremiumGame: React.FC<TugOfWarPremiumGameProps> = ({
   const [celebratingVictory, setCelebratingVictory] = useState(false);
   const [victoryPaused, setVictoryPaused] = useState(false);
 
+  const stageRootRef = useRef<HTMLDivElement | null>(null);
+  const managedFullscreenRef = useRef<boolean>(false);
   const savedSessionRef = useRef<boolean>(false);
   const manualEndRef = useRef<boolean>(false);
   const prevPhaseRef = useRef<TugPhase | null>(null);
   const autostartAttemptedRef = useRef<boolean>(false);
+
+  const isArenaActive = Boolean(
+    gameState && (gameState.phase !== 'finished' || celebratingVictory),
+  );
+  const activeTurnMode = gameState?.config.turnMode ?? config.turnMode;
+  const viewport = useTugViewport({
+    isArenaActive,
+    turnMode: activeTurnMode,
+    portraitDismissed,
+  });
+
+  useEffect(() => {
+    if (!viewport.isMobilePortrait) {
+      setOrientationNote(null);
+    }
+  }, [viewport.isMobilePortrait]);
+
+  useEffect(() => {
+    return () => {
+      void exitTugFullscreenSafely(managedFullscreenRef.current);
+      managedFullscreenRef.current = false;
+    };
+  }, []);
 
   const lockTimerRef = useRef<number | null>(null);
   const lockStartedAtRef = useRef<number>(0);
@@ -179,6 +228,9 @@ export const TugOfWarPremiumGame: React.FC<TugOfWarPremiumGameProps> = ({
 
   const reducedMotionRef = useRef<boolean>(reducedMotion);
   reducedMotionRef.current = reducedMotion;
+
+  const sfxMutedRef = useRef<boolean>(sfxMuted);
+  sfxMutedRef.current = sfxMuted;
 
   useEffect(() => {
     const unsubSfx = gameSfx.subscribeMute(setSfxMuted);
@@ -230,6 +282,8 @@ export const TugOfWarPremiumGame: React.FC<TugOfWarPremiumGameProps> = ({
     setVictoryPaused(false);
     setConfirmEndOpen(false);
     setSpotlightPopoverOpen(false);
+    setQuickGuideOpen(false);
+    dismissTooltip();
     savedSessionRef.current = false;
     manualEndRef.current = false;
     prevPhaseRef.current = null;
@@ -267,7 +321,7 @@ export const TugOfWarPremiumGame: React.FC<TugOfWarPremiumGameProps> = ({
     return () => {
       active = false;
     };
-  }, [activePackId, activePackPhase, clearAllTimers]);
+  }, [activePackId, activePackPhase, clearAllTimers, dismissTooltip]);
 
   const playableQuestions = useMemo(
     () => extractPlayableQuestions(rawRecords),
@@ -524,6 +578,35 @@ export const TugOfWarPremiumGame: React.FC<TugOfWarPremiumGameProps> = ({
     });
   }, []);
 
+  const handleRequestLandscapeFullscreen = useCallback(async () => {
+    gameSfx.playClick();
+    const wasFullscreen = isTugDocumentFullscreen();
+    const result = await tryEnterTugLandscapeFullscreen(
+      stageRootRef.current ?? undefined,
+    );
+    if (!wasFullscreen && result.enteredFullscreen) {
+      managedFullscreenRef.current = true;
+    }
+    setOrientationNote(result.note);
+  }, []);
+
+  const handleToggleFullscreen = useCallback(async () => {
+    gameSfx.playClick();
+    setSpotlightPopoverOpen(false);
+    setMobileMoreOpen(false);
+    if (isTugDocumentFullscreen()) {
+      await exitTugFullscreenSafely(true);
+      managedFullscreenRef.current = false;
+      return;
+    }
+    const result = await tryEnterTugLandscapeFullscreen(
+      stageRootRef.current ?? undefined,
+    );
+    if (result.enteredFullscreen) {
+      managedFullscreenRef.current = true;
+    }
+  }, []);
+
   const handleStartGame = useCallback(() => {
     if (playableQuestions.length === 0) return;
     if (!isLicensedOffline) {
@@ -534,6 +617,14 @@ export const TugOfWarPremiumGame: React.FC<TugOfWarPremiumGameProps> = ({
         setLicenseModalOpen(true);
       }
       return;
+    }
+    if (shouldAutoRequestTugFullscreenOnStart(viewport.metrics)) {
+      const wasFullscreen = isTugDocumentFullscreen();
+      void tryEnterTugLandscapeFullscreen().then((res) => {
+        if (!wasFullscreen && res.enteredFullscreen) {
+          managedFullscreenRef.current = true;
+        }
+      });
     }
     clearAllTimers();
     hybridAudioPlayer.stop();
@@ -546,7 +637,11 @@ export const TugOfWarPremiumGame: React.FC<TugOfWarPremiumGameProps> = ({
     setSavedLocally(false);
     setConfirmEndOpen(false);
     setSpotlightPopoverOpen(false);
+    setMobileMoreOpen(false);
+    setQuickGuideOpen(false);
+    dismissTooltip();
     setLicenseModalOpen(false);
+    setOrientationNote(null);
     setCelebratingVictory(false);
     setVictoryPaused(false);
     setGameState(createInitialTugState(config, playableQuestions, Date.now()));
@@ -554,7 +649,9 @@ export const TugOfWarPremiumGame: React.FC<TugOfWarPremiumGameProps> = ({
     playableQuestions,
     isLicensedOffline,
     onRequireUpgrade,
+    viewport.metrics,
     clearAllTimers,
+    dismissTooltip,
     config,
   ]);
 
@@ -584,6 +681,8 @@ export const TugOfWarPremiumGame: React.FC<TugOfWarPremiumGameProps> = ({
   const handleSelectAnswer = useCallback(
     (optionValue: string, answeringTeam?: TeamSide) => {
       setSpotlightPopoverOpen(false);
+      setMobileMoreOpen(false);
+      dismissTooltip();
       setGameState((prev) => {
         if (!prev || prev.phase !== 'playing' || prev.questionLocked) {
           return prev;
@@ -597,6 +696,10 @@ export const TugOfWarPremiumGame: React.FC<TugOfWarPremiumGameProps> = ({
         if (prev.config.turnMode === 'buzz') {
           tugStadiumSfx.playBuzzLock(answeringTeam ?? prev.activeTeam);
         }
+        const hapticOptions = {
+          reducedMotion: reducedMotionRef.current,
+          muted: sfxMutedRef.current,
+        };
         if (res.isCorrect) {
           gameSfx.playCorrect();
           gameSfx.playPullStep();
@@ -610,11 +713,15 @@ export const TugOfWarPremiumGame: React.FC<TugOfWarPremiumGameProps> = ({
           if (res.nextState.phase === 'finished') {
             tugStadiumSfx.playRefereeWhistle('victory');
             tugStadiumSfx.playCrowdCheer('victory');
+            triggerTugHaptic('victory', hapticOptions);
           } else if (
             Math.abs(res.nextState.position) >=
             Math.max(1, res.nextState.config.targetSteps - 1)
           ) {
             tugStadiumSfx.playCrowdCheer('tension');
+            triggerTugHaptic('match_point', hapticOptions);
+          } else {
+            triggerTugHaptic('pull', hapticOptions);
           }
         } else {
           gameSfx.playWrong();
@@ -622,12 +729,15 @@ export const TugOfWarPremiumGame: React.FC<TugOfWarPremiumGameProps> = ({
           if (res.nextState.phase === 'finished') {
             tugStadiumSfx.playRefereeWhistle('victory');
             tugStadiumSfx.playCrowdCheer('victory');
+            triggerTugHaptic('victory', hapticOptions);
+          } else {
+            triggerTugHaptic('stumble', hapticOptions);
           }
         }
         return res.nextState;
       });
     },
-    [],
+    [dismissTooltip],
   );
 
   const handleTeacherPickTeam = useCallback((side: TeamSide) => {
@@ -759,6 +869,21 @@ export const TugOfWarPremiumGame: React.FC<TugOfWarPremiumGameProps> = ({
           setSpotlightPopoverOpen(false);
           return;
         }
+        if (quickGuideOpen) {
+          e.preventDefault();
+          setQuickGuideOpen(false);
+          return;
+        }
+        if (mobileMoreOpen) {
+          e.preventDefault();
+          setMobileMoreOpen(false);
+          return;
+        }
+        if (activeTooltip) {
+          e.preventDefault();
+          dismissTooltip();
+          return;
+        }
       }
 
       if (!gameState) return;
@@ -819,6 +944,10 @@ export const TugOfWarPremiumGame: React.FC<TugOfWarPremiumGameProps> = ({
     celebratingVictory,
     confirmEndOpen,
     spotlightPopoverOpen,
+    mobileMoreOpen,
+    quickGuideOpen,
+    activeTooltip,
+    dismissTooltip,
     licenseModalOpen,
     handleAdvanceFromExplanation,
     handleTogglePause,
@@ -828,7 +957,10 @@ export const TugOfWarPremiumGame: React.FC<TugOfWarPremiumGameProps> = ({
   // 1. LOBBY VIEW
   if (!gameState) {
     return (
-      <div className="relative flex min-h-0 flex-1 flex-col">
+      <div
+        ref={stageRootRef}
+        className="relative flex min-h-0 flex-1 flex-col pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)]"
+      >
         <TugOfWarPremiumLobby
           activePack={activePack}
           availablePacks={availablePacks}
@@ -864,18 +996,18 @@ export const TugOfWarPremiumGame: React.FC<TugOfWarPremiumGameProps> = ({
                 <Lock className="h-7 w-7" aria-hidden="true" />
               </div>
               <h2 className="font-display mt-3 text-xl font-extrabold text-[#0F1B2D]">
-                Fitur Khusus Paket Pro &amp; Platinum
+                Fitur Khusus Paket Berbayar
               </h2>
               <p className="mt-2 text-sm text-[#3D4756]">
                 Anda dapat melihat pratinjau lobi Tarik Tambang Premium kapan saja.
-                Aktifkan lisensi Pro untuk memulai pertandingan di kelas.
+                Aktifkan paket langganan yang sesuai untuk memulai pertandingan di kelas.
               </p>
               <div className="mt-5 flex justify-center gap-2.5">
                 <button
                   type="button"
                   data-testid="tug-license-modal-close"
                   onClick={() => setLicenseModalOpen(false)}
-                  className="sdp-pressable min-h-[48px] flex-1 rounded-2xl bg-[#1D6FE8] px-5 text-sm font-extrabold text-white hover:bg-[#1658BE]"
+                  className="sdp-pressable min-h-[48px] flex-1 touch-manipulation rounded-2xl bg-[#1D6FE8] px-5 text-sm font-extrabold text-white hover:bg-[#1658BE]"
                 >
                   Tutup Pratinjau
                 </button>
@@ -981,9 +1113,10 @@ export const TugOfWarPremiumGame: React.FC<TugOfWarPremiumGameProps> = ({
 
   return (
     <div
+      ref={stageRootRef}
       data-testid="tug-active-stage"
       data-game-id={TUG_PREMIUM_GAME_ID}
-      className={`relative flex min-h-0 flex-1 flex-col gap-2 bg-[#F7F6F2] sm:gap-2.5 2xl:gap-3.5 phone-landscape:grid! phone-landscape:grid-cols-12! phone-landscape:gap-1.5! phone-landscape:overflow-hidden! ${
+      className={`relative flex min-h-0 flex-1 flex-col gap-2 bg-[#F7F6F2] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] sm:gap-2.5 2xl:gap-3.5 phone-landscape:grid! phone-landscape:grid-cols-12! phone-landscape:gap-1.5! phone-landscape:overflow-hidden! ${
         isBuzzMode
           ? 'phone-landscape:grid-rows-[auto_auto_minmax(0,1fr)_auto]!'
           : 'phone-landscape:grid-rows-[auto_minmax(0,1fr)_auto]!'
@@ -1039,12 +1172,12 @@ export const TugOfWarPremiumGame: React.FC<TugOfWarPremiumGameProps> = ({
         />
       )}
 
-      {/* Question Card (+ Answer Options in non-Buzz modes, or compact question banner + 3-col Buzz Arena below) */}
+      {/* Question Card (+ Answer Options in non-Buzz modes, or compact question banner + Buzz Arena below) */}
       <section
         data-testid="tug-question-area"
-        className={`flex min-h-0 flex-col gap-2 overflow-y-auto rounded-2xl border-2 bg-white px-3 py-2 sm:overflow-visible sm:rounded-3xl sm:px-5 sm:py-3 2xl:gap-4 2xl:p-5 phone-landscape:min-h-0! phone-landscape:gap-1.5! phone-landscape:overflow-y-auto! phone-landscape:rounded-xl! phone-landscape:px-2.5! phone-landscape:py-1.5! ${
+        className={`flex min-h-0 flex-col gap-1.5 overflow-y-auto rounded-2xl border-2 bg-white px-2.5 py-2 sm:gap-2 sm:overflow-visible sm:rounded-3xl sm:px-5 sm:py-3 2xl:gap-4 2xl:p-5 phone-landscape:min-h-0! phone-landscape:gap-1! phone-landscape:overflow-y-auto! phone-landscape:rounded-xl! phone-landscape:px-2.5! phone-landscape:py-1.5! ${
           isBuzzMode
-            ? 'shrink-0 border-[#16A34A] phone-landscape:col-span-12!'
+            ? 'shrink-0 border-[#16A34A] phone-landscape:col-span-12! phone-landscape:max-h-[72px]!'
             : `flex-1 ${childTouchZone ? 'justify-end' : 'justify-between'} phone-landscape:h-full! phone-landscape:flex-none! phone-landscape:justify-between! phone-landscape:col-span-6! ${
                 isAwaitingTeacherPick
                   ? 'border-[#93C5FD]'
@@ -1056,7 +1189,7 @@ export const TugOfWarPremiumGame: React.FC<TugOfWarPremiumGameProps> = ({
       >
         {currentQuestion && (
           <>
-            <div className="flex shrink-0 flex-col justify-center gap-1.5 sm:min-h-0 phone-landscape:flex-none! phone-landscape:gap-1!">
+            <div className="flex shrink-0 flex-col justify-center gap-1 sm:min-h-0 sm:gap-1.5 phone-landscape:flex-none! phone-landscape:gap-0.5!">
               {gameState.phase === 'feedback_lock' && gameState.lastOutcome ? (
                 <div
                   role="status"
@@ -1077,39 +1210,82 @@ export const TugOfWarPremiumGame: React.FC<TugOfWarPremiumGameProps> = ({
                   </span>
                 </div>
               ) : (
-                <div className="flex flex-wrap items-center justify-between gap-1.5 text-[11px] font-bold text-[#5F6A7B] sm:gap-2 sm:text-xs phone-landscape:text-[10px]!">
-                  <span className="tabular-nums">
-                    Soal {gameState.currentQuestionIndex + 1} dari{' '}
+                <div className="flex items-center justify-between gap-1.5 text-[11px] font-bold text-[#5F6A7B] sm:gap-2 sm:text-xs phone-landscape:text-[10px]!">
+                  <span className="truncate tabular-nums">
+                    Soal {gameState.currentQuestionIndex + 1}/
                     {gameState.questions.length} ·{' '}
                     {currentQuestion.tipe === 'boolean'
                       ? 'Benar / Salah'
                       : 'Pilihan Ganda'}
                   </span>
 
-                  <span
-                    className={`hidden sm:inline phone-landscape:hidden! ${
-                      isBuzzMode
-                        ? 'text-[#16A34A]'
+                  <div className="flex shrink-0 items-center gap-1.5">
+                    <span
+                      className={`hidden sm:inline phone-landscape:hidden! ${
+                        isBuzzMode
+                          ? 'text-[#16A34A]'
+                          : isAwaitingTeacherPick
+                            ? 'text-[#1D6FE8]'
+                            : gameState.activeTeam === 'left'
+                              ? 'text-[#E14B4B]'
+                              : 'text-[#1D6FE8]'
+                      }`}
+                    >
+                      {isBuzzMode
+                        ? `Rebutan: ${gameState.config.leftTeamName} (#${gameState.activePlayerByTeam.left}) vs ${gameState.config.rightTeamName} (#${gameState.activePlayerByTeam.right})`
                         : isAwaitingTeacherPick
-                          ? 'text-[#1D6FE8]'
-                          : gameState.activeTeam === 'left'
-                            ? 'text-[#E14B4B]'
-                            : 'text-[#1D6FE8]'
-                    }`}
-                  >
-                    {isBuzzMode
-                      ? `Rebutan: ${gameState.config.leftTeamName} (#${gameState.activePlayerByTeam.left}) vs ${gameState.config.rightTeamName} (#${gameState.activePlayerByTeam.right})`
-                      : isAwaitingTeacherPick
-                        ? 'Menunggu guru memilih regu penjawab'
-                        : `Giliran: ${activeTeamName} · Peserta #${activePlayerNumber}`}
-                  </span>
+                          ? 'Menunggu guru memilih regu penjawab'
+                          : `Giliran: ${activeTeamName} · Peserta #${activePlayerNumber}`}
+                    </span>
+
+                    {isCompactMobile && (
+                      <div
+                        className="flex shrink-0 items-center"
+                        onClickCapture={() => {
+                          if (!questionAudioMuted) {
+                            tugStadiumSfx.notifyTtsActivity();
+                          }
+                        }}
+                      >
+                        <AudioSpeakerButton
+                          questionId={currentQuestion.id}
+                          audioType={
+                            currentQuestion.audioType === 'none'
+                              ? 'tts'
+                              : currentQuestion.audioType
+                          }
+                          audioContent={currentQuestion.audioContent}
+                          enableTts={true}
+                          textToSpeak={currentQuestion.pertanyaan}
+                          lang={activePack?.bahasa || 'id-ID'}
+                          isOnline={isOnline}
+                          muted={questionAudioMuted}
+                          onToggleMute={() =>
+                            setQuestionAudioMuted((prev) => {
+                              const nextMuted = !prev;
+                              if (nextMuted) {
+                                tugStadiumSfx.setTtsActive(false);
+                              }
+                              return nextMuted;
+                            })
+                          }
+                          ifpSize={false}
+                          compact={true}
+                          iconOnly={true}
+                          companionModeActive={companionSpeakerActive}
+                          onCompanionDispatch={onCompanionAudioDispatch}
+                          label="Bacakan Soal"
+                        />
+                      </div>
+                    )}
+                  </div>
                 </div>
               )}
 
               <div className="flex flex-col gap-1.5 lg:flex-row lg:items-center lg:justify-between lg:gap-3 phone-landscape:flex-row! phone-landscape:items-center! phone-landscape:gap-2!">
                 <div className="flex min-w-0 flex-1 items-center gap-2 sm:gap-3 phone-landscape:gap-2!">
                   {hasVisual && (
-                    <div className="shrink-0 phone-landscape:origin-left! phone-landscape:scale-[0.78]! phone-landscape:-mr-3!">
+                    <div className="shrink-0 phone-landscape:origin-left! phone-landscape:scale-[0.76]! phone-landscape:-mr-3!">
                       <VisualMediaRenderer
                         visualType={currentQuestion.visualType}
                         visualContent={currentQuestion.visualContent}
@@ -1123,7 +1299,7 @@ export const TugOfWarPremiumGame: React.FC<TugOfWarPremiumGameProps> = ({
                     data-testid="tug-question-prompt"
                     className={`font-display min-w-0 flex-1 font-extrabold leading-snug text-[#0F1B2D] phone-landscape:text-[13px]! phone-landscape:leading-snug! ${
                       isBuzzMode
-                        ? 'text-sm sm:text-lg 2xl:text-2xl'
+                        ? 'text-[13px] sm:text-lg 2xl:text-2xl'
                         : 'text-[15px] sm:text-xl 2xl:text-3xl min-[1920px]:text-4xl'
                     }`}
                   >
@@ -1131,43 +1307,45 @@ export const TugOfWarPremiumGame: React.FC<TugOfWarPremiumGameProps> = ({
                   </div>
                 </div>
 
-                <div
-                  className="flex shrink-0 items-center justify-end lg:self-center"
-                  onClickCapture={() => {
-                    if (!questionAudioMuted) {
-                      tugStadiumSfx.notifyTtsActivity();
-                    }
-                  }}
-                >
-                  <AudioSpeakerButton
-                    questionId={currentQuestion.id}
-                    audioType={
-                      currentQuestion.audioType === 'none'
-                        ? 'tts'
-                        : currentQuestion.audioType
-                    }
-                    audioContent={currentQuestion.audioContent}
-                    enableTts={true}
-                    textToSpeak={currentQuestion.pertanyaan}
-                    lang={activePack?.bahasa || 'id-ID'}
-                    isOnline={isOnline}
-                    muted={questionAudioMuted}
-                    onToggleMute={() =>
-                      setQuestionAudioMuted((prev) => {
-                        const nextMuted = !prev;
-                        if (nextMuted) {
-                          tugStadiumSfx.setTtsActive(false);
-                        }
-                        return nextMuted;
-                      })
-                    }
-                    ifpSize={!isBuzzMode && !isCompactMobile}
-                    compact={isCompactMobile}
-                    companionModeActive={companionSpeakerActive}
-                    onCompanionDispatch={onCompanionAudioDispatch}
-                    label={isCompactMobile ? 'Bacakan' : 'Bacakan Soal'}
-                  />
-                </div>
+                {!isCompactMobile && (
+                  <div
+                    className="flex shrink-0 items-center justify-end lg:self-center"
+                    onClickCapture={() => {
+                      if (!questionAudioMuted) {
+                        tugStadiumSfx.notifyTtsActivity();
+                      }
+                    }}
+                  >
+                    <AudioSpeakerButton
+                      questionId={currentQuestion.id}
+                      audioType={
+                        currentQuestion.audioType === 'none'
+                          ? 'tts'
+                          : currentQuestion.audioType
+                      }
+                      audioContent={currentQuestion.audioContent}
+                      enableTts={true}
+                      textToSpeak={currentQuestion.pertanyaan}
+                      lang={activePack?.bahasa || 'id-ID'}
+                      isOnline={isOnline}
+                      muted={questionAudioMuted}
+                      onToggleMute={() =>
+                        setQuestionAudioMuted((prev) => {
+                          const nextMuted = !prev;
+                          if (nextMuted) {
+                            tugStadiumSfx.setTtsActive(false);
+                          }
+                          return nextMuted;
+                        })
+                      }
+                      ifpSize={!isBuzzMode}
+                      compact={false}
+                      companionModeActive={companionSpeakerActive}
+                      onCompanionDispatch={onCompanionAudioDispatch}
+                      label="Bacakan Soal"
+                    />
+                  </div>
+                )}
               </div>
             </div>
 
@@ -1175,30 +1353,29 @@ export const TugOfWarPremiumGame: React.FC<TugOfWarPremiumGameProps> = ({
               (isAwaitingTeacherPick ? (
                 <div
                   data-testid="tug-teacher-pick-zone"
-                  className="flex shrink-0 flex-col gap-2 rounded-2xl border-2 border-[#BFDBFE] bg-[#F8FAFC] p-2.5 sm:gap-2.5 sm:p-4"
+                  className="flex shrink-0 flex-col gap-1.5 rounded-2xl border-2 border-[#BFDBFE] bg-[#F8FAFC] p-2 sm:gap-2.5 sm:p-4 phone-landscape:gap-1! phone-landscape:rounded-xl! phone-landscape:p-2!"
                 >
-                  <div className="flex items-center justify-center gap-2 text-center text-xs font-extrabold text-[#1E3A8A] sm:text-sm">
-                    <Hand className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <div className="flex items-center justify-center gap-1.5 text-center text-[11px] font-extrabold text-[#1E3A8A] sm:gap-2 sm:text-sm phone-landscape:text-[10px]!">
+                    <Hand className="h-3.5 w-3.5 shrink-0 sm:h-4 sm:w-4" aria-hidden="true" />
                     <span>
-                      Pilih regu yang akan menjawab soal ini (opsi jawaban &amp;
-                      timer aktif setelah dipilih):
+                      Pilih regu yang akan menjawab soal ini:
                     </span>
                   </div>
-                  <div className="grid grid-cols-2 gap-2 sm:gap-3">
+                  <div className="grid grid-cols-2 gap-2 sm:gap-3 phone-landscape:gap-1.5!">
                     <button
                       type="button"
                       data-testid="tug-pick-left-btn"
                       onClick={() => handleTeacherPickTeam('left')}
-                      className="sdp-pressable flex min-h-[56px] items-center justify-center gap-2 rounded-2xl border-2 border-[#E14B4B] border-b-[4px] border-b-[#991B1B] bg-[#FEF2F2] px-2.5 text-left text-[#991B1B] hover:bg-[#FEE2E2] sm:min-h-[72px] sm:gap-3 sm:border-b-[5px] sm:px-5"
+                      className="sdp-pressable flex min-h-[52px] touch-manipulation select-none items-center justify-center gap-2 rounded-2xl border-2 border-[#E14B4B] border-b-[4px] border-b-[#991B1B] bg-[#FEF2F2] px-2.5 text-left text-[#991B1B] hover:bg-[#FEE2E2] sm:min-h-[72px] sm:gap-3 sm:border-b-[5px] sm:px-5 phone-landscape:min-h-[46px]! phone-landscape:rounded-xl! phone-landscape:px-2!"
                     >
-                      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-white ring-1 ring-[#FECACA] sm:h-11 sm:w-11">
-                        <PremiumLeftCrest className="h-6 w-6 sm:h-9 sm:w-9" />
+                      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-white ring-1 ring-[#FECACA] sm:h-11 sm:w-11 phone-landscape:h-7! phone-landscape:w-7!">
+                        <PremiumLeftCrest className="h-6 w-6 sm:h-9 sm:w-9 phone-landscape:h-5! phone-landscape:w-5!" />
                       </span>
                       <span className="min-w-0">
-                        <span className="block truncate font-display text-xs font-extrabold sm:text-lg">
+                        <span className="block truncate font-display text-xs font-extrabold sm:text-lg phone-landscape:text-[11px]!">
                           Pilih {gameState.config.leftTeamName}
                         </span>
-                        <span className="block truncate text-[10px] font-bold text-[#B91C1C] tabular-nums sm:text-xs">
+                        <span className="block truncate text-[10px] font-bold text-[#B91C1C] tabular-nums sm:text-xs phone-landscape:text-[9px]!">
                           Peserta #{gameState.activePlayerByTeam.left}
                         </span>
                       </span>
@@ -1208,16 +1385,16 @@ export const TugOfWarPremiumGame: React.FC<TugOfWarPremiumGameProps> = ({
                       type="button"
                       data-testid="tug-pick-right-btn"
                       onClick={() => handleTeacherPickTeam('right')}
-                      className="sdp-pressable flex min-h-[56px] items-center justify-center gap-2 rounded-2xl border-2 border-[#1D6FE8] border-b-[4px] border-b-[#1E3A8A] bg-[#EFF6FF] px-2.5 text-left text-[#1E3A8A] hover:bg-[#DBEAFE] sm:min-h-[72px] sm:gap-3 sm:border-b-[5px] sm:px-5"
+                      className="sdp-pressable flex min-h-[52px] touch-manipulation select-none items-center justify-center gap-2 rounded-2xl border-2 border-[#1D6FE8] border-b-[4px] border-b-[#1E3A8A] bg-[#EFF6FF] px-2.5 text-left text-[#1E3A8A] hover:bg-[#DBEAFE] sm:min-h-[72px] sm:gap-3 sm:border-b-[5px] sm:px-5 phone-landscape:min-h-[46px]! phone-landscape:rounded-xl! phone-landscape:px-2!"
                     >
-                      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-white ring-1 ring-[#BFDBFE] sm:h-11 sm:w-11">
-                        <PremiumRightCrest className="h-6 w-6 sm:h-9 sm:w-9" />
+                      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-white ring-1 ring-[#BFDBFE] sm:h-11 sm:w-11 phone-landscape:h-7! phone-landscape:w-7!">
+                        <PremiumRightCrest className="h-6 w-6 sm:h-9 sm:w-9 phone-landscape:h-5! phone-landscape:w-5!" />
                       </span>
                       <span className="min-w-0">
-                        <span className="block truncate font-display text-xs font-extrabold sm:text-lg">
+                        <span className="block truncate font-display text-xs font-extrabold sm:text-lg phone-landscape:text-[11px]!">
                           Pilih {gameState.config.rightTeamName}
                         </span>
-                        <span className="block truncate text-[10px] font-bold text-[#1D6FE8] tabular-nums sm:text-xs">
+                        <span className="block truncate text-[10px] font-bold text-[#1D6FE8] tabular-nums sm:text-xs phone-landscape:text-[9px]!">
                           Peserta #{gameState.activePlayerByTeam.right}
                         </span>
                       </span>
@@ -1251,7 +1428,7 @@ export const TugOfWarPremiumGame: React.FC<TugOfWarPremiumGameProps> = ({
                         data-option-value={opt.value}
                         disabled={isLocked}
                         onClick={() => handleSelectAnswer(opt.value)}
-                        className={`flex w-full items-center gap-2 rounded-xl border-2 border-b-[4px] px-2.5 py-2 text-left transition-transform active:translate-y-[2px] active:border-b-[2px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1D6FE8] sm:min-w-[64px] sm:gap-3.5 sm:rounded-2xl sm:border-b-[5px] sm:px-4 sm:py-2.5 sm:active:translate-y-[3px] phone-landscape:min-h-[44px]! phone-landscape:gap-1.5! phone-landscape:rounded-xl! phone-landscape:border-b-[3px]! phone-landscape:px-2! phone-landscape:py-1! ${
+                        className={`flex w-full touch-manipulation select-none items-center gap-2 rounded-xl border-2 border-b-[4px] px-2.5 py-1.5 text-left transition-transform active:translate-y-[2px] active:border-b-[2px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1D6FE8] sm:min-w-[64px] sm:gap-3.5 sm:rounded-2xl sm:border-b-[5px] sm:px-4 sm:py-2.5 sm:active:translate-y-[3px] phone-landscape:min-h-[46px]! phone-landscape:gap-2! phone-landscape:rounded-xl! phone-landscape:border-b-[3px]! phone-landscape:px-2.5! phone-landscape:py-1! ${
                           childTouchZone
                             ? 'min-h-[56px] sm:min-h-[72px] 2xl:min-h-[92px] min-[1920px]:min-h-[104px]'
                             : 'min-h-[52px] sm:min-h-[64px] 2xl:min-h-[80px] min-[1920px]:min-h-[92px]'
@@ -1468,9 +1645,115 @@ export const TugOfWarPremiumGame: React.FC<TugOfWarPremiumGameProps> = ({
           </div>
         )}
 
+        {isCompactMobile && mobileMoreOpen && (
+          <div
+            role="dialog"
+            aria-label="Opsi lanjutan pertandingan"
+            data-testid="tug-mobile-more-popover"
+            className="absolute right-1 bottom-14 z-20 w-[min(19rem,calc(100%-0.5rem))] rounded-2xl border-2 border-[#CBD5E1] bg-white p-3 shadow-xl phone-landscape:bottom-11! phone-landscape:max-h-[75dvh]! phone-landscape:overflow-y-auto!"
+          >
+            <div className="flex items-center justify-between gap-2 border-b border-[#E2E8F0] pb-2">
+              <p className="text-xs font-extrabold text-[#0F1B2D]">
+                Pengaturan Stadion &amp; Sesi
+              </p>
+              <button
+                type="button"
+                aria-label="Tutup pengaturan tambahan"
+                onClick={() => setMobileMoreOpen(false)}
+                className="sdp-pressable flex h-8 w-8 touch-manipulation items-center justify-center rounded-lg border border-[#CBD5E1] bg-[#F8FAFC] text-[#3D4756]"
+              >
+                <X className="h-4 w-4" aria-hidden="true" />
+              </button>
+            </div>
+
+            <div className="mt-2.5 flex flex-col gap-2">
+              <button
+                type="button"
+                data-testid="tug-atmosphere-btn"
+                aria-label={`Ubah suasana stadion (saat ini ${STADIUM_ATMOSPHERE_PRESETS[atmosphere].label})`}
+                onClick={handleCycleAtmosphere}
+                className={`sdp-pressable flex min-h-[42px] w-full touch-manipulation items-center justify-between gap-2 rounded-xl border px-3 text-xs font-extrabold ${
+                  atmosphere === 'malam'
+                    ? 'border-[#1D6FE8] bg-[#0F1B2D] text-[#E0F2FE]'
+                    : atmosphere === 'sore'
+                      ? 'border-[#F59E0B] bg-[#FFFBEB] text-[#B45309]'
+                      : 'border-[#7DD3FC] bg-[#F0F9FF] text-[#0369A1]'
+                }`}
+              >
+                <span className="flex items-center gap-2">
+                  {atmosphere === 'malam' ? (
+                    <Moon className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  ) : atmosphere === 'sore' ? (
+                    <Sunset className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  ) : (
+                    <Sun className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  )}
+                  <span>Suasana Stadion</span>
+                </span>
+                <span>{STADIUM_ATMOSPHERE_PRESETS[atmosphere].shortLabel}</span>
+              </button>
+
+              <button
+                type="button"
+                data-testid="tug-reduce-motion-btn"
+                aria-pressed={reducedMotion}
+                aria-label={reducedMotion ? 'Animasi Hemat Aktif' : 'Kurangi Animasi'}
+                onClick={handleToggleReducedMotion}
+                className={`sdp-pressable flex min-h-[42px] w-full touch-manipulation items-center justify-between gap-2 rounded-xl border px-3 text-xs font-extrabold ${
+                  reducedMotion
+                    ? 'border-[#1D6FE8] bg-[#EFF6FF] text-[#1D6FE8]'
+                    : 'border-[#CBD5E1] bg-[#F8FAFC] text-[#0F1B2D]'
+                }`}
+              >
+                <span className="flex items-center gap-2">
+                  <Sparkles className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span>Mode Animasi</span>
+                </span>
+                <span>{reducedMotion ? 'Hemat' : 'Penuh'}</span>
+              </button>
+
+              {viewport.fullscreenSupported && (
+                <button
+                  type="button"
+                  data-testid="tug-fullscreen-more-btn"
+                  onClick={() => void handleToggleFullscreen()}
+                  className="sdp-pressable flex min-h-[42px] w-full touch-manipulation items-center justify-between gap-2 rounded-xl border border-[#CBD5E1] bg-[#F8FAFC] px-3 text-xs font-extrabold text-[#0F1B2D]"
+                >
+                  <span className="flex items-center gap-2">
+                    {viewport.isFullscreen ? (
+                      <Minimize2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    ) : (
+                      <Maximize2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    )}
+                    <span>Layar Penuh</span>
+                  </span>
+                  <span>{viewport.isFullscreen ? 'Keluar' : 'Aktifkan'}</span>
+                </button>
+              )}
+
+              <div className="mt-0.5 border-t border-[#E2E8F0] pt-2">
+                <button
+                  type="button"
+                  data-testid="tug-end-btn"
+                  aria-label="Akhiri pertandingan"
+                  onClick={() => {
+                    setSpotlightPopoverOpen(false);
+                    setMobileMoreOpen(false);
+                    setConfirmEndOpen(true);
+                  }}
+                  className="sdp-pressable flex min-h-[42px] w-full touch-manipulation items-center justify-center gap-2 rounded-xl border-2 border-[#FCA5A5] bg-[#FEF2F2] px-3 text-xs font-extrabold text-[#B91C1C] hover:bg-[#FEE2E2]"
+                >
+                  <Flag className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span>Akhiri Pertandingan</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
         <div
           data-testid="tug-teacher-controls"
-          className="flex w-full items-center justify-between gap-1 rounded-2xl border border-[#CBD5E1] bg-white px-1.5 py-1 sm:ml-auto sm:w-auto sm:flex-wrap sm:justify-end sm:gap-2 sm:px-2.5 sm:py-1.5 phone-landscape:w-full! phone-landscape:flex-nowrap! phone-landscape:justify-between! phone-landscape:gap-1! phone-landscape:rounded-xl! phone-landscape:px-2! phone-landscape:py-0.5!"
+          className="flex w-full items-center justify-between gap-1.5 rounded-2xl border border-[#CBD5E1] bg-white px-2 py-1 sm:ml-auto sm:w-auto sm:flex-wrap sm:justify-end sm:gap-2 sm:px-2.5 sm:py-1.5 phone-landscape:w-full! phone-landscape:flex-nowrap! phone-landscape:justify-between! phone-landscape:gap-1.5! phone-landscape:rounded-xl! phone-landscape:px-2! phone-landscape:py-1!"
         >
           <span className="hidden pr-0.5 text-[11px] font-extrabold text-[#5F6A7B] sm:inline phone-landscape:text-[10px]!">
             Kontrol Guru:
@@ -1481,9 +1764,13 @@ export const TugOfWarPremiumGame: React.FC<TugOfWarPremiumGameProps> = ({
             data-testid="tug-spotlight-menu-btn"
             aria-expanded={spotlightPopoverOpen}
             aria-label={`Sorotan peserta #${gameState.activePlayerByTeam.left} dan #${gameState.activePlayerByTeam.right}`}
-            title="Sorotan Nomor Peserta & Pembahasan"
-            onClick={() => setSpotlightPopoverOpen((prev) => !prev)}
-            className={`sdp-pressable inline-flex min-h-[38px] items-center justify-center gap-1 rounded-xl border px-2 text-[11px] font-extrabold whitespace-nowrap sm:min-h-[48px] sm:gap-1.5 sm:px-3 sm:text-sm phone-landscape:min-h-[32px]! phone-landscape:rounded-lg! phone-landscape:px-2! phone-landscape:text-[11px]! ${
+            title="Sorotan Nomor Peserta & Pembahasan (tahan untuk info)"
+            {...bindLongPress('arena_spotlight')}
+            onClick={() => {
+              setMobileMoreOpen(false);
+              setSpotlightPopoverOpen((prev) => !prev);
+            }}
+            className={`sdp-pressable inline-flex min-h-[40px] touch-manipulation items-center justify-center gap-1 rounded-xl border px-2.5 text-[11px] font-extrabold whitespace-nowrap sm:min-h-[48px] sm:gap-1.5 sm:px-3 sm:text-sm phone-landscape:min-h-[36px]! phone-landscape:rounded-lg! phone-landscape:px-2.5! phone-landscape:text-[11px]! ${
               spotlightPopoverOpen
                 ? 'border-[#1D6FE8] bg-[#EFF6FF] text-[#1D6FE8]'
                 : 'border-[#CBD5E1] bg-[#F8FAFC] text-[#0F1B2D] hover:bg-[#E8EEF5]'
@@ -1502,10 +1789,11 @@ export const TugOfWarPremiumGame: React.FC<TugOfWarPremiumGameProps> = ({
               type="button"
               data-testid="tug-extend-timer-btn"
               aria-label="Tambah waktu 10 detik"
-              title="Tambah Waktu +10 detik"
+              title="Tambah Waktu +10 detik (tahan untuk info)"
               disabled={!canExtendTimer}
+              {...bindLongPress('arena_extend_timer')}
               onClick={handleExtendTimer}
-              className="sdp-pressable inline-flex min-h-[38px] items-center justify-center gap-0.5 rounded-xl border border-[#86EFAC] bg-[#ECFDF5] px-2 text-[11px] font-extrabold text-[#15803D] hover:bg-[#D1FAE5] disabled:opacity-50 whitespace-nowrap sm:min-h-[48px] sm:gap-1 sm:px-3 sm:text-sm phone-landscape:min-h-[32px]! phone-landscape:rounded-lg! phone-landscape:px-2! phone-landscape:text-[11px]!"
+              className="sdp-pressable inline-flex min-h-[40px] touch-manipulation items-center justify-center gap-0.5 rounded-xl border border-[#86EFAC] bg-[#ECFDF5] px-2.5 text-[11px] font-extrabold text-[#15803D] hover:bg-[#D1FAE5] disabled:opacity-50 whitespace-nowrap sm:min-h-[48px] sm:gap-1 sm:px-3 sm:text-sm phone-landscape:min-h-[36px]! phone-landscape:rounded-lg! phone-landscape:px-2.5! phone-landscape:text-[11px]!"
             >
               <Plus className="h-3.5 w-3.5 shrink-0 sm:h-4 sm:w-4 phone-landscape:h-3.5! phone-landscape:w-3.5!" aria-hidden="true" />
               <span>
@@ -1515,58 +1803,66 @@ export const TugOfWarPremiumGame: React.FC<TugOfWarPremiumGameProps> = ({
             </button>
           )}
 
-          <button
-            type="button"
-            data-testid="tug-atmosphere-btn"
-            aria-label={`Ubah suasana stadion (saat ini ${STADIUM_ATMOSPHERE_PRESETS[atmosphere].label})`}
-            title={`Suasana Stadion: ${STADIUM_ATMOSPHERE_PRESETS[atmosphere].label}`}
-            onClick={handleCycleAtmosphere}
-            className={`sdp-pressable inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-xl border px-2 text-xs font-extrabold whitespace-nowrap sm:min-h-[48px] sm:px-3 sm:text-sm phone-landscape:min-h-[32px]! phone-landscape:rounded-lg! phone-landscape:px-2! phone-landscape:text-[11px]! ${
-              atmosphere === 'malam'
-                ? 'border-[#1D6FE8] bg-[#0F1B2D] text-[#E0F2FE]'
-                : atmosphere === 'sore'
-                  ? 'border-[#F59E0B] bg-[#FFFBEB] text-[#B45309]'
-                  : 'border-[#7DD3FC] bg-[#F0F9FF] text-[#0369A1]'
-            }`}
-          >
-            {atmosphere === 'malam' ? (
-              <Moon className="h-4 w-4 shrink-0 phone-landscape:h-3.5! phone-landscape:w-3.5!" aria-hidden="true" />
-            ) : atmosphere === 'sore' ? (
-              <Sunset className="h-4 w-4 shrink-0 phone-landscape:h-3.5! phone-landscape:w-3.5!" aria-hidden="true" />
-            ) : (
-              <Sun className="h-4 w-4 shrink-0 phone-landscape:h-3.5! phone-landscape:w-3.5!" aria-hidden="true" />
-            )}
-            <span className="hidden sm:inline">
-              {STADIUM_ATMOSPHERE_PRESETS[atmosphere].shortLabel}
-            </span>
-          </button>
+          {!isCompactMobile && (
+            <>
+              <button
+                type="button"
+                data-testid="tug-atmosphere-btn"
+                aria-label={`Ubah suasana stadion (saat ini ${STADIUM_ATMOSPHERE_PRESETS[atmosphere].label})`}
+                title={`Suasana Stadion: ${STADIUM_ATMOSPHERE_PRESETS[atmosphere].label}`}
+                onClick={handleCycleAtmosphere}
+                className={`sdp-pressable inline-flex min-h-[40px] touch-manipulation items-center justify-center gap-1.5 rounded-xl border px-2 text-xs font-extrabold whitespace-nowrap sm:min-h-[48px] sm:px-3 sm:text-sm ${
+                  atmosphere === 'malam'
+                    ? 'border-[#1D6FE8] bg-[#0F1B2D] text-[#E0F2FE]'
+                    : atmosphere === 'sore'
+                      ? 'border-[#F59E0B] bg-[#FFFBEB] text-[#B45309]'
+                      : 'border-[#7DD3FC] bg-[#F0F9FF] text-[#0369A1]'
+                }`}
+              >
+                {atmosphere === 'malam' ? (
+                  <Moon className="h-4 w-4 shrink-0" aria-hidden="true" />
+                ) : atmosphere === 'sore' ? (
+                  <Sunset className="h-4 w-4 shrink-0" aria-hidden="true" />
+                ) : (
+                  <Sun className="h-4 w-4 shrink-0" aria-hidden="true" />
+                )}
+                <span className="hidden sm:inline">
+                  {STADIUM_ATMOSPHERE_PRESETS[atmosphere].shortLabel}
+                </span>
+              </button>
 
-          <button
-            type="button"
-            data-testid="tug-reduce-motion-btn"
-            aria-pressed={reducedMotion}
-            aria-label={reducedMotion ? 'Animasi Hemat Aktif' : 'Kurangi Animasi'}
-            title={reducedMotion ? 'Animasi: Hemat' : 'Kurangi Animasi'}
-            onClick={handleToggleReducedMotion}
-            className={`sdp-pressable inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-xl border px-2 text-xs font-extrabold whitespace-nowrap sm:min-h-[48px] sm:px-3 sm:text-sm phone-landscape:min-h-[32px]! phone-landscape:rounded-lg! phone-landscape:px-2! phone-landscape:text-[11px]! ${
-              reducedMotion
-                ? 'border-[#1D6FE8] bg-[#EFF6FF] text-[#1D6FE8]'
-                : 'border-[#CBD5E1] bg-[#F8FAFC] text-[#0F1B2D] hover:bg-[#E8EEF5]'
-            }`}
-          >
-            <Sparkles className="h-4 w-4 shrink-0 phone-landscape:h-3.5! phone-landscape:w-3.5!" aria-hidden="true" />
-            <span className="hidden sm:inline">
-              {reducedMotion ? 'Animasi: Hemat' : 'Animasi'}
-            </span>
-          </button>
+              <button
+                type="button"
+                data-testid="tug-reduce-motion-btn"
+                aria-pressed={reducedMotion}
+                aria-label={reducedMotion ? 'Animasi Hemat Aktif' : 'Kurangi Animasi'}
+                title={reducedMotion ? 'Animasi: Hemat' : 'Kurangi Animasi'}
+                onClick={handleToggleReducedMotion}
+                className={`sdp-pressable inline-flex min-h-[40px] touch-manipulation items-center justify-center gap-1.5 rounded-xl border px-2 text-xs font-extrabold whitespace-nowrap sm:min-h-[48px] sm:px-3 sm:text-sm ${
+                  reducedMotion
+                    ? 'border-[#1D6FE8] bg-[#EFF6FF] text-[#1D6FE8]'
+                    : 'border-[#CBD5E1] bg-[#F8FAFC] text-[#0F1B2D] hover:bg-[#E8EEF5]'
+                }`}
+              >
+                <Sparkles className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span className="hidden sm:inline">
+                  {reducedMotion ? 'Animasi: Hemat' : 'Animasi'}
+                </span>
+              </button>
+            </>
+          )}
 
           <button
             type="button"
             data-testid="tug-pause-btn"
             aria-label={isPausedOverlayVisible ? 'Lanjutkan pertandingan' : 'Jeda pertandingan'}
-            title={isPausedOverlayVisible ? 'Lanjutkan (P)' : 'Jeda (P)'}
-            onClick={handleTogglePause}
-            className="sdp-pressable inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-xl border border-[#CBD5E1] bg-[#F8FAFC] px-2 text-xs font-extrabold text-[#0F1B2D] hover:bg-[#E8EEF5] whitespace-nowrap sm:min-h-[48px] sm:px-3 sm:text-sm phone-landscape:min-h-[32px]! phone-landscape:rounded-lg! phone-landscape:px-2! phone-landscape:text-[11px]!"
+            title={isPausedOverlayVisible ? 'Lanjutkan (P)' : 'Jeda (P) · tahan untuk info'}
+            {...bindLongPress('arena_pause')}
+            onClick={() => {
+              setMobileMoreOpen(false);
+              handleTogglePause();
+            }}
+            className="sdp-pressable inline-flex min-h-[40px] touch-manipulation items-center justify-center gap-1.5 rounded-xl border border-[#CBD5E1] bg-[#F8FAFC] px-2.5 text-xs font-extrabold text-[#0F1B2D] hover:bg-[#E8EEF5] whitespace-nowrap sm:min-h-[48px] sm:px-3 sm:text-sm phone-landscape:min-h-[36px]! phone-landscape:rounded-lg! phone-landscape:px-2.5! phone-landscape:text-[11px]!"
           >
             {isPausedOverlayVisible ? (
               <>
@@ -1585,10 +1881,14 @@ export const TugOfWarPremiumGame: React.FC<TugOfWarPremiumGameProps> = ({
             type="button"
             data-testid="tug-skip-btn"
             aria-label={celebratingVictory ? 'Lihat Podium' : 'Lewati soal'}
-            title={celebratingVictory ? 'Lihat Podium' : 'Lewati Soal'}
+            title={celebratingVictory ? 'Lihat Podium' : 'Lewati Soal (tahan untuk info)'}
             disabled={isPausedOverlayVisible || gameState.phase === 'pack_exhausted'}
-            onClick={handleSkipOrNext}
-            className="sdp-pressable inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-xl border border-[#CBD5E1] bg-[#F8FAFC] px-2 text-xs font-extrabold text-[#0F1B2D] hover:bg-[#E8EEF5] disabled:opacity-50 whitespace-nowrap sm:min-h-[48px] sm:px-3 sm:text-sm phone-landscape:min-h-[32px]! phone-landscape:rounded-lg! phone-landscape:px-2! phone-landscape:text-[11px]!"
+            {...bindLongPress('arena_skip')}
+            onClick={() => {
+              setMobileMoreOpen(false);
+              handleSkipOrNext();
+            }}
+            className="sdp-pressable inline-flex min-h-[40px] touch-manipulation items-center justify-center gap-1.5 rounded-xl border border-[#CBD5E1] bg-[#F8FAFC] px-2.5 text-xs font-extrabold text-[#0F1B2D] hover:bg-[#E8EEF5] disabled:opacity-50 whitespace-nowrap sm:min-h-[48px] sm:px-3 sm:text-sm phone-landscape:min-h-[36px]! phone-landscape:rounded-lg! phone-landscape:px-2.5! phone-landscape:text-[11px]!"
           >
             <SkipForward className="h-4 w-4 shrink-0 text-[#16A34A] phone-landscape:h-3.5! phone-landscape:w-3.5!" aria-hidden="true" />
             <span className={celebratingVictory ? 'inline' : 'hidden sm:inline'}>
@@ -1598,18 +1898,83 @@ export const TugOfWarPremiumGame: React.FC<TugOfWarPremiumGameProps> = ({
 
           <button
             type="button"
-            data-testid="tug-end-btn"
-            aria-label="Akhiri pertandingan"
-            title="Akhiri Pertandingan"
+            data-testid="tug-quick-guide-btn"
+            aria-label="Panduan cepat permainan dan kontrol HP"
+            title="Panduan Cepat (?)"
             onClick={() => {
               setSpotlightPopoverOpen(false);
-              setConfirmEndOpen(true);
+              setMobileMoreOpen(false);
+              dismissTooltip();
+              setQuickGuideOpen(true);
             }}
-            className="sdp-pressable inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-xl border border-[#FCA5A5] bg-[#FEF2F2] px-2 text-xs font-extrabold text-[#B91C1C] hover:bg-[#FEE2E2] whitespace-nowrap sm:min-h-[48px] sm:px-3 sm:text-sm phone-landscape:min-h-[32px]! phone-landscape:rounded-lg! phone-landscape:px-2! phone-landscape:text-[11px]!"
+            className="sdp-pressable inline-flex min-h-[40px] min-w-[40px] touch-manipulation items-center justify-center gap-1 rounded-xl border border-[#93C5FD] bg-[#EFF6FF] px-2 text-xs font-extrabold text-[#1D6FE8] hover:bg-[#DBEAFE] whitespace-nowrap sm:min-h-[48px] sm:px-3 sm:text-sm phone-landscape:min-h-[36px]! phone-landscape:min-w-[36px]! phone-landscape:rounded-lg! phone-landscape:px-2!"
           >
-            <Flag className="h-4 w-4 shrink-0 phone-landscape:h-3.5! phone-landscape:w-3.5!" aria-hidden="true" />
-            <span className="hidden sm:inline">Akhiri</span>
+            <HelpCircle className="h-4 w-4 shrink-0 phone-landscape:h-3.5! phone-landscape:w-3.5!" aria-hidden="true" />
+            <span className="hidden md:inline">Panduan</span>
           </button>
+
+          {isCompactMobile && viewport.fullscreenSupported && (
+            <button
+              type="button"
+              data-testid="tug-fullscreen-btn"
+              aria-label={viewport.isFullscreen ? 'Keluar layar penuh' : 'Masuk layar penuh'}
+              title={viewport.isFullscreen ? 'Keluar Layar Penuh' : 'Layar Penuh (tahan untuk info)'}
+              {...bindLongPress('arena_fullscreen')}
+              onClick={() => void handleToggleFullscreen()}
+              className={`sdp-pressable inline-flex min-h-[40px] touch-manipulation items-center justify-center gap-1 rounded-xl border px-2.5 text-xs font-extrabold whitespace-nowrap phone-landscape:min-h-[36px]! phone-landscape:rounded-lg! phone-landscape:px-2.5! phone-landscape:text-[11px]! ${
+                viewport.isFullscreen
+                  ? 'border-[#1D6FE8] bg-[#EFF6FF] text-[#1D6FE8]'
+                  : 'border-[#CBD5E1] bg-[#F8FAFC] text-[#0F1B2D]'
+              }`}
+            >
+              {viewport.isFullscreen ? (
+                <Minimize2 className="h-4 w-4 shrink-0 phone-landscape:h-3.5! phone-landscape:w-3.5!" aria-hidden="true" />
+              ) : (
+                <Maximize2 className="h-4 w-4 shrink-0 phone-landscape:h-3.5! phone-landscape:w-3.5!" aria-hidden="true" />
+              )}
+              <span className="hidden phone-landscape:inline!">
+                {viewport.isFullscreen ? 'Normal' : 'Penuh'}
+              </span>
+            </button>
+          )}
+
+          {isCompactMobile ? (
+            <button
+              type="button"
+              data-testid="tug-mobile-more-btn"
+              aria-expanded={mobileMoreOpen}
+              aria-label="Pengaturan tambahan dan akhiri pertandingan"
+              title="Opsi Stadion & Akhiri (tahan untuk info)"
+              {...bindLongPress('arena_more')}
+              onClick={() => {
+                setSpotlightPopoverOpen(false);
+                setMobileMoreOpen((prev) => !prev);
+              }}
+              className={`sdp-pressable inline-flex min-h-[40px] touch-manipulation items-center justify-center gap-1 rounded-xl border px-2.5 text-[11px] font-extrabold whitespace-nowrap phone-landscape:min-h-[36px]! phone-landscape:rounded-lg! phone-landscape:px-2.5! phone-landscape:text-[11px]! ${
+                mobileMoreOpen
+                  ? 'border-[#1D6FE8] bg-[#EFF6FF] text-[#1D6FE8]'
+                  : 'border-[#CBD5E1] bg-[#F8FAFC] text-[#0F1B2D]'
+              }`}
+            >
+              <SlidersHorizontal className="h-4 w-4 shrink-0 phone-landscape:h-3.5! phone-landscape:w-3.5!" aria-hidden="true" />
+              <span>Opsi</span>
+            </button>
+          ) : (
+            <button
+              type="button"
+              data-testid="tug-end-btn"
+              aria-label="Akhiri pertandingan"
+              title="Akhiri Pertandingan"
+              onClick={() => {
+                setSpotlightPopoverOpen(false);
+                setConfirmEndOpen(true);
+              }}
+              className="sdp-pressable inline-flex min-h-[40px] touch-manipulation items-center justify-center gap-1.5 rounded-xl border border-[#FCA5A5] bg-[#FEF2F2] px-2 text-xs font-extrabold text-[#B91C1C] hover:bg-[#FEE2E2] whitespace-nowrap sm:min-h-[48px] sm:px-3 sm:text-sm"
+            >
+              <Flag className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span className="hidden sm:inline">Akhiri</span>
+            </button>
+          )}
         </div>
       </div>
 
@@ -1622,7 +1987,7 @@ export const TugOfWarPremiumGame: React.FC<TugOfWarPremiumGameProps> = ({
           data-testid="tug-explanation-overlay"
           className="absolute inset-0 z-20 flex items-center justify-center overflow-y-auto rounded-3xl bg-[#0F1B2D]/78 p-4 phone-landscape:rounded-xl! phone-landscape:p-2!"
         >
-          <div className="w-full max-w-2xl rounded-3xl border-2 border-[#86EFAC] bg-white p-6 shadow-xl sm:p-7 phone-landscape:max-w-3xl! phone-landscape:rounded-2xl! phone-landscape:p-3!">
+          <div className="max-h-[90dvh] w-full max-w-2xl overflow-y-auto rounded-3xl border-2 border-[#86EFAC] bg-white p-5 shadow-xl sm:p-7 phone-landscape:max-w-3xl! phone-landscape:rounded-2xl! phone-landscape:p-3!">
             <div className="flex items-start gap-3.5 phone-landscape:items-center! phone-landscape:gap-2.5!">
               <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-[#FFFBEB] text-[#B45309] phone-landscape:h-9! phone-landscape:w-9! phone-landscape:rounded-xl!">
                 {gameState.lastOutcome?.isTimeout ? (
@@ -1689,7 +2054,7 @@ export const TugOfWarPremiumGame: React.FC<TugOfWarPremiumGameProps> = ({
                 type="button"
                 data-testid="tug-explanation-next-btn"
                 onClick={handleAdvanceFromExplanation}
-                className="sdp-pressable inline-flex min-h-[60px] w-full items-center justify-center gap-2.5 rounded-2xl bg-[#1D6FE8] px-6 text-base font-extrabold text-white hover:bg-[#1658BE] sm:w-auto phone-landscape:min-h-[40px]! phone-landscape:rounded-xl! phone-landscape:px-5! phone-landscape:text-sm!"
+                className="sdp-pressable inline-flex min-h-[54px] w-full touch-manipulation items-center justify-center gap-2.5 rounded-2xl bg-[#1D6FE8] px-6 text-base font-extrabold text-white hover:bg-[#1658BE] sm:min-h-[60px] sm:w-auto phone-landscape:min-h-[42px]! phone-landscape:rounded-xl! phone-landscape:px-5! phone-landscape:text-sm!"
               >
                 <span>Lanjut ke Soal Berikutnya</span>
                 <ArrowRight className="h-5 w-5 shrink-0 phone-landscape:h-4! phone-landscape:w-4!" aria-hidden="true" />
@@ -1708,7 +2073,7 @@ export const TugOfWarPremiumGame: React.FC<TugOfWarPremiumGameProps> = ({
           data-testid="tug-pause-overlay"
           className="absolute inset-0 z-20 flex items-center justify-center overflow-y-auto rounded-3xl bg-[#0F1B2D]/75 p-4 phone-landscape:rounded-xl! phone-landscape:p-2!"
         >
-          <div className="w-full max-w-md rounded-3xl border-2 border-[#D2DAE4] bg-white p-7 text-center shadow-lg phone-landscape:rounded-2xl! phone-landscape:p-4!">
+          <div className="max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-3xl border-2 border-[#D2DAE4] bg-white p-6 text-center shadow-lg sm:p-7 phone-landscape:rounded-2xl! phone-landscape:p-4!">
             <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-[#EFF6FF] text-[#1D6FE8] phone-landscape:h-10! phone-landscape:w-10! phone-landscape:rounded-xl!">
               <Pause className="h-8 w-8 phone-landscape:h-5! phone-landscape:w-5!" aria-hidden="true" />
             </div>
@@ -1724,7 +2089,7 @@ export const TugOfWarPremiumGame: React.FC<TugOfWarPremiumGameProps> = ({
                 type="button"
                 data-testid="tug-resume-btn"
                 onClick={handleTogglePause}
-                className="sdp-pressable inline-flex min-h-[58px] flex-1 items-center justify-center gap-2 rounded-2xl bg-[#16A34A] px-6 text-base font-extrabold text-white hover:bg-[#15803D] phone-landscape:min-h-[42px]! phone-landscape:rounded-xl! phone-landscape:text-sm!"
+                className="sdp-pressable inline-flex min-h-[54px] flex-1 touch-manipulation items-center justify-center gap-2 rounded-2xl bg-[#16A34A] px-6 text-base font-extrabold text-white hover:bg-[#15803D] sm:min-h-[58px] phone-landscape:min-h-[42px]! phone-landscape:rounded-xl! phone-landscape:text-sm!"
               >
                 <Play className="h-5 w-5 shrink-0 fill-current" aria-hidden="true" />
                 <span>Lanjutkan</span>
@@ -1732,7 +2097,7 @@ export const TugOfWarPremiumGame: React.FC<TugOfWarPremiumGameProps> = ({
               <button
                 type="button"
                 onClick={() => setConfirmEndOpen(true)}
-                className="sdp-pressable inline-flex min-h-[58px] items-center justify-center gap-2 rounded-2xl border-2 border-[#FCA5A5] bg-[#FEF2F2] px-5 text-sm font-extrabold text-[#B91C1C] hover:bg-[#FEE2E2] phone-landscape:min-h-[42px]! phone-landscape:rounded-xl!"
+                className="sdp-pressable inline-flex min-h-[54px] touch-manipulation items-center justify-center gap-2 rounded-2xl border-2 border-[#FCA5A5] bg-[#FEF2F2] px-5 text-sm font-extrabold text-[#B91C1C] hover:bg-[#FEE2E2] sm:min-h-[58px] phone-landscape:min-h-[42px]! phone-landscape:rounded-xl!"
               >
                 <Flag className="h-4 w-4 shrink-0" aria-hidden="true" />
                 <span>Akhiri</span>
@@ -1751,7 +2116,7 @@ export const TugOfWarPremiumGame: React.FC<TugOfWarPremiumGameProps> = ({
           data-testid="tug-exhausted-overlay"
           className="absolute inset-0 z-20 flex items-center justify-center overflow-y-auto rounded-3xl bg-[#0F1B2D]/78 p-4 phone-landscape:items-start! phone-landscape:rounded-xl! phone-landscape:p-2!"
         >
-          <div className="w-full max-w-xl rounded-3xl border-2 border-[#FDE68A] bg-white p-6 text-center shadow-lg sm:p-7 phone-landscape:rounded-2xl! phone-landscape:p-4!">
+          <div className="max-h-[90dvh] w-full max-w-xl overflow-y-auto rounded-3xl border-2 border-[#FDE68A] bg-white p-5 text-center shadow-lg sm:p-7 phone-landscape:rounded-2xl! phone-landscape:p-3.5!">
             <h2 className="font-display text-2xl font-extrabold text-[#0F1B2D] phone-landscape:text-lg!">
               Semua Soal di Paket Ini Sudah Ditampilkan
             </h2>
@@ -1766,12 +2131,12 @@ export const TugOfWarPremiumGame: React.FC<TugOfWarPremiumGameProps> = ({
               ). Pilih langkah selanjutnya untuk kelas:
             </p>
 
-            <div className="mt-5 grid grid-cols-1 gap-2.5 phone-landscape:mt-3! phone-landscape:gap-1.5!">
+            <div className="mt-5 grid grid-cols-1 gap-2.5 phone-landscape:mt-2.5! phone-landscape:gap-1.5!">
               <button
                 type="button"
                 data-testid="exhausted-end-btn"
                 onClick={() => handleExhaustedChoice('end_now')}
-                className="sdp-pressable inline-flex min-h-[58px] items-center justify-center gap-2.5 rounded-2xl bg-[#1D6FE8] px-5 text-base font-extrabold text-white hover:bg-[#1658BE] phone-landscape:min-h-[42px]! phone-landscape:rounded-xl! phone-landscape:text-sm!"
+                className="sdp-pressable inline-flex min-h-[54px] touch-manipulation items-center justify-center gap-2.5 rounded-2xl bg-[#1D6FE8] px-5 text-base font-extrabold text-white hover:bg-[#1658BE] sm:min-h-[58px] phone-landscape:min-h-[42px]! phone-landscape:rounded-xl! phone-landscape:text-sm!"
               >
                 <Flag className="h-5 w-5 shrink-0" aria-hidden="true" />
                 <span>Akhiri dengan Hasil Saat Ini</span>
@@ -1781,7 +2146,7 @@ export const TugOfWarPremiumGame: React.FC<TugOfWarPremiumGameProps> = ({
                 type="button"
                 data-testid="exhausted-repeat-btn"
                 onClick={() => handleExhaustedChoice('repeat_order')}
-                className="sdp-pressable inline-flex min-h-[56px] items-center justify-center gap-2.5 rounded-2xl border-2 border-[#D2DAE4] bg-[#F8FAFC] px-5 text-sm font-extrabold text-[#0F1B2D] hover:bg-[#E8EEF5] sm:text-base phone-landscape:min-h-[40px]! phone-landscape:rounded-xl! phone-landscape:text-xs!"
+                className="sdp-pressable inline-flex min-h-[52px] touch-manipulation items-center justify-center gap-2.5 rounded-2xl border-2 border-[#D2DAE4] bg-[#F8FAFC] px-5 text-sm font-extrabold text-[#0F1B2D] hover:bg-[#E8EEF5] sm:min-h-[56px] sm:text-base phone-landscape:min-h-[40px]! phone-landscape:rounded-xl! phone-landscape:text-xs!"
               >
                 <RefreshCw className="h-5 w-5 shrink-0 text-[#16A34A]" aria-hidden="true" />
                 <span>Ulangi Paket (Urutan Sama)</span>
@@ -1791,7 +2156,7 @@ export const TugOfWarPremiumGame: React.FC<TugOfWarPremiumGameProps> = ({
                 type="button"
                 data-testid="exhausted-shuffle-btn"
                 onClick={() => handleExhaustedChoice('shuffle_continue')}
-                className="sdp-pressable inline-flex min-h-[56px] items-center justify-center gap-2.5 rounded-2xl border-2 border-[#D2DAE4] bg-[#F8FAFC] px-5 text-sm font-extrabold text-[#0F1B2D] hover:bg-[#E8EEF5] sm:text-base phone-landscape:min-h-[40px]! phone-landscape:rounded-xl! phone-landscape:text-xs!"
+                className="sdp-pressable inline-flex min-h-[52px] touch-manipulation items-center justify-center gap-2.5 rounded-2xl border-2 border-[#D2DAE4] bg-[#F8FAFC] px-5 text-sm font-extrabold text-[#0F1B2D] hover:bg-[#E8EEF5] sm:min-h-[56px] sm:text-base phone-landscape:min-h-[40px]! phone-landscape:rounded-xl! phone-landscape:text-xs!"
               >
                 <Shuffle className="h-5 w-5 shrink-0 text-[#1D6FE8]" aria-hidden="true" />
                 <span>Lanjutkan dengan Pengacakan Ulang</span>
@@ -1823,7 +2188,7 @@ export const TugOfWarPremiumGame: React.FC<TugOfWarPremiumGameProps> = ({
                 type="button"
                 data-testid="tug-confirm-end-cancel"
                 onClick={() => setConfirmEndOpen(false)}
-                className="sdp-pressable min-h-[54px] flex-1 rounded-2xl border-2 border-[#D2DAE4] bg-[#F8FAFC] px-4 text-sm font-extrabold text-[#0F1B2D] hover:bg-[#E8EEF5] phone-landscape:min-h-[40px]! phone-landscape:rounded-xl! phone-landscape:text-xs!"
+                className="sdp-pressable min-h-[54px] flex-1 touch-manipulation rounded-2xl border-2 border-[#D2DAE4] bg-[#F8FAFC] px-4 text-sm font-extrabold text-[#0F1B2D] hover:bg-[#E8EEF5] phone-landscape:min-h-[40px]! phone-landscape:rounded-xl! phone-landscape:text-xs!"
               >
                 Batal
               </button>
@@ -1831,7 +2196,7 @@ export const TugOfWarPremiumGame: React.FC<TugOfWarPremiumGameProps> = ({
                 type="button"
                 data-testid="tug-confirm-end-accept"
                 onClick={handleConfirmEndNow}
-                className="sdp-pressable min-h-[54px] flex-1 rounded-2xl bg-[#E14B4B] px-4 text-sm font-extrabold text-white hover:bg-[#B91C1C] phone-landscape:min-h-[40px]! phone-landscape:rounded-xl! phone-landscape:text-xs!"
+                className="sdp-pressable min-h-[54px] flex-1 touch-manipulation rounded-2xl bg-[#E14B4B] px-4 text-sm font-extrabold text-white hover:bg-[#B91C1C] phone-landscape:min-h-[40px]! phone-landscape:rounded-xl! phone-landscape:text-xs!"
               >
                 Ya, Akhiri
               </button>
@@ -1839,6 +2204,79 @@ export const TugOfWarPremiumGame: React.FC<TugOfWarPremiumGameProps> = ({
           </div>
         </div>
       )}
+
+      {/* OVERLAY 4: Adaptive Landscape-First Orientation Prompt (Phone Portrait Only, Dismissible) */}
+      {viewport.orientationPrompt.visible && !confirmEndOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Saran posisi layar mendatar"
+          data-testid="tug-orientation-prompt"
+          className="absolute inset-0 z-30 flex items-center justify-center rounded-2xl bg-[#0F1B2D]/82 p-4"
+        >
+          <div className="w-full max-w-sm rounded-3xl border-2 border-[#93C5FD] bg-white p-5 text-center shadow-xl">
+            <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-[#EFF6FF] text-[#1D6FE8]">
+              <Smartphone
+                className="h-7 w-7 -rotate-90"
+                aria-hidden="true"
+              />
+            </div>
+            <p className="mt-2.5 text-[11px] font-extrabold tracking-wide text-[#1D6FE8] uppercase">
+              {viewport.orientationPrompt.urgency === 'strong'
+                ? 'Sangat Disarankan untuk Mode Rebutan'
+                : 'Saran Kenyamanan Layar HP'}
+            </p>
+            <h2 className="font-display mt-1 text-lg font-extrabold leading-snug text-[#0F1B2D]">
+              {viewport.orientationPrompt.headline}
+            </h2>
+            <p className="mt-1.5 text-xs font-medium leading-relaxed text-[#3D4756]">
+              {viewport.orientationPrompt.description}
+            </p>
+
+            {orientationNote && (
+              <p
+                data-testid="tug-orientation-note"
+                className="mt-2.5 rounded-xl border border-[#FDE68A] bg-[#FFFBEB] px-3 py-2 text-[11px] font-semibold leading-snug text-[#92400E]"
+              >
+                {orientationNote}
+              </p>
+            )}
+
+            <div className="mt-4 flex flex-col gap-2">
+              <button
+                type="button"
+                data-testid="tug-orientation-fullscreen-btn"
+                onClick={() => void handleRequestLandscapeFullscreen()}
+                className="sdp-pressable inline-flex min-h-[48px] w-full touch-manipulation items-center justify-center gap-2 rounded-2xl bg-[#1D6FE8] px-4 text-sm font-extrabold text-white hover:bg-[#1658BE]"
+              >
+                <RotateCcw className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span>Putar &amp; Layar Penuh (Disarankan)</span>
+              </button>
+
+              <button
+                type="button"
+                data-testid="tug-orientation-portrait-btn"
+                onClick={() => {
+                  gameSfx.playClick();
+                  setPortraitDismissed(true);
+                }}
+                className="sdp-pressable inline-flex min-h-[44px] w-full touch-manipulation items-center justify-center rounded-2xl border-2 border-[#D2DAE4] bg-[#F8FAFC] px-4 text-xs font-extrabold text-[#3D4756] hover:bg-[#E8EEF5]"
+              >
+                Tetap di Portrait
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+      <TugTouchTooltipBanner
+        tooltip={activeTooltip}
+        onDismiss={dismissTooltip}
+      />
+
+      <TugQuickGuideModal
+        open={quickGuideOpen}
+        onClose={() => setQuickGuideOpen(false)}
+      />
     </div>
   );
 };
