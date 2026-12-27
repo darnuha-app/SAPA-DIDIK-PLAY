@@ -1,0 +1,386 @@
+==============================================================================
+SPESIFIKASI PRODUK & DESAIN GAME (FINAL — ZERO-GAP)
+GAME 15: GRAND PRIX SIRKUIT PINTAR! (QUIZ KART GRAND PRIX)
+Versi 2.1 (Studio-Grade, Landscape-First 16:9 & Sinkron Manifest 30 Aset)
+Platform : SapaDidik Play
+Target   : Semua Jenjang (PAUD / Fase A s.d. SMA Fase F)
+Referensi: Mario Kart Tour x Nitro Type x Kahoot Realtime
+==============================================================================
+
+CATATAN PERUBAHAN (CHANGELOG v2.0 -> v2.1):
+- Pembaruan manifest dari 20 menjadi 30 aset produksi `.webp` + 1 referensi.
+- Pemisahan sudut pandang kart: Hero View (depan-3/4) untuk Garasi/Podium &
+  Chase View (belakang) untuk lintasan balap.
+- Penambahan latar garasi (`bg-garage-lobby.webp`) & logo 3D (`logo-grandprix.webp`).
+- Standar 2 properti per bioma (tinggi + rendah) + rambu tikungan chevron.
+- Wajib format seamless horizontal / ekstra lebar untuk 3 latar langit bioma.
+- Penerapan lazy-loading per bioma di `assetLoader.ts` (muat awal ~650 KB).
+- Pemisahan tegas: VFX 100% prosedural (0 KB), ikon HUD sekunder pakai SVG.
+
+1. RINGKASAN EKSEKUTIF & IDENTITAS PLUGIN
+Grand Prix Sirkuit Pintar! adalah game balap sirkuit 60fps bergaya arcade
+yang memadukan adu cepat kecerdasan menjawab soal (`pilihan_ganda` & `boolean`)
+dengan Sprint Nitro di lintasan Pseudo-3D berkelok. Semakin cepat dan tepat
+siswa menjawab, semakin dahsyat semburan api Nitro untuk menyalip lawan menuju
+garis finis.
+
+Identitas Teknis Resmi:
+- Judul Game          : Grand Prix Sirkuit Pintar!
+- ID Plugin           : quiz_kart_grandprix
+- Slug Folder         : quiz-kart-grandprix
+- Folder Kode Plugin  : src/plugins/quiz-kart-grandprix/
+- Folder Aset Publik  : public/assets/games/quiz-kart-grandprix/
+- Path Dinamis Vite   : `${import.meta.env.BASE_URL}assets/games/quiz-kart-grandprix/<nama-file>`
+- Pintu Impor SDK     : ../../sdk (WAJIB 1 pintu)
+- Kategori            : kuis
+- Fase Didukung       : ['A', 'B', 'C', 'D', 'E', 'F']
+- Tipe Soal           : ['pilihan_ganda', 'boolean']
+- Mode Bermain        : ['solo', 'vs_bot', 'local_teams', 'online_match']
+- Mode Default        : 'solo'
+- Gaya Visual         : 3D soft matte clay / stylized toy, ramah anak, cerah,
+                        aksen emas & neon lembut, tanpa teks UI tertanam.
+
+Ritme Utama ("Baca Tenang -> Ngebut Gila-Gilaan"):
+- Saat Fase Soal aktif, kanvas meredup halus dan melaju sangat pelan
+  (cruising 15%) agar siswa tidak pusing membaca.
+- Begitu jawaban dikunci, panel kuis meluncur hilang dan 100% layar meledak
+  hidup selama 2.8 detik Fase Sprint Nitro 60fps (api Nitro, anime speed-lines,
+  efek salip OVERTAKE!, dan debu ban di tikungan).
+
+2. PRINSIP NON-NEGOSIASI (PEDAGOGI, KEAMANAN, & REPO)
+1. Zero-Destruction & Direct Main Branch:
+   - Dilarang mengubah, menghapus, me-refactor, atau memindahkan file milik
+     game lain, src/core/*, src/shell/*, src/App.tsx, vite.config.ts,
+     sistem autentikasi, Supabase, atau Google Apps Script.
+   - Bekerja langsung pada branch utama (tanpa membuat branch feat/).
+   - Perubahan di luar folder plugin HANYA pada Tahap 6 (additive registration).
+   - Anti-Truncation: Dilarang menulis placeholder (`// TODO`, `// ...`).
+2. Offline-First & Graceful Fallback:
+   - Seluruh aset fisik `.webp` berada di folder publik (tanpa CDN/Base64).
+   - Jika prop `isOnline === false`, kartu Mode Online otomatis dinonaktifkan
+     dengan pesan hangat ("Mode Online butuh internet — main Solo, Lawan Bot
+     Offline, atau 4 Regu Kelas dulu yuk!").
+3. Keamanan Anak Mutlak (Tanpa Chat Teks Bebas):
+   - Dilarang keras membuat kolom chat teks bebas di mode online.
+   - Interaksi hanya melalui tombol reaksi positif preset `CHILD_SAFE_REACTIONS`
+     dengan jeda anti-spam (cooldown) 1.5 detik.
+4. Aturan Jujur Fallback Bot:
+   - Bila `startQuickMatch()` beralih ke `opponentKind === 'bot'`, sistem WAJIB
+     menampilkan badge jujur `🤖 Lawan Bot AI` (dilarang menyamar sebagai manusia).
+5. Pedagogi Positif ("Ban Slip", Bukan Mogok):
+   - Jawaban salah / habis waktu tidak mengurangi skor dan tidak menghentikan
+     mobil; mobil hanya mengalami Ban Slip kecil dan tetap melaju (+40 m).
+6. Keadilan Kecepatan Baca Fase A:
+   - Di Fase A (atau Tempo Ramah Baca), jendela Super Nitro diperpanjang dari
+     `0-3 dtk` menjadi `0-6 dtk` agar siswa kelas awal tetap sering memicu Nitro.
+
+3. PENGATURAN PRA-MAIN (LOBBY GARASI CEPAT 5-10 DETIK)
+- Tampilan Lobi:
+  * Menggunakan latar `bg-garage-lobby.webp` (ruang pit-stop 3D cerah dengan
+    meja putar) dan judul `logo-grandprix.webp`.
+- Mode Bermain:
+  * Solo Time Trial (`solo` — default saat offline).
+  * Lawan Bot AI (`vs_bot` — Duel 1v1 atau Grand Prix 4 Mobil / 1 vs 3 Bot SDK).
+  * Grand Prix 2-4 Regu Kelas (`local_teams` — hingga 4 mobil berwarna di IFP).
+  * Tanding Online (`online_match` — aktif bila `isOnline === true`):
+    1) Buat Room Privat (kode 6-digit)
+    2) Gabung Room (`isValidRoomCode`)
+    3) Quick Match (otomatis Bot bila sepi + badge jujur)
+- Pilih Kendaraan (3 Model — Sudut Pandang Ganda):
+  * Di Lobby Garasi & Podium: tampilkan **Hero View** (tampak depan-3/4).
+  * Di Lintasan Balap: tampilkan **Chase View** (tampak belakang).
+  * Formula Turbo (`kart-formula-hero.webp` / `kart-formula-rear.webp`)
+  * Buggy Reli    (`kart-buggy-hero.webp` / `kart-buggy-rear.webp`)
+  * Skuter Kilat  (`kart-scooter-hero.webp` / `kart-scooter-rear.webp`)
+- Pilih Warna / Identitas Tim (4 Pilihan):
+  * Diterapkan via cincin neon sorot di bawah sasis + lencana nomor/nama regu
+    di atas atap + jejak asap tipis (JANGAN pakai CSS/canvas `hue-rotate` agar
+    warna matte clay tidak kusam).
+- Pilih Sirkuit (3 Bioma):
+  * Pantai Tropis (default)
+  * Kota Neon Malam
+  * Lembah Pelangi
+- Tempo Balapan:
+  * Ramah Baca (Fase A / Santai — Super Nitro <= 6 dtk)
+  * Grand Prix Standar (Batas 15 dtk/sektor — Super Nitro <= 3 dtk)
+- Pengaturan Cepat:
+  * Audio & SFX (Aktif / Senyap) + TTS Soal (`AudioSpeakerButton`).
+  * Kurangi Animasi (tersinkron `gameMotion` SDK).
+
+4. ORIENTASI LAYAR, FULLSCREEN & TATA LETAK (LANDSCAPE-FIRST 16:9)
+- Pemicu Fullscreen & Landscape Saat Klik "Main":
+  * Di dalam event handler klik tombol "Main" (user gesture), panggil
+    `requestFullscreen()` dan `screen.orientation.lock('landscape')` di dalam
+    blok `try/catch` (tangani promise rejection secara senyap).
+- Realita iOS Safari & Orientation Guard:
+  * Karena iOS Safari memblokir Fullscreen API & orientation.lock() via JS,
+    sediakan `OrientationGuard` elegan (ikon animasi putar HP) bila
+    `window.innerHeight > window.innerWidth` pada perangkat sentuh.
+  * Di mode offline/lokal (`solo`, `vs_bot`, `local_teams`), OrientationGuard
+    memicu auto-pause. Di mode `online_match`, timer sektor tetap berjalan
+    agar sinkron dengan lawan.
+- Viewport Aman:
+  * Kontainer utama WAJIB menggunakan:
+    `fixed inset-0 w-[100dvw] h-[100dvh] overflow-hidden select-none`
+  * Gunakan `env(safe-area-inset-left/right)` agar HUD tidak tertutup notch HP.
+  * Pada `<canvas>`, terapkan `touch-action: none` dan `Pointer Events`
+    (`onPointerDown/Move/Up`) untuk mencegah double-tap & pinch-zoom di IFP.
+- Arsitektur Layar (Kanvas 100% Fullscreen + Panel Kuis Melayang):
+  * Kanvas sirkuit selalu mengisi penuh layar (`inset-0`).
+  * Header ringkas + Mini Track Progress Strip (0%..100%) berada di tepi atas.
+    (Tanpa tombol Keluar duplikat; gunakan bawaan `IFPTeachingStage` / `onExitToHub`.)
+  * HP Landscape (`640x360` s.d. `844x390 px`):
+    - Fase Soal: Kanvas meredup halus (`backdrop-blur-[2px]`), muncul Panel
+      Kuis Melayang (glassmorphic) yang ringkas dan bebas overflow.
+    - Fase Sprint Nitro (`2.8 dtk`): Panel kuis meluncur hilang total sehingga
+      100% layar menampilkan aksi balap!
+  * Tablet (`1024x768`), Laptop (`1280x720`–`1440x900`), & IFP (`>= 1440 px`):
+    - Pada IFP (`>= 1440 px` / `childTouchZone`), Panel Kuis & seluruh tombol
+      jawaban dikunci di zona bawah layar (`min-h-[76px]` s.d. `96px`) agar
+      mudah dijangkau siswa SD.
+- Tata Letak Opsi Jawaban:
+  * `pilihan_ganda`: grid `2x2` secara default; otomatis beralih ke `1x4`
+    vertikal bila teks opsi > 20 karakter atau mengandung KaTeX.
+  * `boolean`: 2 tombol besar berdampingan.
+  * Komponen soal memakai `MathTextRenderer`, `VisualMediaRenderer`, dan
+    `AudioSpeakerButton` dari `../../sdk`.
+- Shortcut Keyboard Laptop:
+  * `1–4`: pilih jawaban (diblokir saat sedang submit / sprint).
+  * `P`: jeda / lanjutkan (NONAKTIF saat `online_match`).
+  * `Esc`: tutup overlay / buka menu jeda.
+
+5. SPESIFIKASI VISUAL (PSEUDO-3D 60FPS) & AUDIO PROSEDURAL
+A. Pipeline `<canvas>` 60fps (`kartCanvasRenderer.ts`):
+   - Resolusi virtual referensi `1280x720` dengan scaling responsif, `dpr <= 2`,
+     `imageSmoothingQuality = 'high'`, offscreen cache untuk elemen berulang.
+   - NOL `shadowBlur` (bayangan sasis memakai elips hitam semi-transparan).
+   - Delta-time clamping: `const dt = Math.min(rawDt, 0.05)` agar mobil tidak
+     melompat saat terjadi lag frame.
+   - Latar Langit Parallax Seamless:
+     * 3 latar bioma (`.webp` format seamless horizontal / ekstra lebar) digeser
+       kiri-kanan secara mulus mengikuti arah kelengkungan tikungan (tanpa tepi
+       patah/hitam).
+   - Pseudo-3D Road (gaya OutRun / Mario Kart):
+     * Segmen jalan prosedural membesar eksponensial dari cakrawala ke bawah.
+     * Kelengkungan sinusoidal mulus (S-curve), marka putih putus-putus,
+       rumble strips merah-putih di tepi aspal.
+     * Variasi Properti: 2 properti per bioma (1 tinggi + 1 rendah) + rambu
+       tikungan panah (`prop-chevron-sign.webp`) pada tikungan tajam (di-flip
+       horizontal via `ctx.scale(-1, 1)` sesuai arah belok).
+     * Sektor 1 (Start) & Sektor Terakhir (Finis): tampil gerbang kotak-kotak
+       (`prop-finish-gate.webp`), tribun (`prop-grandstand.webp`), dan kembang
+       api partikel saat menembus garis finis.
+   - Efek VFX 100% Prosedural (0 KB):
+     * Api Nitro, anime speed-lines, asap ban, dan kembang api dirender murni
+       di `<canvas>` (BUKAN file `.webp`) agar 60fps dan hemat memori.
+   - Game Juice & Animasi Kart:
+     * Kemiringan bodi kart mengikuti arah tikungan jalan.
+     * Squash-and-stretch ringan saat memicu Nitro atau Ban Slip.
+     * Knalpot kembar: kepulan asap kecil saat cruising; lidah api biru panjang
+       (Super Nitro) atau oranye (Turbo) saat sprint.
+     * Super Nitro: zoom FOV tipis, 8–12 anime speed-lines di tepi layar,
+       kerucut angin di moncong mobil, dan banner emas `"SUPER NITRO! MENYALIP!"`
+       bila posisi melewati lawan.
+     * Gelembung Reaksi (`CHILD_SAFE_REACTIONS`): balon komik memantul di atas
+       atap mobil selama `2.2 detik`.
+   - Mode Kurangi Animasi (`gameMotion`):
+     * Matikan speed-lines, getar kamera, kelokan ekstrem, dan kembang api;
+       mobil melaju lurus halus secara stabil.
+   - Peta Mini Lintasan (Header Track Strip):
+     * Jalur lurus mini `0%..100%` menampilkan titik warna tiap peserta serta
+       indikator jarak selisih (misal `+60 m`).
+
+B. Standar Ikon HUD:
+   - Ikon HUD Utama (5 aset `.webp` 3D): `hud-nitro`, `hud-flag`, `hud-timer`,
+     `hud-bot`, `hud-crown` (indikator Posisi #1).
+   - Ikon HUD Sekunder (mute, pause, fullscreen, settings, back, dll.): WAJIB
+     memakai SVG vektor tajam (misal Lucide React) agar tidak buram di HP kecil.
+
+C. Audio Prosedural (Web Audio API — `audio.ts`, tanpa file `.mp3`):
+   - Efek: suara mesin halus (frekuensi naik saat Nitro), whoosh Nitro,
+     bunyi lampu start (`3-2-1-GO!`), dan efek Ban Slip lembut.
+   - Wajib panggil `audio.unlock()` pada interaksi pengguna pertama.
+   - Sediakan tombol mute yang mudah dijangkau.
+   - Auto Audio Ducking: saat Fase Soal aktif atau TTS sedang berbicara
+     (`companionSpeakerActive === true`), volume mesin otomatis turun ke
+     `15%–20%`, lalu kembali naik mulus saat Sprint Nitro.
+
+6. ATURAN INTI, FORMULA SKOR & ANTI-SOFT-LOCK
+A. Siklus Sektor Balapan (1 Soal = 1 Sektor, Total N Soal):
+   1) Lampu Start (`3-2-1-GO!`): 3 lampu merah menyala bergantian -> HIJAU.
+   2) Fase Soal Sektor (cruising 15%): pemain menjawab soal.
+   3) Kunci Jawaban: aktifkan flag `isSubmitting` + anti-rapid-tap `~300ms`
+      agar mustahil terjadi double-submit (klik/tap cepat atau keyboard).
+   4) Fase Sprint Nitro (`2.8 detik`): seluruh mobil melaju bersamaan.
+   5) Garis Finis & Podium: tampil setelah sektor terakhir selesai.
+
+B. Kalkulasi Jarak & Poin Nitro (Adaptif Standar vs Fase A):
+   - Super Nitro (`<= 3 dtk` standar / `<= 6 dtk` Fase A): `+200 m`, `+150 poin`
+   - Turbo       (`<= 7 dtk` standar / `<= 11 dtk` Fase A): `+150 m`, `+120 poin`
+   - Melaju      (`> 7 dtk` / tanpa timer)                : `+110 m`, `+100 poin`
+   - Ban Slip    (salah / habis waktu)                    : `+40 m`,  `0` minus,
+                                                            reset combo!
+   - Bonus Combo Streak: mulai 2x benar beruntun menambah `+20 m` & `+25 poin`
+     per sektor (maksimal `+60 m` & `+75 poin`).
+   - Bonus Posisi Podium: `#1: +200`, `#2: +100`, `#3/+: +50`.
+
+C. Penentuan Pemenang & Ambang Bintang:
+   - Pemenang: Total jarak tempuh terjauh. Bila sama persis -> Photo-Finish
+     Tie-Breaker berdasarkan rata-rata waktu reaksi tercepat.
+   - Ambang Bintang (berbasis akurasi `correct_first_try / total_items`):
+     * 3 Bintang: `>= 80%` tepat
+     * 2 Bintang: `>= 50%` s.d. `< 80%` tepat
+     * 1 Bintang: `< 50%` (minimal 1 bintang apresiasi + statistik Rekor Nitro,
+       Total Salip, & Kecepatan Rata-Rata).
+
+D. Fallback Soal Cadangan (Wajib SOP):
+   - Sediakan minimal 15 soal cadangan Bahasa Indonesia (ramah SD–SMP, campuran
+     `pilihan_ganda` & `boolean`) di `constants.ts` jika bank soal kosong atau
+     gagal dimuat.
+
+7. ALUR ONLINE REALTIME, BOT AI & MODE KELAS
+A. Mode `online_match` (`createOnlineMatchSession` via `../../sdk`):
+   - Pre-Match:
+     * Host: `createPrivateRoom()` -> tampilkan kode 6-digit besar + daftar
+       peserta + tombol `setReady()` & `startMatch()`.
+     * Join: input angka besar -> validasi `isValidRoomCode(code)` ->
+       `joinPrivateRoom(code)` -> `setReady(true)`.
+     * Quick Match: `startQuickMatch()` -> bila `opponentKind === 'bot'`,
+       tampilkan badge jujur `🤖 Lawan Bot AI` di lobby & atas mobil lawan.
+   - Selama Sektor Berlangsung:
+     * Saat pemain menjawab -> kirim via `submitAnswer(...)` -> tampilkan
+       status tunggu + 4 tombol `CHILD_SAFE_REACTIONS` (`sendReaction(...)`).
+     * Jika lawan Bot, jalankan jadwal Bot SDK & catat via `recordBotTurnResult`.
+     * Idempotent Round Guard: simpan `lastAdvancedRoundIndex` agar pemicu
+       `advanceRound()` ganda pada ronde yang sama selalu diabaikan. Jadikan
+       SDK/Host sebagai source of truth.
+     * Timeout sektor `15 dtk`: memicu `advanceRound()` otomatis agar balapan
+       tidak pernah membeku jika lawan terputus/AFK.
+   - Selesai & Cleanup:
+     * Panggil `finishMatch()`, hitung via `resolveOnlineMatchWinner()`,
+       tampilkan `GameResultPodium`.
+     * WAJIB panggil `session.leave()` pada cleanup unmount `useEffect` dan
+       saat tombol keluar ditekan.
+
+B. Mode `vs_bot` (Offline):
+   - Memakai `BOT_PROFILES`, `generateBotDecision()`, & `scheduleBotDecision()`.
+   - Wajib panggil `cancel()` pada jadwal bot saat jeda/unmount.
+   - Mendukung Duel 1v1 atau Grand Prix 4 Mobil (Pemain vs 3 Bot).
+
+C. Mode `local_teams` (2–4 Regu Kelas di IFP):
+   - Hingga 4 mobil regu tampil serempak di lintasan.
+   - Terapkan wrapping/distribusi soal yang adil agar setiap regu mendapat
+     jatah soal seimbang.
+   - Tampilkan banner giliran regu yang jelas sebelum soal muncul.
+
+8. ARSITEKTUR PLUGIN, KONTRAK SDK & MANIFEST ASET
+A. Struktur File Wajib (`src/plugins/quiz-kart-grandprix/`):
+   - `index.ts`              : Kontrak plugin & ekspor utama.
+   - `types.ts`              : Tipe data game, kart, bioma, mode, & state.
+   - `constants.ts`          : Balancing Nitro, warna tim, 15+ soal fallback.
+   - `assetLoader.ts`        : Loader `.webp` + progress + fallback geometris
+                               + **lazy-loading per bioma** (muat awal hanya
+                               aset lobi, kart, & bioma aktif ~650 KB).
+   - `engine.ts`             : Logika murni (independen React/DOM).
+   - `engine.test.ts`        : Unit test menggunakan `node:test`.
+   - `kartCanvasRenderer.ts` : Pseudo-3D renderer, 3 bioma, partikel, & HUD map.
+   - `useGameLoop.ts`        : Loop `requestAnimationFrame` + dt clamping.
+   - `audio.ts`              : Web Audio API synthesizer + audio ducking.
+   - Komponen UI modular     : `OrientationGuard`, `LobbyGarasi`, `RaceHUD`,
+                               `FloatingQuizPanel`, `OnlineRoomLobby`,
+                               `QuizKartGame` (root).
+
+B. Props Host Wajib:
+   `isOnline`, `childTouchZone`, `availablePacks`, `onSelectPack`,
+   `onCreateNewPack`, `onExitToHub`, `onDataMutated`,
+   `companionSpeakerActive`, `onCompanionAudioDispatch`.
+
+C. Payload `saveSessionScore`:
+   `game_id`, `package_id`, `grade`, `phase`, `subject`, `device_class`,
+   `game_mode`, `circuit_theme`, `kart_id`, `total_items`, `score`, `stars`,
+   `correct_first_try`, `wrong_attempts`, `best_streak`, `super_nitros`,
+   `overtakes`, `rank_position`, `duration`.
+
+D. Manifest Aset Resmi (30 Aset Produksi `.webp` + 1 Referensi):
+   Aturan nama file: huruf kecil semua, tanpa nomor, tanpa spasi, format `.webp`.
+   (Catatan: Emblem resmi SapaDidik Play dapat dipasang via overlay CSS bila
+   belum tertanam langsung pada file gambar.)
+
+   A. Branding & Lobi (4 Aset):
+      - `thumb-grandprix.webp` (16:9, 1280x720, < 140 KB)
+      - `icon-grandprix.webp`  (1:1, 512x512, < 60 KB)
+      - `logo-grandprix.webp`  (16:9/lebar, transparan, < 80 KB)
+      - `bg-garage-lobby.webp` (16:9, 1280x720, < 140 KB)
+
+   B. Latar Bioma — Seamless Horizontal / Wide (3 Aset):
+      - `bg-beach-sky.webp`    (21:9/wide, 45% atas bersih, < 130 KB)
+      - `bg-neon-sky.webp`     (21:9/wide, 45% atas bersih, < 130 KB)
+      - `bg-rainbow-sky.webp`  (21:9/wide, 45% atas bersih, < 130 KB)
+
+   C. Kendaraan Kart — Lintasan & Garasi (6 Aset, 1:1, 512x512, transparan):
+      - Chase View (belakang): `kart-formula-rear.webp`, `kart-buggy-rear.webp`,
+                               `kart-scooter-rear.webp` (< 55 KB/file)
+      - Hero View (depan-3/4): `kart-formula-hero.webp`, `kart-buggy-hero.webp`,
+                               `kart-scooter-hero.webp` (< 60 KB/file)
+
+   D. Properti Sirkuit & Gerbang (9 Aset, transparan):
+      - Pantai Tropis  : `prop-palm-tree.webp` (tinggi),
+                         `prop-beach-umbrella.webp` (rendah)
+      - Kota Neon      : `prop-neon-lamp.webp` (tinggi),
+                         `prop-holo-arch.webp` (rendah/gerbang mini)
+      - Lembah Pelangi : `prop-rainbow-crystal.webp` (tinggi),
+                         `prop-star-pillar.webp` (rendah)
+      - Universal      : `prop-chevron-sign.webp` (rambu tikungan, flip di canvas),
+                         `prop-grandstand.webp` (16:9, tribun),
+                         `prop-finish-gate.webp` (16:9, gerbang Start/Finis)
+
+   E. Podium & Lencana (3 Aset, 1:1, 384x384, transparan, < 40 KB):
+      - `trophy-gold.webp`, `trophy-silver.webp`, `trophy-bronze.webp`
+
+   F. Ikon HUD Utama (5 Aset, 1:1, 256x256, transparan, < 25 KB):
+      - `hud-nitro.webp`, `hud-flag.webp`, `hud-timer.webp`,
+        `hud-bot.webp`, `hud-crown.webp`
+
+   G. Jangkar Visual AI Studio (1 Aset Non-Produksi):
+      - `mockup-arena-reference.webp` (16:9, disimpan terpisah hanya untuk
+        acuan prompting AI Studio, TIDAK dimasukkan ke `public/assets/`).
+
+9. KASUS TEPI (EDGE CASES) & CLEANUP WAJIB
+- `isOnline === false`: Online nonaktif ramah; mode lain 100% playable offline.
+- `visibilitychange` (tab disembunyikan): Auto-pause di mode offline/lokal;
+  tetap berjalan di mode `online_match` agar sinkron.
+- Gambar `.webp` gagal dimuat: `assetLoader.ts` memakai fallback bentuk kanvas
+  sederhana (game tidak crash/blank).
+- Unmount komponen: Wajib bersihkan `cancelAnimationFrame`, semua event
+  listener, timer bot (`cancel()`), audio engine, dan `session.leave()`.
+- Rapid tap reaksi anak: Cooldown `1.5 detik` per pengiriman.
+- Rapid tap jawaban: Flag `isSubmitting` + jeda `~300ms`.
+
+10. RENCANA 6 TAHAP EKSEKUSI AI STUDIO (ANTI-TRUNCATION)
+- Tahap 1 — Inspeksi SDK, Fondasi, Tipe Data, Konstanta & Asset Loader (Lazy-Load).
+- Tahap 2 — Core Engine Murni (`engine.ts`) & Unit Test (`engine.test.ts`).
+- Tahap 3 — Pseudo-3D Canvas Renderer, Game Loop & Web Audio (+ Ducking).
+- Tahap 4 — UI Arena Inti & Mode Offline (`solo`, `vs_bot`, `local_teams`).
+- Tahap 5 — Integrasi Online Realtime, Reaksi Aman, Keyboard & `gameMotion`.
+- Tahap 6 — Registrasi Plugin (Additive Only), Cek TypeScript & Audit Akhir.
+
+11. KRITERIA PENERIMAAN (ACCEPTANCE CRITERIA)
+[ ] Terdaftar sah di `src/plugins/quiz-kart-grandprix/`, 1 pintu `../../sdk`,
+    lolos Plugin Contract Guard Test & unit test `engine.test.ts`.
+[ ] Klik "Main" memicu fullscreen + landscape lock (dengan OrientationGuard
+    & fallback iOS Safari yang mulus di `100dvw x 100dvh`).
+[ ] Seluruh 30 aset `.webp` dimuat dengan lazy-loading per bioma & fallback
+    geometris; 3 langit bioma bergeser parallax seamless tanpa tepi patah.
+[ ] Pseudo-3D canvas 60fps tampil penuh (nol `shadowBlur`, dt clamping),
+    3 kart Hero/Rear + cincin warna regu, VFX prosedural (api Nitro,
+    speed-lines, kembang api), 2 properti/bioma, & rambu chevron.
+[ ] Ritme anti-pusing: redup + panel kuis melayang saat soal -> hilang total
+    2.8 dtk saat Sprint Nitro; auto audio ducking aktif saat TTS/soal.
+[ ] Mode `online_match` lengkap (Room 6-digit, Quick Match + badge Bot jujur,
+    `CHILD_SAFE_REACTIONS`, idempotent round guard, timeout 15 dtk, `session.leave()`).
+[ ] Minimal 15 soal fallback cadangan tersedia & anti-double-submit aktif.
+[ ] Mode `solo`, `vs_bot`, `local_teams`, & `online_match` tuntas hingga
+    `GameResultPodium` + `saveSessionScore` + `onDataMutated()`.
+[ ] Audit breakpoint (`640x360`, `844x390`, `1024x768`, `1280x720`, `1920x1080`)
+    menunjukkan 0 overflow, 0 duplikat tombol keluar, & 0 error console.
+==============================================================================

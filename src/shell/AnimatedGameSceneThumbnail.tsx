@@ -1,6 +1,7 @@
 import React, {useEffect, useId, useRef, useState} from 'react';
 import {gameMotion} from '../core/games/motionPreference';
 import type {GamePluginDefinition} from '../core/registry/types';
+import {getGrandPrixAssetUrl} from '../plugins/quiz-kart-grandprix/assetLoader';
 const tugPremiumBannerWebp = new URL(
   '../plugins/tug-of-war-premium/assets-pwa/thumb-banner-1280.webp',
   import.meta.url,
@@ -985,36 +986,20 @@ function renderGameSceneSvg(
         </svg>
       );
 
-    // 15. Grand Prix Sirkuit! (quiz_kart_grandprix)
+    // 15. Grand Prix Sirkuit Pintar! (quiz_kart_grandprix) — Stylized 3D Toy Kart Banner
     case 'quiz_kart_grandprix':
       return (
-        <svg viewBox="0 0 360 202" className="h-full w-full" aria-hidden="true">
-          <rect x="0" y="0" width="360" height="202" fill="#DCFCE7" />
-          <rect x="0" y="64" width="360" height="96" fill="#334155" />
-          <line x1="0" y1="112" x2="360" y2="112" stroke="#F8FAFC" strokeWidth="3" strokeDasharray="16 12" />
-          <rect x="292" y="64" width="16" height="96" fill="#FFFFFF" opacity="0.8" />
-          <rect x="292" y="64" width="8" height="24" fill="#151B26" />
-          <rect x="300" y="88" width="8" height="24" fill="#151B26" />
-          <rect x="292" y="112" width="8" height="24" fill="#151B26" />
-          <rect x="300" y="136" width="8" height="24" fill="#151B26" />
-
-          <g transform="translate(88, 72)">
-            <g className="sdp-scene-anim sdp-anim-kart">
-              <rect x="0" y="10" width="64" height="22" rx="8" fill="#EF4444" />
-              <circle cx="30" cy="10" r="10" fill="#FBBF24" />
-              <circle cx="16" cy="34" r="7" fill="#0F172A" />
-              <circle cx="48" cy="34" r="7" fill="#0F172A" />
-            </g>
-          </g>
-          <g transform="translate(128, 118)">
-            <g className="sdp-scene-anim sdp-anim-kart" style={{animationDelay: '450ms'}}>
-              <rect x="0" y="10" width="64" height="22" rx="8" fill="#2563EB" />
-              <circle cx="30" cy="10" r="10" fill="#F8FAFC" />
-              <circle cx="16" cy="34" r="7" fill="#0F172A" />
-              <circle cx="48" cy="34" r="7" fill="#0F172A" />
-            </g>
-          </g>
-        </svg>
+        <div className="relative h-full w-full overflow-hidden bg-gradient-to-br from-sky-500 via-indigo-600 to-amber-500">
+          <img
+            src={getGrandPrixAssetUrl('thumbGrandprix')}
+            alt=""
+            aria-hidden="true"
+            referrerPolicy="no-referrer"
+            loading="lazy"
+            decoding="async"
+            className="h-full w-full object-cover"
+          />
+        </div>
       );
 
     // 16. Taman Pintar Calistung (calistung_wonderland) — 2.5D Storybook Wonderland

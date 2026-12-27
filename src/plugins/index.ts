@@ -10,6 +10,7 @@ import {millionaireQuizPremiumPlugin} from './millionaire-quiz-premium';
 import {monopolyQuizTourPlugin} from './monopoly-quiz-tour';
 import {mysteryRevealPlugin} from './mystery-reveal';
 import {numberGhostHunterPlugin} from './number-ghost-hunter';
+import {quizKartGrandPrixPlugin} from './quiz-kart-grandprix';
 import {skyClimbPlatformerPlugin} from './sky-climb-platformer';
 import {sortAndClassifyPlugin} from './sort-and-classify';
 import {tkaQuestClimbPlugin} from './tka-quest-climb';
@@ -41,6 +42,7 @@ export function registerAllGamePlugins(): void {
   gamePluginRegistry.register(lccChampionStagePlugin);
   gamePluginRegistry.register(numberGhostHunterPlugin);
   gamePluginRegistry.register(kingdomTowerDefensePlugin);
+  gamePluginRegistry.register(quizKartGrandPrixPlugin);
   gamePluginRegistry.register(ergonomicSandboxPlugin);
   initialized = true;
 }
