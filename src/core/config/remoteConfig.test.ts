@@ -84,6 +84,7 @@ describe('Stage 1D Remote Config, Security Guardrails & Prompt Blok B Override',
     assert.equal(merged.ifpIdleTimeoutMinutes, 120);
     assert.equal(merged.showcaseStatsStripEnabled, false);
     assert.equal(merged.showcaseFiltersEnabled, false);
+    assert.equal(merged.showcaseFootnoteEnabled, true);
     assert.deepEqual(merged.gameOverrides, {});
   });
 
@@ -92,11 +93,26 @@ describe('Stage 1D Remote Config, Security Guardrails & Prompt Blok B Override',
       ...DEFAULT_REMOTE_CONFIG,
       showcaseStatsStripEnabled: true,
       showcaseFiltersEnabled: true,
+      showcaseFootnoteEnabled: false,
     });
     const merged = mergeRemoteConfigWithDefaults(serialized);
     assert.equal(merged.showcaseStatsStripEnabled, true);
     assert.equal(merged.showcaseFiltersEnabled, true);
+    assert.equal(merged.showcaseFootnoteEnabled, false);
     assert.deepEqual(merged.gameOverrides, {});
+
+    // Verify toggling footnote OFF persists even when RPC only retains game_overrides JSONB
+    const serializedOffOnly = serializeRemoteConfigForRpc({
+      ...DEFAULT_REMOTE_CONFIG,
+      showcaseStatsStripEnabled: false,
+      showcaseFiltersEnabled: false,
+      showcaseFootnoteEnabled: false,
+    });
+    const mergedFromOverridesOnly = mergeRemoteConfigWithDefaults({
+      game_overrides: serializedOffOnly.game_overrides,
+    });
+    assert.equal(mergedFromOverridesOnly.showcaseFootnoteEnabled, false);
+    assert.deepEqual(mergedFromOverridesOnly.gameOverrides, {});
   });
 
   it('validates branding logo uploads (<= 200 KB PNG/SVG/WebP)', () => {

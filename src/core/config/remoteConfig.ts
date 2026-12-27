@@ -34,6 +34,8 @@ export interface AppRemoteConfig {
   showcaseStatsStripEnabled: boolean;
   /** Default false: hide category & PAUD-SMA filter toolbar until enabled by Root Admin. */
   showcaseFiltersEnabled: boolean;
+  /** Default true: show developer credit & WhatsApp footnote in public showcase footer (toggleable by Root Admin). */
+  showcaseFootnoteEnabled: boolean;
   whatsappCsUrl: string;
   communityGroupUrl: string;
   checkoutUrl: string;
@@ -58,6 +60,7 @@ export const DEFAULT_REMOTE_CONFIG: AppRemoteConfig = {
   announcementTone: 'info',
   showcaseStatsStripEnabled: false,
   showcaseFiltersEnabled: false,
+  showcaseFootnoteEnabled: true,
   whatsappCsUrl: '',
   communityGroupUrl: '',
   checkoutUrl: '',
@@ -294,6 +297,12 @@ export function mergeRemoteConfigWithDefaults(
       rawGatewayUi.showcaseFiltersEnabled ??
       false,
   );
+  const showcaseFootnoteEnabled = Boolean(
+    raw.showcaseFootnoteEnabled ??
+      raw.showcase_footnote_enabled ??
+      rawGatewayUi.showcaseFootnoteEnabled ??
+      DEFAULT_REMOTE_CONFIG.showcaseFootnoteEnabled,
+  );
 
   return {
     appName:
@@ -318,6 +327,7 @@ export function mergeRemoteConfigWithDefaults(
     announcementTone,
     showcaseStatsStripEnabled,
     showcaseFiltersEnabled,
+    showcaseFootnoteEnabled,
     whatsappCsUrl: sanitizeSafeUrl(
       raw.whatsappCsUrl ?? raw.whatsapp_cs_url ?? '',
     ),
@@ -351,13 +361,18 @@ export function serializeRemoteConfigForRpc(
 ): Record<string, unknown> {
   const showStrip = Boolean(config.showcaseStatsStripEnabled);
   const showFilters = Boolean(config.showcaseFiltersEnabled);
+  const showFootnote =
+    typeof config.showcaseFootnoteEnabled === 'boolean'
+      ? config.showcaseFootnoteEnabled
+      : DEFAULT_REMOTE_CONFIG.showcaseFootnoteEnabled;
   const serializedOverrides: Record<string, unknown> = {
     ...config.gameOverrides,
   };
-  if (showStrip || showFilters) {
+  if (showStrip || showFilters || !showFootnote) {
     serializedOverrides[GATEWAY_UI_OVERRIDES_KEY] = {
       showcaseStatsStripEnabled: showStrip,
       showcaseFiltersEnabled: showFilters,
+      showcaseFootnoteEnabled: showFootnote,
     };
   } else {
     delete serializedOverrides[GATEWAY_UI_OVERRIDES_KEY];
@@ -378,6 +393,7 @@ export function serializeRemoteConfigForRpc(
     announcement_tone: config.announcementTone,
     showcase_stats_strip_enabled: showStrip,
     showcase_filters_enabled: showFilters,
+    showcase_footnote_enabled: showFootnote,
     whatsapp_cs_url: sanitizeSafeUrl(config.whatsappCsUrl),
     community_group_url: sanitizeSafeUrl(config.communityGroupUrl),
     checkout_url: sanitizeSafeUrl(config.checkoutUrl),

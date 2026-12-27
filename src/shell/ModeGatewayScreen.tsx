@@ -171,6 +171,7 @@ export const ModeGatewayScreen: React.FC<ModeGatewayScreenProps> = ({
 
   const showStatsStrip = Boolean(remoteConfig.showcaseStatsStripEnabled);
   const showFiltersToolbar = Boolean(remoteConfig.showcaseFiltersEnabled);
+  const showShowcaseFootnote = remoteConfig.showcaseFootnoteEnabled !== false;
   const effectiveTabFilter: ShowcaseFilterTab = showFiltersToolbar
     ? tabFilter
     : 'all';
@@ -941,40 +942,62 @@ export const ModeGatewayScreen: React.FC<ModeGatewayScreenProps> = ({
         </section>
 
         {/* Quiet Utility Footer */}
-        <footer className="mt-auto flex flex-wrap items-center justify-between gap-x-6 gap-y-2 border-t border-[#E6E3DB] pt-5 text-xs text-[#5F6A7B]">
-          <button
-            type="button"
-            data-testid="gateway-enter-ifp-btn"
-            onClick={onEnterIFPGate}
-            className="inline-flex min-h-[36px] items-center gap-1.5 font-semibold text-[#3D4756] hover:text-[#151B26]"
-          >
-            <QrCode className="h-3.5 w-3.5 text-[#1B4FD8]" aria-hidden="true" />
-            <span>Papan Sekolah (QR)</span>
-          </button>
-
-          <div className="flex flex-wrap items-center gap-4">
+        <footer className="mt-auto border-t border-[#E6E3DB] pt-5 text-xs text-[#5F6A7B]">
+          <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
             <button
               type="button"
-              data-testid="home-license-link"
-              onClick={() => handleFeatureAction('langganan')}
+              data-testid="gateway-enter-ifp-btn"
+              onClick={onEnterIFPGate}
               className="inline-flex min-h-[36px] items-center gap-1.5 font-semibold text-[#3D4756] hover:text-[#151B26]"
             >
-              <KeyRound className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Aktivasi Lisensi</span>
+              <QrCode className="h-3.5 w-3.5 text-[#1B4FD8]" aria-hidden="true" />
+              <span>Papan Sekolah (QR)</span>
             </button>
 
-            {remoteConfig.whatsappCsUrl && (
+            <div className="flex flex-wrap items-center gap-4">
+              <button
+                type="button"
+                data-testid="home-license-link"
+                onClick={() => handleFeatureAction('langganan')}
+                className="inline-flex min-h-[36px] items-center gap-1.5 font-semibold text-[#3D4756] hover:text-[#151B26]"
+              >
+                <KeyRound className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Aktivasi Lisensi</span>
+              </button>
+
+              {remoteConfig.whatsappCsUrl && (
+                <a
+                  href={remoteConfig.whatsappCsUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex min-h-[36px] items-center gap-1 font-semibold text-[#1B4FD8] hover:underline"
+                >
+                  <span>Bantuan WA</span>
+                  <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                </a>
+              )}
+            </div>
+          </div>
+
+          {showShowcaseFootnote && (
+            <p
+              data-testid="showcase-developer-footnote"
+              className="mt-3 border-t border-[#EFECE6] pt-3 text-center text-[11px] leading-relaxed text-[#5F6A7B]"
+            >
+              <span>
+                Dikembangkan oleh SapaDidik, By. Amin Mustofa, S.Pd.I • WA.{' '}
+              </span>
               <a
-                href={remoteConfig.whatsappCsUrl}
+                href="https://wa.me/6281279260055"
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex min-h-[36px] items-center gap-1 font-semibold text-[#1B4FD8] hover:underline"
+                data-testid="showcase-developer-wa-link"
+                className="font-semibold text-[#1B4FD8] underline-offset-2 hover:underline"
               >
-                <span>Bantuan WA</span>
-                <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                081279260055
               </a>
-            )}
-          </div>
+            </p>
+          )}
         </footer>
       </main>
 

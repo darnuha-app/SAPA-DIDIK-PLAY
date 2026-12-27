@@ -71,6 +71,9 @@ export const AdminTabCatalogPromo: React.FC<AdminTabCatalogPromoProps> = ({
   const [showcaseFiltersEnabled, setShowcaseFiltersEnabled] = useState(
     remoteConfig.showcaseFiltersEnabled,
   );
+  const [showcaseFootnoteEnabled, setShowcaseFootnoteEnabled] = useState(
+    remoteConfig.showcaseFootnoteEnabled,
+  );
 
   const [waUrl, setWaUrl] = useState(remoteConfig.whatsappCsUrl);
   const [communityUrl, setCommunityUrl] = useState(
@@ -151,6 +154,7 @@ export const AdminTabCatalogPromo: React.FC<AdminTabCatalogPromoProps> = ({
       announcementTone: annTone,
       showcaseStatsStripEnabled,
       showcaseFiltersEnabled,
+      showcaseFootnoteEnabled,
       whatsappCsUrl: waUrl.trim(),
       communityGroupUrl: communityUrl.trim(),
       checkoutUrl: checkoutUrl.trim(),
@@ -746,22 +750,22 @@ export const AdminTabCatalogPromo: React.FC<AdminTabCatalogPromoProps> = ({
         </section>
       </div>
 
-      {/* 3. Visibilitas Elemen Etalase Publik (Default Tersembunyi agar ringkas) */}
+      {/* 3. Visibilitas Elemen Etalase Publik */}
       <section className="rounded-2xl border border-[#DFDCD4] bg-white p-4 sm:p-5">
         <div className="flex items-center gap-2 border-b border-[#EFECE6] pb-3">
           <LayoutGrid className="h-4 w-4 text-[#1B4FD8]" aria-hidden="true" />
           <div>
             <h2 className="font-display text-sm font-extrabold text-[#151B26]">
-              Visibilitas Strip &amp; Filter Etalase
+              Visibilitas Elemen Etalase
             </h2>
             <p className="text-[11px] text-[#5F6A7B]">
-              Default dinonaktifkan agar etalase ringkas; aktifkan saat jumlah
-              game semakin banyak.
+              Atur tampilan strip statistik, filter jenjang, dan footnote
+              pengembang pada halaman etalase publik.
             </p>
           </div>
         </div>
 
-        <div className="mt-3.5 grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <div className="mt-3.5 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
           <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-[#DFDCD4] bg-[#F9F8F5] p-3 hover:border-[#1B4FD8]/40">
             <input
               type="checkbox"
@@ -796,6 +800,25 @@ export const AdminTabCatalogPromo: React.FC<AdminTabCatalogPromoProps> = ({
               <span className="mt-0.5 block text-[11px] leading-relaxed text-[#5F6A7B]">
                 Menampilkan baris tab status/tier dan tombol jenjang di atas
                 daftar Siap Dimainkan.
+              </span>
+            </div>
+          </label>
+
+          <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-[#DFDCD4] bg-[#F9F8F5] p-3 hover:border-[#1B4FD8]/40">
+            <input
+              type="checkbox"
+              data-testid="admin-showcase-footnote-toggle"
+              checked={showcaseFootnoteEnabled}
+              onChange={(e) => setShowcaseFootnoteEnabled(e.target.checked)}
+              className="mt-0.5 h-4 w-4 shrink-0 accent-[#1B4FD8]"
+            />
+            <div>
+              <span className="block text-xs font-extrabold text-[#151B26]">
+                Tampilkan Footnote Pengembang Etalase
+              </span>
+              <span className="mt-0.5 block text-[11px] leading-relaxed text-[#5F6A7B]">
+                Menampilkan kredit SapaDidik &amp; tautan WA (081279260055) di
+                bagian bawah etalase.
               </span>
             </div>
           </label>
