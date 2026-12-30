@@ -68,11 +68,16 @@ test('Showcase Roadmap manifest auto-promotes calistung_wonderland, monopoly_qui
   const visibleRoadmap = getVisibleShowcaseComingSoonGames({
     registeredPluginIds: registeredPlugins.map((p) => p.id),
   });
-  assert.equal(visibleRoadmap.length, 10);
+  assert.equal(visibleRoadmap.length, 9);
   assert.equal(
     visibleRoadmap.some((g) => g.gameId === 'kingdom_tower_defense'),
     false,
     'Game 8 (kingdom_tower_defense) harus otomatis naik kelas dari Segera Hadir saat terdaftar di Plugin Registry',
+  );
+  assert.equal(
+    visibleRoadmap.some((g) => g.gameId === 'quiz_kart_grandprix'),
+    false,
+    'Game 15 (quiz_kart_grandprix) harus otomatis naik kelas dari Segera Hadir saat terdaftar di Plugin Registry',
   );
   assert.equal(
     visibleRoadmap.some((g) => g.gameId === 'calistung_wonderland'),
@@ -114,13 +119,13 @@ test('Auto-Promote (Auto-Naik Kelas): registering a roadmap gameId in Plugin Reg
   const initialRoadmap = getVisibleShowcaseComingSoonGames({
     registeredPluginIds: baseIds,
   });
-  assert.equal(initialRoadmap.length, 10);
+  assert.equal(initialRoadmap.length, 9);
 
   // Simulate future release where catch_and_tap and block_blast_quiz are registered
   const promotedRoadmap = getVisibleShowcaseComingSoonGames({
     registeredPluginIds: [...baseIds, 'catch_and_tap', 'block_blast_quiz'],
   });
-  assert.equal(promotedRoadmap.length, 8);
+  assert.equal(promotedRoadmap.length, 7);
   assert.equal(
     promotedRoadmap.some((g) => g.gameId === 'catch_and_tap'),
     false,

@@ -2080,7 +2080,7 @@ function renderGameSceneSvg(
       return (
         <div className="relative h-full w-full overflow-hidden bg-[#061322]">
           <img
-            src="/assets/aistudio/Gemini_Generated_Image__12__6c86459e.jpg"
+            src="/assets/games/number-ghost-hunter.jpg"
             alt=""
             aria-hidden="true"
             referrerPolicy="no-referrer"

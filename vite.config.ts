@@ -191,6 +191,20 @@ self.addEventListener('activate', (event) => {
           }
         },
       },
+      // Strips internal AI Studio attachment/draft assets from dist/ so they are never published.
+      {
+        name: 'guard-no-sensitive-public-assets',
+        apply: 'build',
+        closeBundle(error?: Error): void {
+          if (error) {
+            return;
+          }
+          const distAiStudio = path.resolve(__dirname, 'dist/assets/aistudio');
+          if (fs.existsSync(distAiStudio)) {
+            fs.rmSync(distAiStudio, {recursive: true, force: true});
+          }
+        },
+      },
     ],
     // Pre-bundle pre-installed React hook libraries at boot so lazy discovery
     // with HMR disabled cannot split React across mismatched .vite/deps hashes.
